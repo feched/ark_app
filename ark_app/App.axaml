@@ -1,0 +1,29 @@
+﻿<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ark_app.App"
+             xmlns:local="using:ark_app"
+             xmlns:vm="using:ark_app.ViewModels"  
+             xmlns:views="using:ark_app.Views"
+             RequestedThemeVariant="Default">
+             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+
+    <Application.DataTemplates>
+    <DataTemplate DataType="vm:LoginViewModel">
+        <views:LoginView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:StudentViewModel">
+        <views:StudentView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ModeratorViewModel">
+        <views:ModeratorView />
+    </DataTemplate>
+</Application.DataTemplates>
+
+
+
+    <Application.Styles>
+        <FluentTheme />
+        <!-- Вот эта строка подключит стили для таблицы -->
+        <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+    </Application.Styles>
+</Application>

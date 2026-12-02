@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             x:Class="ark_app.Views.LoginView"
+             x:DataType="vm:LoginViewModel">
+
+    <!-- Основная сетка: 2 колонки. Левая - 40%, разделитель - 1px, правая - 60% -->
+    <Grid ColumnDefinitions="4*, 1, 6*">
+        
+                <!-- ЛЕВАЯ ЧАСТЬ (Брендинг) -->
+        <StackPanel Grid.Column="0" Margin="40" VerticalAlignment="Center" Spacing="20">
+            
+            <StackPanel Orientation="Horizontal" Spacing="15" VerticalAlignment="Center">
+                <Ellipse Width="70" Height="70" Fill="#D3D3D3"/>
+                <TextBlock Text="EduCore" FontSize="42" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <!-- Новый осмысленный текст -->
+            <TextBlock Text="Единая платформа для управления учебным процессом. Интерактивное расписание, работа со справочниками и аналитика в одном окне." 
+                       TextWrapping="Wrap" Foreground="Gray" FontSize="14"/>
+
+            <!-- Плашка с версией и поддержкой -->
+            <Border BorderBrush="Gray" BorderThickness="1" CornerRadius="15" Padding="15" Margin="0,20,0,0">
+                <Grid ColumnDefinitions="Auto, *" RowDefinitions="Auto, Auto">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Версия ПО:" Margin="0,0,20,5"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="1.0.0 Beta.Alfa" HorizontalAlignment="Right"/>
+                    
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Техподдержка:" Margin="0,0,20,0"/>
+                    <!-- Делаем почту синей и кликабельной -->
+                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="SupportEmail" Text="kolledz526@gmail.com" 
+                               HorizontalAlignment="Right" Foreground="#0078D7" Cursor="Hand" 
+                               PointerPressed="OnSupportEmailClick"/>
+                </Grid>
+            </Border>
+        </StackPanel>
+
+        <!-- РАЗДЕЛИТЕЛЬНАЯ ЛИНИЯ -->
+        <Border Grid.Column="1" Background="#E0E0E0" Width="1" HorizontalAlignment="Center"/>
+
+        <!-- ПРАВАЯ ЧАСТЬ (Форма авторизации) -->
+        <StackPanel Grid.Column="2" Margin="50,40" VerticalAlignment="Center" Spacing="15">
+            
+            <TextBlock Text="Авторизация" FontSize="32" Margin="0,0,0,5"/>
+            <TextBlock Text="Используйте учетную запись" Foreground="Gray" Margin="0,0,0,20"/>
+
+            <!-- E-mail -->
+            <TextBlock Text="E-mail" FontSize="16"/>
+            <TextBox Text="{Binding Login}" Watermark="Введите E-mail" Height="35" CornerRadius="5"/>
+
+            <!-- Пароль -->
+            <TextBlock Text="Пароль" FontSize="16" Margin="0,10,0,0"/>
+            <TextBox Text="{Binding Password}" PasswordChar="●" Watermark="Введите Пароль" Height="35" CornerRadius="5"/>
+
+            <!-- Сообщение об ошибке (появляется, если неверный пароль) -->
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="Red" 
+                       IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+            <!-- Запомнить и Забыли пароль -->
+            <Grid ColumnDefinitions="*, *" Margin="0,5,0,15">
+                <CheckBox Grid.Column="0" Content="Запомнить?" FontSize="14"/>
+                <TextBlock Grid.Column="1" Text="Забыли пароль?" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="Blue" Cursor="Hand"/>
+            </Grid>
+
+            <!-- Кнопки входа -->
+            <Grid ColumnDefinitions="*, *" ColumnSpacing="10">
+                <Button Grid.Column="0" Content="Войти в систему" Command="{Binding LoginCommand}" 
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="40" Background="#E0E0E0"/>
+                <Button Grid.Column="1" Content="Я студент" Click="OnStudentClick"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="40" Background="#F0F0F0"/>
+            </Grid>
+
+            
+
+        </StackPanel>
+    </Grid>
+</UserControl>

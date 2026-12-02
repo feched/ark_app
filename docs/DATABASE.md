@@ -1,0 +1,236 @@
+# База данных
+
+## 1. Общие сведения
+
+- СУБД: **PostgreSQL 16+**;
+- ORM: **Entity Framework Core 10**;
+- доступ: `ARK_Infrastructure/Data/AppDbContext.cs`;
+- миграции: `ARK_Infrastructure/Migrations`;
+- соглашение об именовании: `snake_case`, таблица `group_` — из-за зарезервированного слова `group`.
+
+## 2. Текущая схема
+
+На данный момент модель содержит девять сущностей.
+
+```mermaid
+erDiagram
+    roles ||--o{ users : "id_role"
+    corpus ||--o{ group_ : "corpus"
+    course ||--o{ group_ : "course"
+    specialization ||--o{ group_ : "specialization"
+    corpus ||--o{ cabinet : "corpus"
+    type_cabinet ||--o{ cabinet : "type_cabinet"
+
+    roles {
+        int id_role PK
+        varchar name_role
+        text description
+    }
+    users {
+        int id_users PK
+        int id_role FK
+        varchar last_name
+        varchar first_name
+        varchar patronymic
+        varchar email
+        varchar login
+        varchar pass_hash
+        timestamp created_at
+    }
+    corpus {
+        int id_corpus PK
+        varchar name_corpus
+        text description
+    }
+    course {
+        int id_course PK
+        varchar name_course
+    }
+    specialization {
+        int id_specialization PK
+        varchar code_specialization
+        varchar name_specialization
+    }
+    group_ {
+        int id_group PK
+        int corpus FK
+        int specialization FK
+        int course FK
+        varchar number_group
+        date year_admission
+    }
+    cabinet {
+        int id_cabinet PK
+        int corpus FK
+        int type_cabinet FK
+        varchar num_cab
+    }
+    type_cabinet {
+        int id_type_cabinet PK
+        varchar name_type_cabinet
+    }
+    discipline {
+        int id_discipline PK
+        varchar name_discipline
+    }
+```
+
+### 2.1. Соответствие сущностей и таблиц
+
+| Сущность | Таблица | Проект |
+|---|---|---|
+| `Role` | `roles` | `ARK_Domain` |
+| `User` | `users` | `ARK_Domain` |
+| `Corpus` | `corpus` | `ARK_Domain` |
+| `Course` | `course` | `ARK_Domain` |
+| `Specialization` | `specialization` | `ARK_Domain` |
+| `Group` | `group_` | `ARK_Domain` |
+| `Cabinet` | `cabinet` | `ARK_Domain` |
+| `TypeCabinet` | `type_cabinet` | `ARK_Domain` |
+| `Discipline` | `discipline` | `ARK_Domain` |
+
+### 2.2. Миграции
+
+| Миграция | Что делает |
+|---|---|
+| `InitDb` | Пустая |
+| `AddGroups` | Создаёт `corpus`, `course`, `specialization`, `group_` |
+| `AddDictionaries` | Создаёт `cabinet`, `discipline` |
+| `AlignCabinetSchema` | Приводит `cabinet` к целевой схеме, создаёт `type_cabinet`, добавляет `corpus.description` |
+
+> **Важно:** таблицы `users` и `roles` присутствуют в модели и snapshot, но ни одна миграция их не создаёт. Для локального запуска используйте `scripts/init_users_roles.sql`.
+
+## 3. Целевая схема
+
+Целевая модель описана в исходной схеме проекта и включает следующие группы таблиц.
+
+### 3.1. Справочники
+
+| Таблица | Назначение |
+|---|---|
+| `roles` | Роли пользователей |
+| `status_user` | Статусы пользователей |
+| `status_version` | Статусы версий расписания |
+| `discipline` | Дисциплины |
+| `specialization` | Специальности и профессии |
+| `corpus` | Корпуса |
+| `course` | Курсы |
+| `type_fastening` | Тип закрепления нагрузки (приказ, ГПХ) |
+| `lessons` | Номера и время пар |
+| `type_lessons` | Тип занятия (теория, практика) |
+| `academic_year` | Учебные годы |
+| `semester` | Семестры |
+| `group_` | Учебные группы |
+| `subgroup` | Подгруппы |
+| `type_cabinet` | Типы аудиторий |
+| `cabinet` | Аудитории, кабинеты, лаборатории |
+
+### 3.2. Пользователи и доступ
+
+| Таблица | Назначение |
+|---|---|
+| `users` | Учётные записи |
+| `user_session` | Refresh-сессии |
+| `user_student` | Связь студента с группой |
+
+### 3.3. Учебный процесс
+
+| Таблица | Назначение |
+|---|---|
+| `curriculum` | Учебный план |
+| `workload` | Нагрузка преподавателя |
+| `schedule_version` | Версии расписания |
+| `schedule` | Занятия расписания |
+| `replacement` | Замены и переносы |
+| `status_note` | Статусы уведомлений |
+| `note` | Уведомления |
+
+### 3.4. Целевые индексы
+
+```sql
+CREATE INDEX idx_schedule_workload ON schedule(workload);
+CREATE INDEX idx_schedule_version ON schedule(schedule_version);
+CREATE INDEX idx_schedule_group_date ON schedule(group_, date_);
+CREATE INDEX idx_schedule_cabinet ON schedule(cabinet);
+CREATE INDEX idx_schedule_date ON schedule(date_);
+
+CREATE INDEX idx_workload_users ON workload(users);
+CREATE INDEX idx_workload_group ON workload(group_);
+CREATE INDEX idx_workload_semester ON workload(semester);
+
+CREATE INDEX idx_replacement_schedule ON replacement(schedule);
+CREATE INDEX idx_note_recipient_status ON note(recipient, status_note);
+```
+
+## 4. Ключевые связи целевой модели
+
+```text
+academic_year 1 ── N semester
+semester      1 ── N workload
+semester      1 ── N schedule_version
+
+specialization 1 ── N group_ 1 ── N subgroup
+corpus         1 ── N group_
+corpus         1 ── N cabinet
+
+curriculum 1 ── N workload
+users      1 ── N workload
+group_     1 ── N workload
+subgroup   1 ── N workload
+
+workload         1 ── N schedule
+schedule_version 1 ── N schedule
+cabinet          1 ── N schedule
+lessons          1 ── N schedule
+
+schedule 1 ── N replacement
+users    1 ── N note (sender / recipient)
+```
+
+## 5. Правила и ограничения
+
+### 5.1. Жёсткие ограничения (Hard Constraints)
+
+Система обязана не допускать:
+
+1. преподавателя на двух парах одновременно;
+2. группу на двух парах одновременно;
+3. аудиторию на двух парах одновременно;
+4. аудиторию вместимостью меньше числа студентов группы;
+5. аудиторию без необходимого оборудования для дисциплины;
+6. физически невозможный переход между корпусами (целевое требование).
+
+### 5.2. Мягкие критерии (Soft Constraints)
+
+- минимизация «окон» у преподавателей и студентов;
+- равномерность нагрузки по дням недели;
+- учёт пожеланий преподавателей;
+- минимизация перемещений между корпусами.
+
+## 6. Известные ограничения
+
+- Нет миграции для `users` и `roles`.
+- Нет таблиц расписания, нагрузки, версий, замен и уведомлений.
+- Не все внешние ключи и уникальные ограничения целевой схемы реализованы.
+- `login` в EF-модели не помечен как уникальный (в SQL-скрипте уникальность добавлена).
+- `Group.YearAdmission` хранится как `timestamp with time zone`, в целевой схеме — `date`.
+- Нет seed-данных для справочников.
+
+## 7. Работа с миграциями
+
+```bash
+# Применить миграции
+dotnet ef database update \
+  --project ARK_Infrastructure \
+  --startup-project API_ARK
+
+# Создать новую миграцию
+dotnet ef migrations add <Name> \
+  --project ARK_Infrastructure \
+  --startup-project API_ARK
+
+# Откатить последнюю миграцию
+dotnet ef database update <PreviousMigration> \
+  --project ARK_Infrastructure \
+  --startup-project API_ARK
+```

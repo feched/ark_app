@@ -1,0 +1,32 @@
+
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ark_app.Views.ModeratorView">
+
+    <SplitView IsPaneOpen="True" OpenPaneLength="220" DisplayMode="Inline">
+        
+        <SplitView.Pane>
+            <Grid RowDefinitions="Auto, *" Background="#2C3E50">
+                <TextBlock Text="Меню" Foreground="White" Margin="10" FontWeight="Bold"/>
+                
+                <StackPanel Grid.Row="1" Spacing="5" Margin="10">
+                    <!-- Кнопки открывают окна через код-бихайнд -->
+                    <Button Content="+ Добавить группу" Click="OnAddGroupClick" 
+                            HorizontalAlignment="Stretch" Background="Transparent" Foreground="White" HorizontalContentAlignment="Left"/>
+                    <Button Content="+ Добавить дисциплину" Click="OnAddDisciplineClick" 
+                            HorizontalAlignment="Stretch" Background="Transparent" Foreground="White" HorizontalContentAlignment="Left"/>
+                    <Button Content="+ Добавить кабинет" Click="OnAddCabinetClick" 
+                            HorizontalAlignment="Stretch" Background="Transparent" Foreground="White" HorizontalContentAlignment="Left"/>
+                </StackPanel>
+            </Grid>
+        </SplitView.Pane>
+
+        <!-- Правая часть (Заглушка для будущего расписания) -->
+        <Grid Background="#F5F6FA">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                <TextBlock Text="Добро пожаловать!" FontSize="32" FontWeight="Bold" Foreground="#7F8C8D"/>
+                <TextBlock Text="Здесь будет отображаться расписание." FontSize="18" Foreground="#95A5A6"/>
+            </StackPanel>
+        </Grid>
+    </SplitView>
+</UserControl>

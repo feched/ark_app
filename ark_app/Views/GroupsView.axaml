@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             x:Class="ark_app.Views.GroupsView"
+             x:DataType="vm:GroupsViewModel">
+
+    <Grid Margin="20" RowDefinitions="Auto, Auto, *">
+        
+        <!-- Заголовок -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,15">
+            <TextBlock Text="Список групп" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
+            <Button Content="Обновить" Command="{Binding RefreshAllCommand}" VerticalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- Форма добавления (WrapPanel переносит элементы, если не хватает места) -->
+        <Border Grid.Row="1" Background="#F0F0F0" Padding="10" CornerRadius="5" Margin="0,0,0,15">
+            <WrapPanel Orientation="Horizontal">
+                <TextBlock Text="Новая группа:" VerticalAlignment="Center" Margin="0,0,10,5"/>
+                <TextBox Text="{Binding NewGroupNumber}" Watermark="Номер (101)" Width="100" Margin="0,0,10,5"/>
+                
+                <ComboBox ItemsSource="{Binding Corpuses}" SelectedItem="{Binding SelectedCorpus}" 
+                          DisplayMemberBinding="{Binding NameCorpus}" PlaceholderText="Корпус" Width="150" Margin="0,0,10,5"/>
+                
+                <ComboBox ItemsSource="{Binding Courses}" SelectedItem="{Binding SelectedCourse}" 
+                          DisplayMemberBinding="{Binding NameCourse}" PlaceholderText="Курс" Width="120" Margin="0,0,10,5"/>
+                
+                <ComboBox ItemsSource="{Binding Specializations}" SelectedItem="{Binding SelectedSpecialization}" 
+                          DisplayMemberBinding="{Binding DisplayName}" PlaceholderText="Специальность" Width="300" Margin="0,0,10,5"/>
+                
+                <Button Content="Добавить" Command="{Binding CreateGroupCommand}" Margin="0,0,0,5"/>
+            </WrapPanel>
+        </Border>
+
+        <!-- Таблица -->
+        <DataGrid Grid.Row="2" ItemsSource="{Binding Groups}" IsReadOnly="True" AutoGenerateColumns="False">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Номер группы" Binding="{Binding NumberGroup}" Width="*"/>
+                <DataGridTextColumn Header="Курс" Binding="{Binding CourseName}" Width="*"/>
+                <DataGridTextColumn Header="Специальность" Binding="{Binding SpecializationName}" Width="2*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+        
+    </Grid>
+</UserControl>

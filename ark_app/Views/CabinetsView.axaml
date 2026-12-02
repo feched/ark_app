@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             x:Class="ark_app.Views.CabinetsView"
+             x:DataType="vm:CabinetsViewModel">
+
+    <Grid Margin="20" RowDefinitions="Auto, Auto, *">
+        <TextBlock Text="Справочник кабинетов" FontSize="24" FontWeight="Bold"/>
+        
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" Margin="0,15">
+            <TextBox Text="{Binding NewNumCab}" Watermark="Номер кабинета" Width="250"/>
+            <Button Content="Добавить" Command="{Binding CreateCommand}"/>
+            <Button Content="Обновить" Command="{Binding LoadCommand}"/>
+        </StackPanel>
+
+        <DataGrid Grid.Row="2" ItemsSource="{Binding Cabinets}" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Номер кабинета" Binding="{Binding NumCab}" Width="*"/>
+                <DataGridTextColumn Header="Корпус" Binding="{Binding CorpusName}" Width="*"/>
+                <DataGridTextColumn Header="Тип" Binding="{Binding TypeName}" Width="*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+
+   
+</UserControl>

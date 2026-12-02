@@ -1,0 +1,65 @@
+﻿using API_ARK.DTOs;
+using ARK_Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace API_ARK.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize] // Только для авторизованных пользователей
+public class GroupsController : ControllerBase
+{
+    private readonly AppDbContext _db;
+
+    public GroupsController(AppDbContext db)
+    {
+        _db = db;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetGroups()
+    {
+        var groups = await _db.Groups
+            .Include(g => g.Corpus)
+            .Include(g => g.Specialization)
+            .Include(g => g.Course)
+            .Select(g => new
+            {
+                Id = g.Id,
+                NumberGroup = g.NumberGroup,
+                CourseName = g.Course!.NameCourse,
+                SpecializationName = g.Specialization!.NameSpecialization
+            })
+            .ToListAsync();
+
+        return Ok(groups);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateGroup([FromBody] CreateGroupRequest request)
+    {
+        try
+        {
+            var newGroup = new ARK_Domain.Entities.Group
+            {
+                NumberGroup = request.NumberGroup,
+                CorpusId = request.CorpusId,
+                SpecializationId = request.SpecializationId,
+                CourseId = request.CourseId,
+                YearAdmission = DateTime.UtcNow // Упрощенно берем текущую дату
+            };
+
+            _db.Groups.Add(newGroup);
+            await _db.SaveChangesAsync();
+
+            return Ok(new { message = "Группа успешно создана", id = newGroup.Id });
+        }
+        catch (Exception ex)
+        {
+            // Возвращаем 400 и текст ошибки, чтобы клиент его увидел
+            return BadRequest(new { message = ex.Message, inner = ex.InnerException?.Message });
+        }
+    }
+}

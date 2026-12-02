@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             x:Class="ark_app.Views.StudentView"
+             x:DataType="vm:StudentViewModel">
+
+    <Grid RowDefinitions="Auto, *, Auto" Background="#F5F6FA">
+        
+        <!-- ВЕРХНЯЯ ПАНЕЛЬ -->
+        <StackPanel Grid.Row="0" Margin="20,20,20,10" Spacing="10">
+            
+            <!-- Отделение -->
+            <ComboBox ItemsSource="{Binding Corpuses}" SelectedItem="{Binding SelectedCorpus}" 
+                      DisplayMemberBinding="{Binding NameCorpus}" 
+                      Width="200" HorizontalAlignment="Left" Background="White"/>
+
+            <!-- Навигация по датам -->
+            <Border Background="#E0E0E0" CornerRadius="8" Margin="0,10,0,0">
+                <Grid ColumnDefinitions="Auto, *, Auto" Height="50">
+                    <Button Grid.Column="0" Content="◁" Command="{Binding PreviousDayCommand}" 
+                            FontSize="20" Background="Transparent" Padding="20,0"/>
+                    
+                    <TextBlock Grid.Column="1" Text="{Binding DateHeader}" 
+                               FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    
+                    <Button Grid.Column="2" Content="▷" Command="{Binding NextDayCommand}" 
+                            FontSize="20" Background="Transparent" Padding="20,0"/>
+                </Grid>
+            </Border>
+        </StackPanel>
+
+        <!-- ОСНОВНАЯ ОБЛАСТЬ (Расписание) -->
+        <Grid Grid.Row="1" Margin="20">
+            <!-- Заглушка, если пар нет -->
+            <TextBlock Text="Расписания на этот день нет" 
+                       IsVisible="{Binding IsScheduleEmpty}"
+                       FontSize="24" Foreground="Gray" 
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+            <!-- Таблица расписания -->
+            <ItemsControl ItemsSource="{Binding Schedule}" IsVisible="{Binding !IsScheduleEmpty}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <!-- Карточка одной пары -->
+                        <Border Background="White" CornerRadius="8" Padding="15" Margin="0,0,0,10" BoxShadow="0 2 5 0 #20000000">
+                            <Grid ColumnDefinitions="150, *, 150, 200">
+                                <TextBlock Grid.Column="0" Text="{Binding Time}" FontWeight="Bold" FontSize="18" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Subject}" FontSize="18" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Cabinet}" FontSize="18" Foreground="Gray" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="3" Text="{Binding Teacher}" FontSize="18" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
+
+        <!-- ПЛАВАЮЩАЯ ПАНЕЛЬ ВНИЗУ -->
+        <Border Grid.Row="2" Background="White" CornerRadius="20,20,0,0" BoxShadow="0 -2 10 0 #20000000" Padding="20,15">
+            <Grid ColumnDefinitions="Auto, *">
+                <!-- Кнопка Назад -->
+                <Button Grid.Column="0" Content="← Назад" Click="OnBackClick" 
+                        Background="Transparent" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                
+                <!-- Выбор группы -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                    <TextBlock Text="Моя группа:" VerticalAlignment="Center" FontSize="16"/>
+                    <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" 
+                              DisplayMemberBinding="{Binding NumberGroup}" Width="150" Background="#F0F0F0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

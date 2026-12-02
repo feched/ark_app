@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ark_app.Views.AddDisciplineWindow"
+        Title="Добавление дисциплины" Width="400" Height="200"
+        WindowStartupLocation="CenterOwner">
+    
+    <StackPanel Margin="20" Spacing="15" VerticalAlignment="Center">
+        <TextBlock Text="Название дисциплины:" FontSize="16"/>
+        <TextBox x:Name="NameTextBox" Watermark="Например, Высшая математика"/>
+        
+        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Content="Отмена" Click="OnCancelClick"/>
+            <Button Content="Добавить" Click="OnAddClick" Background="#2E8B57" Foreground="White"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
