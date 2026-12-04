@@ -10,12 +10,12 @@ namespace ark_app.ViewModels;
 
 public partial class CabinetsViewModel : ObservableObject
 {
-    private readonly ApiClient _api;
+    private readonly IApiClient _api;
 
     [ObservableProperty] private ObservableCollection<CabinetDto> _cabinets = new();
     [ObservableProperty] private string _newNumCab = string.Empty;
 
-    public CabinetsViewModel(ApiClient api)
+    public CabinetsViewModel(IApiClient api)
     {
         _api = api;
         _ = LoadAsync();

@@ -1,78 +1,235 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Net.Http;
-using System.Net.Http.Json;
-using System.Threading.Tasks;
+﻿using System.Net.Http.Json;
+using System.Text.Json;
 using ark_app.Models;
 
 namespace ark_app.Services;
 
-public class ApiClient
+public sealed class ApiClient : IApiClient, IDisposable
 {
-    private readonly HttpClient _http;
-    public string? Token { get; private set; }
-    public string? CurrentUserRole { get; private set; }
+    private const string DefaultBaseUrl = "https://localhost:7015/";
 
-    public ApiClient()
+    private readonly HttpClient _http;
+    private readonly HttpClient _authHttp;
+    private readonly TokenStorage _storage;
+
+    private string? _accessToken;
+    private string? _refreshToken;
+    private DateTime _accessTokenExpiresAt;
+    private bool _rememberMe;
+    private string? _login;
+
+    public string? CurrentUserRole { get; private set; }
+    public bool IsAuthenticated => !string.IsNullOrEmpty(_accessToken) || !string.IsNullOrEmpty(_refreshToken);
+
+    public ApiClient() : this(new TokenStorage())
     {
-        // ВАЖНО: Отключаем проверку SSL, так как сертификат Visual Studio самоподписанный
-        var handler = new HttpClientHandler
+    }
+
+    public ApiClient(TokenStorage storage, string baseUrl = DefaultBaseUrl, bool ignoreSslErrors = true)
+    {
+        _storage = storage;
+
+        _authHttp = new HttpClient(CreateHandler(ignoreSslErrors))
         {
-            ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
+            BaseAddress = new Uri(baseUrl),
+            Timeout = TimeSpan.FromSeconds(30)
         };
 
-        _http = new HttpClient(handler)
+        var authHandler = new AuthMessageHandler(() => _accessToken, RefreshTokensAsync)
         {
-            BaseAddress = new Uri("https://localhost:7015/") // Убедитесь, что порт совпадает!
+            InnerHandler = CreateHandler(ignoreSslErrors)
+        };
+
+        _http = new HttpClient(authHandler)
+        {
+            BaseAddress = new Uri(baseUrl),
+            Timeout = TimeSpan.FromSeconds(30)
         };
     }
 
-    public async Task<bool> LoginAsync(string login, string password)
+    private static HttpClientHandler CreateHandler(bool ignoreSslErrors)
     {
-        var request = new LoginRequest { Login = login, Password = password };
+        var handler = new HttpClientHandler();
 
-        // Отправляем POST запрос на /api/auth/login
-        var response = await _http.PostAsJsonAsync("api/auth/login", request);
+        // Локальный API использует самоподписанный сертификат Visual Studio.
+        // Для продуктивной сборки передайте ignoreSslErrors: false.
+        if (ignoreSslErrors)
+            handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
 
+        return handler;
+    }
+
+    public async Task<bool> LoginAsync(string login, string password, bool rememberMe)
+    {
+        var request = new LoginRequest
+        {
+            Login = login,
+            Password = password,
+            RememberMe = rememberMe
+        };
+
+        var response = await _authHttp.PostAsJsonAsync("api/auth/login", request);
         if (!response.IsSuccessStatusCode)
             return false;
 
         var result = await response.Content.ReadFromJsonAsync<LoginResponse>();
+        if (result is null ||
+            string.IsNullOrWhiteSpace(result.AccessToken) ||
+            string.IsNullOrWhiteSpace(result.RefreshToken))
+            return false;
 
-        if (result != null)
+        ApplyTokens(result, rememberMe, login);
+        return true;
+    }
+
+    public async Task<bool> TryRestoreSessionAsync()
+    {
+        var stored = _storage.Load();
+        if (stored is null || string.IsNullOrWhiteSpace(stored.RefreshToken))
+            return false;
+
+        if (stored.RefreshTokenExpiresAt != default &&
+            stored.RefreshTokenExpiresAt <= DateTime.UtcNow)
         {
-            Token = result.AccessToken;
-            CurrentUserRole = result.Role;
-
-            // Сохраняем токен для будущих запросов (например, когда будем запрашивать группы)
-            _http.DefaultRequestHeaders.Authorization =
-                new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
-            return true;
+            _storage.Clear();
+            return false;
         }
 
+        _refreshToken = stored.RefreshToken;
+        _login = stored.Login;
+        CurrentUserRole = stored.Role;
+        _rememberMe = true;
+
+        if (await RefreshTokensAsync())
+            return true;
+
+        ClearSession();
         return false;
     }
+
+    public async Task LogoutAsync()
+    {
+        var refreshToken = _refreshToken;
+
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+        {
+            try
+            {
+                await _authHttp.PostAsJsonAsync("api/auth/logout", new LogoutRequest
+                {
+                    RefreshToken = refreshToken
+                });
+            }
+            catch
+            {
+                // Даже если сервер недоступен, локальную сессию нужно очистить.
+            }
+        }
+
+        ClearSession();
+    }
+
+    /// <summary>
+    /// Обновляет пару токенов. Вызывается из AuthMessageHandler при 401.
+    /// </summary>
+    private async Task<bool> RefreshTokensAsync()
+    {
+        var refreshToken = _refreshToken;
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            return false;
+
+        try
+        {
+            var response = await _authHttp.PostAsJsonAsync("api/auth/refresh", new RefreshRequest
+            {
+                RefreshToken = refreshToken
+            });
+
+            if (!response.IsSuccessStatusCode)
+            {
+                // 400/401 означают, что сессия действительно недействительна.
+                if (response.StatusCode is System.Net.HttpStatusCode.BadRequest
+                    or System.Net.HttpStatusCode.Unauthorized)
+                    ClearSession();
+
+                return false;
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<LoginResponse>();
+            if (result is null ||
+                string.IsNullOrWhiteSpace(result.AccessToken) ||
+                string.IsNullOrWhiteSpace(result.RefreshToken))
+            {
+                ClearSession();
+                return false;
+            }
+
+            ApplyTokens(result, _rememberMe, _login);
+            return true;
+        }
+        catch (HttpRequestException)
+        {
+            // Сеть временно недоступна — сессию не уничтожаем.
+            return false;
+        }
+        catch (TaskCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private void ApplyTokens(LoginResponse result, bool rememberMe, string? login)
+    {
+        _accessToken = result.AccessToken;
+        _refreshToken = result.RefreshToken;
+        _accessTokenExpiresAt = result.AccessTokenExpiresAt;
+        CurrentUserRole = result.Role;
+        _rememberMe = rememberMe;
+
+        if (!string.IsNullOrWhiteSpace(login))
+            _login = login;
+
+        if (rememberMe && !string.IsNullOrWhiteSpace(_refreshToken))
+        {
+            _storage.Save(new StoredSession
+            {
+                RefreshToken = _refreshToken,
+                Role = result.Role,
+                Login = _login ?? string.Empty,
+                RefreshTokenExpiresAt = result.RefreshTokenExpiresAt
+            });
+        }
+        else
+        {
+            _storage.Clear();
+        }
+    }
+
+    private void ClearSession()
+    {
+        _accessToken = null;
+        _refreshToken = null;
+        _accessTokenExpiresAt = default;
+        CurrentUserRole = null;
+        _rememberMe = false;
+        _login = null;
+        _storage.Clear();
+    }
+
+    // --- Справочники и группы ---
 
     public async Task<List<GroupDto>?> GetGroupsAsync()
     {
         var response = await _http.GetAsync("api/groups");
+        if (!response.IsSuccessStatusCode)
+            return null;
 
-        // Выводим в консоль статус ответа
-        System.Diagnostics.Debug.WriteLine($"СТАТУС ОТВЕТА: {response.StatusCode}");
-
-        if (!response.IsSuccessStatusCode) return null;
-
-        var json = await response.Content.ReadAsStringAsync();
-
-        // Выводим в консоль сам JSON
-        System.Diagnostics.Debug.WriteLine($"JSON ОТ СЕРВЕРА: {json}");
-
-        return System.Text.Json.JsonSerializer.Deserialize<List<GroupDto>>(json,
-            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        return await response.Content.ReadFromJsonAsync<List<GroupDto>>(
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
     }
 
     public async Task<List<CorpusDto>?> GetCorpusesAsync() =>
-    await _http.GetFromJsonAsync<List<CorpusDto>>("api/lookups/corpuses");
+        await _http.GetFromJsonAsync<List<CorpusDto>>("api/lookups/corpuses");
 
     public async Task<List<CourseDto>?> GetCoursesAsync() =>
         await _http.GetFromJsonAsync<List<CourseDto>>("api/lookups/courses");
@@ -80,42 +237,28 @@ public class ApiClient
     public async Task<List<SpecializationDto>?> GetSpecializationsAsync() =>
         await _http.GetFromJsonAsync<List<SpecializationDto>>("api/lookups/specializations");
 
-    // метод для получения корпусов (чтобы заполнить верхний ComboBox)
     public async Task<List<ScheduleItemDto>?> GetGroupScheduleAsync(int groupId) =>
         await _http.GetFromJsonAsync<List<ScheduleItemDto>>($"api/schedule/group/{groupId}");
 
     public async Task<bool> CreateGroupAsync(string numberGroup, int corpusId, int specId, int courseId)
     {
-        var request = new
+        var response = await _http.PostAsJsonAsync("api/groups", new
         {
             NumberGroup = numberGroup,
             CorpusId = corpusId,
             SpecializationId = specId,
             CourseId = courseId
-        };
-
-        var response = await _http.PostAsJsonAsync("api/groups", request);
-
-        // Для отладки выведем, что ответил сервер, если будет ошибка
-        if (!response.IsSuccessStatusCode)
-        {
-            var error = await response.Content.ReadAsStringAsync();
-            System.Diagnostics.Debug.WriteLine($"Ошибка при создании группы: {error}");
-        }
+        });
 
         return response.IsSuccessStatusCode;
     }
 
-
     public async Task<bool> CreateCabinetAsync(string numCab)
     {
-        // Пока мы не сделали выбор корпуса и типа в интерфейсе, 
-        // отправляем только номер. В базе остальные поля будут null (это разрешено схемой).
         var response = await _http.PostAsJsonAsync("api/cabinets", new { NumCab = numCab });
         return response.IsSuccessStatusCode;
     }
 
-    // --- МЕТОДЫ ДЛЯ ДИСЦИПЛИН ---
     public async Task<List<DisciplineDto>?> GetDisciplinesAsync() =>
         await _http.GetFromJsonAsync<List<DisciplineDto>>("api/disciplines");
 
@@ -125,9 +268,12 @@ public class ApiClient
         return response.IsSuccessStatusCode;
     }
 
-    // --- МЕТОДЫ ДЛЯ КАБИНЕТОВ ---
     public async Task<List<CabinetDto>?> GetCabinetsAsync() =>
         await _http.GetFromJsonAsync<List<CabinetDto>>("api/cabinets");
 
-
+    public void Dispose()
+    {
+        _http.Dispose();
+        _authHttp.Dispose();
+    }
 }

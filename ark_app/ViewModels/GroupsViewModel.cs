@@ -11,7 +11,7 @@ namespace ark_app.ViewModels;
 
 public partial class GroupsViewModel : ObservableObject
 {
-    private readonly ApiClient _api;
+    private readonly IApiClient _api;
 
     [ObservableProperty] private ObservableCollection<GroupDto> _groups = new();
     [ObservableProperty] private string _newGroupNumber = string.Empty;
@@ -26,7 +26,7 @@ public partial class GroupsViewModel : ObservableObject
     [ObservableProperty] private CourseDto? _selectedCourse;
     [ObservableProperty] private SpecializationDto? _selectedSpecialization;
 
-    public GroupsViewModel(ApiClient api)
+    public GroupsViewModel(IApiClient api)
     {
         _api = api;
         _ = InitializeAsync();

@@ -5,9 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace API_ARK.Controllers;
 
+// Справочники читаются без авторизации: они нужны публичному расписанию.
+[AllowAnonymous]
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
 public class LookupsController : ControllerBase
 {
     private readonly AppDbContext _db;

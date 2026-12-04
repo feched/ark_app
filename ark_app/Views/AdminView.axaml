@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="ark_app.Views.AdminView"
+             x:DataType="vm:AdminViewModel">
+
+    <Grid ColumnDefinitions="250,*">
+        <Grid Grid.Column="0" Background="#1B2B3A" RowDefinitions="Auto,*,Auto">
+            <StackPanel Margin="18,22,18,0" Spacing="3">
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,24">
+                    <Border Width="34" Height="34" CornerRadius="8"
+                            Background="{StaticResource EduTealBrush}">
+                        <TextBlock Text="e" Foreground="White" FontSize="20" FontWeight="Bold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="EduCore" Foreground="White" FontWeight="Bold"
+                                   FontSize="16" />
+                        <TextBlock Text="Администрирование" Foreground="#9FB6C8"
+                                   FontSize="9" />
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock Text="УПРАВЛЕНИЕ" Foreground="#8198AA" FontSize="9"
+                           Margin="4,0,0,8" />
+
+                <Button Classes="nav" Command="{Binding ShowDashboardCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="ViewDashboardOutline" Width="18" Height="18" />
+                        <TextBlock Text="Обзор" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="nav" Command="{Binding ShowUsersCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="AccountMultiple" Width="18" Height="18" />
+                        <TextBlock Text="Пользователи" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="nav" Command="{Binding ShowRolesCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="ShieldAccount" Width="18" Height="18" />
+                        <TextBlock Text="Роли и права" />
+                    </StackPanel>
+                </Button>
+
+                <TextBlock Text="СПРАВОЧНИКИ" Foreground="#8198AA" FontSize="9"
+                           Margin="4,16,0,8" />
+
+                <Button Classes="nav" Command="{Binding ShowGroupsCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="AccountGroup" Width="18" Height="18" />
+                        <TextBlock Text="Группы" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="nav" Command="{Binding ShowDisciplinesCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="BookOpenVariant" Width="18" Height="18" />
+                        <TextBlock Text="Дисциплины" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="nav" Command="{Binding ShowCabinetsCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="OfficeBuilding" Width="18" Height="18" />
+                        <TextBlock Text="Кабинеты" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <StackPanel Grid.Row="2" Margin="14,0,14,18" Spacing="10">
+                <Border Background="#273B4D" CornerRadius="8" Padding="10">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border Width="34" Height="34" CornerRadius="17"
+                                Background="{StaticResource EduTealBrush}">
+                            <TextBlock Text="{Binding UserInitials}" Foreground="White"
+                                       FontSize="12" FontWeight="Bold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding RoleTitle}" Foreground="White"
+                                       FontSize="12" FontWeight="SemiBold" />
+                            <TextBlock Text="Онлайн" Foreground="#9FB6C8" FontSize="9" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Button Classes="nav" Command="{Binding LogoutCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="Logout" Width="18" Height="18" />
+                        <TextBlock Text="Выйти" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Column="1" RowDefinitions="Auto,*" Background="#F7FAF9">
+            <Border Background="White" BorderBrush="{StaticResource EduLineBrush}"
+                    BorderThickness="0,0,0,1" Padding="24,14">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                        <TextBlock Text="{Binding CurrentSection}" FontSize="19"
+                                   FontWeight="SemiBold" Foreground="{StaticResource EduInkBrush}" />
+                        <TextBlock Text="EduCore · панель администратора"
+                                   Classes="muted" FontSize="11" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Background="#E8F5F1" CornerRadius="20"
+                            Padding="12,6" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <mi:MaterialIcon Kind="ShieldCheck" Width="14" Height="14"
+                                             Foreground="{StaticResource EduTealBrush}" />
+                            <TextBlock Text="{Binding RoleTitle}" FontSize="11"
+                                       Foreground="{StaticResource EduTealBrush}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <ContentControl Grid.Row="1" Content="{Binding CurrentPage}" Margin="24" />
+        </Grid>
+    </Grid>
+</UserControl>

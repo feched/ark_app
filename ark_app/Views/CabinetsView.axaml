@@ -8,7 +8,7 @@
         <TextBlock Text="Справочник кабинетов" FontSize="24" FontWeight="Bold"/>
         
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" Margin="0,15">
-            <TextBox Text="{Binding NewNumCab}" Watermark="Номер кабинета" Width="250"/>
+            <TextBox Text="{Binding NewNumCab}" PlaceholderText="Номер кабинета" Width="250"/>
             <Button Content="Добавить" Command="{Binding CreateCommand}"/>
             <Button Content="Обновить" Command="{Binding LoadCommand}"/>
         </StackPanel>

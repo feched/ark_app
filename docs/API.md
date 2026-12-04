@@ -11,18 +11,21 @@
 | Swagger (Development) | `https://localhost:7015/swagger` |
 | Версия API | Пока без префикса; целевое соглашение — `/api/v1/...` |
 
+Публично доступны только чтение групп и lookup-справочники — они нужны экрану общего расписания. Остальные справочники требуют JWT с ролью `Methodologist` или `Admin`.
+
 ## 2. Аутентификация
 
 ### POST `/api/auth/login`
 
-Возвращает JWT для дальнейших запросов.
+Проверяет логин и пароль, создаёт серверную refresh-сессию и возвращает пару токенов.
 
 **Запрос**
 
 ```json
 {
   "login": "methodist",
-  "password": "Passw0rd!"
+  "password": "Passw0rd!",
+  "rememberMe": true
 }
 ```
 
@@ -31,38 +34,78 @@
 ```json
 {
   "accessToken": "eyJhbGciOiJIUzI1NiIs...",
-  "role": "Methodologist"
+  "refreshToken": "F3x...",
+  "role": "Methodologist",
+  "accessTokenExpiresAt": "2026-12-04T10:15:00Z",
+  "refreshTokenExpiresAt": "2027-01-03T10:00:00Z"
 }
 ```
+
+**Сроки жизни**
+
+| Параметр | Значение |
+|---|---|
+| Access-токен | 15 минут (`Jwt:AccessTokenMinutes`) |
+| Refresh при `rememberMe: true` | 30 дней (`Auth:RememberMeDays`) |
+| Refresh при `rememberMe: false` | 8 часов (`Auth:SessionHours`) |
+
+Access-токен содержит claims `nameid` и `role`. Refresh-токен существует только у клиента; в таблице `user_session` хранится его SHA-256 хэш.
 
 **Ошибки**
 
 | Код | Причина |
 |---|---|
+| `400 Bad Request` | Не передан логин или пароль |
 | `401 Unauthorized` | Неверный логин или пароль |
 
-Токен содержит claims `nameid` и `role`, срок действия — 8 часов.
+### POST `/api/auth/refresh`
 
-### POST `/api/auth/register-test`
-
-> **Только для разработки.** Создаёт пользователя с ролью `Methodologist`. Перед продуктивом endpoint необходимо отключить или защитить.
+Обменивает действующий refresh-токен на новую пару токенов. Старая сессия отзывается (rotation), поэтому повторное использование старого refresh-токена возвращает `401`.
 
 **Запрос**
 
 ```json
 {
-  "login": "methodist",
-  "password": "Passw0rd!"
+  "refreshToken": "F3x..."
 }
 ```
 
-**Ответ `200 OK`** — текст `Пользователь успешно создан`.
+**Ответ `200 OK`** — та же структура, что у `/login`, с новыми `accessToken` и `refreshToken`.
 
-**Ошибка `400 Bad Request`** — пользователь уже существует.
+**Ошибки**
 
-## 3. Справочники
+| Код | Причина |
+|---|---|
+| `400 Bad Request` | Refresh-токен не передан |
+| `401 Unauthorized` | Сессия не найдена, отозвана или истекла |
 
-Все endpoints ниже требуют авторизации (`[Authorize]`).
+### POST `/api/auth/logout`
+
+Отзывает refresh-сессию. Повторный `/refresh` с этим токеном вернёт `401`.
+
+**Запрос**
+
+```json
+{
+  "refreshToken": "F3x..."
+}
+```
+
+**Ответ `204 No Content`** — даже если токен уже был отозван.
+
+## 3. Справочники и RBAC
+
+| Метод | Endpoint | Доступ |
+|---|---|---|
+| GET | `/api/groups` | Анонимно |
+| POST | `/api/groups` | `Methodologist`, `Admin` |
+| GET/POST | `/api/cabinets` | `Methodologist`, `Admin` |
+| GET/POST | `/api/disciplines` | `Methodologist`, `Admin` |
+| GET | `/api/lookups/corpuses` | Анонимно |
+| GET | `/api/lookups/courses` | Анонимно |
+| GET | `/api/lookups/specializations` | Анонимно |
+
+Недостаточная роль возвращает `403 Forbidden`, отсутствие или истечение access-токена — `401 Unauthorized`.
 
 ### 3.1. Группы
 
@@ -191,20 +234,30 @@
 | Код | Значение |
 |---|---|
 | `200 OK` | Успех |
+| `204 No Content` | Успех без тела (logout) |
 | `400 Bad Request` | Некорректные данные |
-| `401 Unauthorized` | Нет или неверный токен |
-| `403 Forbidden` | Недостаточно прав |
+| `401 Unauthorized` | Нет, неверный или просроченный токен |
+| `403 Forbidden` | Недостаточно прав (роль не подходит) |
 | `404 Not Found` | Объект не найден |
 | `500 Internal Server Error` | Внутренняя ошибка |
 
 ## 6. Пример запроса
 
 ```bash
-TOKEN=$(curl -k -s -X POST https://localhost:7015/api/auth/login \
+# 1. Вход
+LOGIN_RESPONSE=$(curl -k -s -X POST https://localhost:7015/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"login":"methodist","password":"Passw0rd!"}' \
-  | python -c "import sys,json; print(json.load(sys.stdin)['accessToken'])")
+  -d '{"login":"methodist","password":"Passw0rd!","rememberMe":true}')
 
+ACCESS_TOKEN=$(echo "$LOGIN_RESPONSE" | python -c "import sys,json; print(json.load(sys.stdin)['accessToken'])")
+REFRESH_TOKEN=$(echo "$LOGIN_RESPONSE" | python -c "import sys,json; print(json.load(sys.stdin)['refreshToken'])")
+
+# 2. Запрос с access-токеном
 curl -k https://localhost:7015/api/groups \
-  -H "Authorization: Bearer $TOKEN"
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+
+# 3. Обновление пары токенов (старый refresh становится недействительным)
+curl -k -X POST https://localhost:7015/api/auth/refresh \
+  -H "Content-Type: application/json" \
+  -d "{\"refreshToken\":\"$REFRESH_TOKEN\"}"
 ```

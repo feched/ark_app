@@ -1,0 +1,81 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="ark_app.Views.DashboardView"
+             x:DataType="vm:DashboardViewModel">
+
+    <ScrollViewer>
+        <StackPanel Spacing="18">
+            <StackPanel>
+                <TextBlock Text="{Binding Title}" Classes="pageTitle" />
+                <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="13" Margin="0,4,0,0" />
+            </StackPanel>
+
+            <Border Classes="card" Padding="24">
+                <Grid ColumnDefinitions="Auto,*">
+                    <Border Width="56" Height="56" CornerRadius="14" Background="#E8F5F1">
+                        <mi:MaterialIcon Kind="ShieldAccount" Width="28" Height="28"
+                                         Foreground="{StaticResource EduTealBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding RoleLabel}" FontSize="18" FontWeight="SemiBold"
+                                   Foreground="{StaticResource EduInkBrush}" />
+                        <TextBlock Text="{Binding RoleDescription}" Classes="muted" FontSize="13"
+                                   TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="14">
+                <Border Classes="card" Padding="18">
+                    <StackPanel Spacing="10">
+                        <Border Width="36" Height="36" CornerRadius="9" Background="#E8F5F1"
+                                HorizontalAlignment="Left">
+                            <mi:MaterialIcon Kind="AccountGroup" Width="18" Height="18"
+                                             Foreground="{StaticResource EduTealBrush}" />
+                        </Border>
+                        <TextBlock Text="Группы" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock Text="Список учебных групп, курсов и специальностей."
+                                   Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" Classes="card" Padding="18">
+                    <StackPanel Spacing="10">
+                        <Border Width="36" Height="36" CornerRadius="9" Background="#E8F5F1"
+                                HorizontalAlignment="Left">
+                            <mi:MaterialIcon Kind="BookOpenVariant" Width="18" Height="18"
+                                             Foreground="{StaticResource EduTealBrush}" />
+                        </Border>
+                        <TextBlock Text="Дисциплины" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock Text="Справочник дисциплин для составления расписания."
+                                   Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Classes="card" Padding="18">
+                    <StackPanel Spacing="10">
+                        <Border Width="36" Height="36" CornerRadius="9" Background="#E8F5F1"
+                                HorizontalAlignment="Left">
+                            <mi:MaterialIcon Kind="OfficeBuilding" Width="18" Height="18"
+                                             Foreground="{StaticResource EduTealBrush}" />
+                        </Border>
+                        <TextBlock Text="Кабинеты" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock Text="Корпуса, аудитории и их назначение."
+                                   Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border Classes="card" Padding="18" Background="#F4F8F7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <mi:MaterialIcon Kind="Information" Width="16" Height="16"
+                                     Foreground="{StaticResource EduTealBrush}" />
+                    <TextBlock Text="Выберите раздел в меню слева, чтобы начать работу."
+                               FontSize="12" Classes="muted" VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

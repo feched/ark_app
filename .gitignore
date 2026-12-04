@@ -54,6 +54,14 @@ appsettings.*.Local.json
 secrets.json
 
 # =========================
+# Local auth session
+# =========================
+# Refresh-токен, сохранённый клиентом при включённом «Запомнить меня»
+session.json
+token.json
+*.session.json
+
+# =========================
 # Database / dumps
 # =========================
 *.mdf

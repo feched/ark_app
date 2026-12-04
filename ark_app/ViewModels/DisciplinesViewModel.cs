@@ -10,12 +10,12 @@ namespace ark_app.ViewModels;
 
 public partial class DisciplinesViewModel : ObservableObject
 {
-    private readonly ApiClient _api;
+    private readonly IApiClient _api;
 
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
     [ObservableProperty] private string _newName = string.Empty;
 
-    public DisciplinesViewModel(ApiClient api)
+    public DisciplinesViewModel(IApiClient api)
     {
         _api = api;
         _ = LoadAsync();
