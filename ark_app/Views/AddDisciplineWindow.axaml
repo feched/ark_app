@@ -6,7 +6,7 @@
     
     <StackPanel Margin="20" Spacing="15" VerticalAlignment="Center">
         <TextBlock Text="Название дисциплины:" FontSize="16"/>
-        <TextBox x:Name="NameTextBox" Watermark="Например, Высшая математика"/>
+        <TextBox x:Name="NameTextBox" PlaceholderText="Например, Высшая математика"/>
         
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
             <Button Content="Отмена" Click="OnCancelClick"/>

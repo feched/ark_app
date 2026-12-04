@@ -59,7 +59,7 @@
         <Border Grid.Row="2" Background="White" CornerRadius="20,20,0,0" BoxShadow="0 -2 10 0 #20000000" Padding="20,15">
             <Grid ColumnDefinitions="Auto, *">
                 <!-- Кнопка Назад -->
-                <Button Grid.Column="0" Content="← Назад" Click="OnBackClick" 
+                <Button Grid.Column="0" Content="← Назад" Command="{Binding ExitCommand}"
                         Background="Transparent" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
                 
                 <!-- Выбор группы -->

@@ -16,7 +16,7 @@
         <Border Grid.Row="1" Background="#F0F0F0" Padding="10" CornerRadius="5" Margin="0,0,0,15">
             <WrapPanel Orientation="Horizontal">
                 <TextBlock Text="Новая группа:" VerticalAlignment="Center" Margin="0,0,10,5"/>
-                <TextBox Text="{Binding NewGroupNumber}" Watermark="Номер (101)" Width="100" Margin="0,0,10,5"/>
+                <TextBox Text="{Binding NewGroupNumber}" PlaceholderText="Номер (101)" Width="100" Margin="0,0,10,5"/>
                 
                 <ComboBox ItemsSource="{Binding Corpuses}" SelectedItem="{Binding SelectedCorpus}" 
                           DisplayMemberBinding="{Binding NameCorpus}" PlaceholderText="Корпус" Width="150" Margin="0,0,10,5"/>

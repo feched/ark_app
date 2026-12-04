@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             x:Class="ark_app.Views.DisciplinesView"
+             x:DataType="vm:DisciplinesViewModel">
+
+    <Grid RowDefinitions="Auto,Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Дисциплины" Classes="pageTitle" />
+                <TextBlock Text="Справочник учебных дисциплин колледжа."
+                           Classes="muted" FontSize="12" Margin="0,3,0,0" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Обновить" Command="{Binding LoadCommand}"
+                    Classes="secondary" VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Grid.Row="1" Classes="card" Padding="14" Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBox Text="{Binding NewName}" PlaceholderText="Название дисциплины"
+                         Width="360" Classes="field" />
+                <Button Content="Добавить" Command="{Binding CreateCommand}"
+                        Classes="primary" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="2" Classes="card" Padding="0" ClipToBounds="True">
+            <DataGrid ItemsSource="{Binding Disciplines}" IsReadOnly="True"
+                      AutoGenerateColumns="False" Background="Transparent"
+                      GridLinesVisibility="Horizontal">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Название дисциплины"
+                                        Binding="{Binding NameDiscipline}" Width="*" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+    </Grid>
+</UserControl>

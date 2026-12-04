@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="ark_app.Views.PlaceholderView"
+             x:DataType="vm:PlaceholderViewModel">
+
+    <Border Classes="card" Padding="40">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Spacing="14" MaxWidth="440">
+            <Border Width="64" Height="64" CornerRadius="16" Background="#E8F5F1"
+                    HorizontalAlignment="Center">
+                <mi:MaterialIcon Kind="{Binding Icon}" Width="30" Height="30"
+                                 Foreground="{StaticResource EduTealBrush}" />
+            </Border>
+            <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold"
+                       HorizontalAlignment="Center" Foreground="{StaticResource EduInkBrush}" />
+            <TextBlock Text="{Binding Description}" Classes="muted" FontSize="13"
+                       TextWrapping="Wrap" TextAlignment="Center" />
+        </StackPanel>
+    </Border>
+</UserControl>
