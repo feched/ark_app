@@ -4,6 +4,7 @@ using System.Data;
 using System.Text;
 using ARK_Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace ARK_Infrastructure.Data
 {
@@ -14,6 +15,7 @@ namespace ARK_Infrastructure.Data
 
         public DbSet<Role> Roles => Set<Role>();
         public DbSet<User> Users => Set<User>();
+        public DbSet<UserSession> UserSessions => Set<UserSession>();
         public DbSet<Group> Groups => Set<Group>();
         public DbSet<Corpus> Corpus => Set<Corpus>();
         public DbSet<Course> Courses => Set<Course>();
@@ -26,6 +28,20 @@ namespace ARK_Infrastructure.Data
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            // В базе используются колонки timestamp without time zone, а в коде — UTC DateTime.
+            // Конвертер убирает Kind при записи и возвращает UTC при чтении.
+            var utcDateTime = new ValueConverter<DateTime, DateTime>(
+                v => DateTime.SpecifyKind(v.ToUniversalTime(), DateTimeKind.Unspecified),
+                v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+            var utcNullableDateTime = new ValueConverter<DateTime?, DateTime?>(
+                v => v.HasValue
+                    ? DateTime.SpecifyKind(v.Value.ToUniversalTime(), DateTimeKind.Unspecified)
+                    : v,
+                v => v.HasValue
+                    ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc)
+                    : v);
+
             // Маппинг таблицы roles
             modelBuilder.Entity<Role>(entity =>
             {
@@ -54,6 +70,49 @@ namespace ARK_Infrastructure.Data
                 entity.HasOne(d => d.Role)
                       .WithMany(p => p.Users)
                       .HasForeignKey(d => d.RoleId);
+            });
+
+            // Маппинг таблицы user_session (refresh-токены).
+            // Таблица уже присутствует в исходной схеме БД, поэтому переиспользуем её.
+            modelBuilder.Entity<UserSession>(entity =>
+            {
+                entity.ToTable("user_session");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_session");
+                entity.Property(e => e.UserId).HasColumnName("user_id");
+                entity.Property(e => e.TokenHash)
+                      .HasColumnName("refresh_token_hash")
+                      .HasMaxLength(256)
+                      .IsRequired();
+                entity.Property(e => e.ExpiryDate)
+                      .HasColumnName("expires_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasConversion(utcDateTime);
+                entity.Property(e => e.IsRevoked)
+                      .HasColumnName("revoked")
+                      .HasDefaultValue(false);
+                entity.Property(e => e.RememberMe)
+                      .HasColumnName("remember_me")
+                      .HasDefaultValue(false);
+                entity.Property(e => e.CreatedAt)
+                      .HasColumnName("created_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasDefaultValueSql("now()")
+                      .HasConversion(utcDateTime);
+                entity.Property(e => e.RevokedAt)
+                      .HasColumnName("revoked_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasConversion(utcNullableDateTime);
+                entity.Property(e => e.ReplacedByTokenHash)
+                      .HasColumnName("replaced_by_token_hash");
+
+                entity.HasIndex(e => e.TokenHash).IsUnique();
+                entity.HasIndex(e => e.UserId);
+
+                entity.HasOne(d => d.User)
+                      .WithMany(p => p.Sessions)
+                      .HasForeignKey(d => d.UserId)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
 
             // Маппинг таблицы group_

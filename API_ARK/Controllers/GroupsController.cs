@@ -8,7 +8,6 @@ namespace API_ARK.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize] // Только для авторизованных пользователей
 public class GroupsController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -18,6 +17,8 @@ public class GroupsController : ControllerBase
         _db = db;
     }
 
+    // Список групп нужен и публичному расписанию, поэтому чтение открыто.
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetGroups()
     {
@@ -37,6 +38,7 @@ public class GroupsController : ControllerBase
         return Ok(groups);
     }
 
+    [Authorize(Roles = "Methodologist,Admin")]
     [HttpPost]
     public async Task<IActionResult> CreateGroup([FromBody] CreateGroupRequest request)
     {

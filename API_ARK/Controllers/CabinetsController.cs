@@ -8,7 +8,7 @@ namespace API_ARK.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize]
+    [Authorize(Roles = "Methodologist,Admin")]
     public class CabinetsController : ControllerBase
     {
         private readonly AppDbContext _db;
