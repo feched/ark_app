@@ -3,4 +3,5 @@
   <Project Path="ark_app/ark_app.csproj" />
   <Project Path="ARK_Domain/ARK_Domain.csproj" />
   <Project Path="ARK_Infrastructure/ARK_Infrastructure.csproj" />
+  <Project Path="ARK_Tests/ARK_Tests.csproj" />
 </Solution>
