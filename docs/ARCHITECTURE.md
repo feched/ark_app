@@ -64,7 +64,7 @@ flowchart TB
 
 ## 3. Текущая реализация
 
-Сейчас решение состоит из четырёх проектов:
+Сейчас решение состоит из пяти проектов:
 
 ```mermaid
 flowchart LR
@@ -72,20 +72,24 @@ flowchart LR
     INF["ARK_Infrastructure<br/>EF Core, DbContext, миграции"]
     DOM["ARK_Domain<br/>Сущности"]
     UI["ark_app<br/>Avalonia desktop"]
+    TESTS["ARK_Tests<br/>xUnit + WebApplicationFactory"]
 
     API --> INF
     API --> DOM
     INF --> DOM
     UI --> DOM
     UI -. используется частично .-> INF
+    TESTS -. тестирует .-> API
+    TESTS -. тестирует .-> UI
 ```
 
 | Проект | Назначение | Ключевые файлы |
 |---|---|---|
-| `API_ARK` | HTTP API, контроллеры, DTO, конфигурация | `Program.cs`, `Controllers/*` |
+| `API_ARK` | HTTP API, контроллеры, DTO, конфигурация | `Program.cs`, `Controllers/*`, `Services/TokenService.cs` |
 | `ARK_Domain` | Доменные сущности | `Entities/*` |
 | `ARK_Infrastructure` | Контекст EF Core и миграции | `Data/AppDbContext.cs`, `Migrations/*` |
-| `ark_app` | Desktop-клиент | `Views/*`, `ViewModels/*`, `Services/ApiClient.cs` |
+| `ark_app` | Desktop-клиент | `Views/*`, `ViewModels/*`, `Services/*` |
+| `ARK_Tests` | Интеграционные и модульные тесты | `*ApiTests.cs`, `*ViewModelTests.cs`, `TokenStorageTests.cs` |
 
 ### 3.1. Поток аутентификации
 
@@ -97,39 +101,60 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     U->>C: Логин и пароль
-    C->>A: POST /api/auth/login
+    C->>A: POST /api/auth/login { rememberMe }
     A->>DB: SELECT users + roles
     DB-->>A: Пользователь и хэш пароля
     A->>A: BCrypt.Verify
-    A-->>C: JWT access token + role
-    C->>C: Сохраняет токен в памяти
-    C->>A: Запросы с Authorization: Bearer
+    A->>A: Создаёт refresh-сессию и SHA-256 хэш
+    A->>DB: INSERT user_session
+    A-->>C: access + refresh + роль + сроки
+    C->>C: access — в памяти; refresh — на диск только при rememberMe
+    C->>A: Запрос с Authorization: Bearer
     A->>A: Проверка подписи и срока действия
+    alt Access-токен истёк (401)
+        C->>A: POST /api/auth/refresh
+        A->>DB: Проверка сессии, отзыв старой, вставка новой
+        A-->>C: Новая пара токенов
+        C->>A: Повтор исходного запроса
+    end
     A-->>C: Данные
 ```
 
+При выходе клиент вызывает `POST /api/auth/logout`, сервер помечает сессию отозванной, клиент удаляет файл сессии и токены из памяти.
+
 ### 3.2. Поток работы со справочниками
 
-1. ViewModel вызывает метод `ApiClient`.
+1. ViewModel вызывает метод `IApiClient`.
 2. `ApiClient` отправляет HTTP-запрос с JWT.
-3. Контроллер обращается к `AppDbContext`.
-4. EF Core формирует SQL и возвращает проекцию.
-5. Клиент обновляет `ObservableCollection`.
+3. `AuthMessageHandler` при `401` однократно обновляет токены и повторяет запрос.
+4. Контроллер обращается к `AppDbContext`.
+5. EF Core формирует SQL и возвращает проекцию.
+6. Клиент обновляет `ObservableCollection`.
+
+### 3.3. Клиентские сервисы
+
+| Сервис | Ответственность |
+|---|---|
+| `IApiClient` / `ApiClient` | HTTP-запросы, вход, refresh, logout, справочники |
+| `TokenStorage` | `%LOCALAPPDATA%\EduCore\session.json`; только refresh-токен |
+| `AuthMessageHandler` | Перехват `401`, semaphore, refresh и повтор запроса |
+| `NavigationService` | Переключение содержимого `MainWindow` и маршрутизация по роли |
 
 ## 4. Безопасность
 
 | Механизм | Реализация | Статус |
 |---|---|---|
 | Хранение паролей | BCrypt | ✅ |
-| Аутентификация | JWT Bearer, срок 8 часов | 🟡 |
-| Access / Refresh токены | Только access | ⬜ |
-| RBAC | Атрибут `[Authorize]`, роль в claim | 🟡 |
+| Аутентификация | JWT Bearer, access 15 минут | ✅ |
+| Refresh-сессии | 30 дней с «Запомнить меня», 8 часов без; ротация и отзыв | ✅ |
+| Хранение refresh | SHA-256 хэш в `user_session`; клиент — только при remember-me | ✅ |
+| RBAC | `[Authorize(Roles = "Methodologist,Admin")]` для справочников | ✅ |
 | HTTPS | Настроен в dev-профиле | ✅ |
 | Секреты | Вынесены из репозитория | ✅ |
 | Аудит действий | — | ⬜ |
 | Ограничение попыток входа | — | ⬜ |
 
-Целевые требования: access token — 15 минут, refresh token — 7 дней и хранение в HttpOnly cookie, пароли — bcrypt/argon2, все соединения по HTTPS, обработка ПДн по ФЗ-152.
+Целевые требования: пароли — bcrypt/argon2, все соединения по HTTPS, обработка ПДн по ФЗ-152. В desktop-клиенте refresh-токен хранится в профиле пользователя, а не в HttpOnly cookie веб-клиента; это осознанный компромисс текущей архитектуры.
 
 ## 5. Отклонения от исходного ТЗ
 
@@ -154,6 +179,6 @@ sequenceDiagram
 - Клиент ссылается на `ARK_Infrastructure`, хотя использует только доменные сущности.
 - Нет слоя Application/Services — логика находится в контроллерах.
 - Нет DTO-слоя для всех сущностей: часть контроллеров принимает доменные модели напрямую.
-- Нет тестов и CI.
-- Часть UI-экранов не связана с ViewModel.
+- Нет CI (тесты запускаются локально).
+- Часть функций преподавателя и администратора — заглушки до следующих модулей.
 - Отсутствует централизованная обработка ошибок и логирование.

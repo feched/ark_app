@@ -10,11 +10,12 @@
 
 ## 2. Текущая схема
 
-На данный момент модель содержит девять сущностей.
+На данный момент модель содержит десять сущностей.
 
 ```mermaid
 erDiagram
     roles ||--o{ users : "id_role"
+    users ||--o{ user_session : "user_id"
     corpus ||--o{ group_ : "corpus"
     course ||--o{ group_ : "course"
     specialization ||--o{ group_ : "specialization"
@@ -35,6 +36,17 @@ erDiagram
         varchar email
         varchar login
         varchar pass_hash
+        timestamp created_at
+    }
+    user_session {
+        int id_session PK
+        int user_id FK
+        varchar refresh_token_hash
+        timestamp expires_at
+        bool revoked
+        bool remember_me
+        timestamp revoked_at
+        text replaced_by_token_hash
         timestamp created_at
     }
     corpus {
@@ -81,6 +93,7 @@ erDiagram
 |---|---|---|
 | `Role` | `roles` | `ARK_Domain` |
 | `User` | `users` | `ARK_Domain` |
+| `UserSession` | `user_session` | `ARK_Domain` |
 | `Corpus` | `corpus` | `ARK_Domain` |
 | `Course` | `course` | `ARK_Domain` |
 | `Specialization` | `specialization` | `ARK_Domain` |
@@ -97,8 +110,9 @@ erDiagram
 | `AddGroups` | Создаёт `corpus`, `course`, `specialization`, `group_` |
 | `AddDictionaries` | Создаёт `cabinet`, `discipline` |
 | `AlignCabinetSchema` | Приводит `cabinet` к целевой схеме, создаёт `type_cabinet`, добавляет `corpus.description` |
+| `AddUserSessions` | Идемпотентно создаёт `users`, `roles`, `user_session`; добавляет `remember_me`, `revoked_at`, `replaced_by_token_hash`, индексы |
 
-> **Важно:** таблицы `users` и `roles` присутствуют в модели и snapshot, но ни одна миграция их не создаёт. Для локального запуска используйте `scripts/init_users_roles.sql`.
+> **Важно:** миграция `AddUserSessions` рассчитана и на чистую базу, и на базу с уже существующими таблицами `users`/`roles` из исходной схемы. На чистой базе после `dotnet ef database update` таблицы аутентификации уже существуют, но пусты. Демонстрационные пользователи создаются скриптом `scripts/seed_demo_users.sql`.
 
 ## 3. Целевая схема
 
@@ -207,16 +221,24 @@ users    1 ── N note (sender / recipient)
 - учёт пожеланий преподавателей;
 - минимизация перемещений между корпусами.
 
-## 6. Известные ограничения
+## 6. Refresh-сессии
 
-- Нет миграции для `users` и `roles`.
+- В `user_session.refresh_token_hash` хранится SHA-256 хэш refresh-токена в hex-формате (64 символа). Сам токен в БД не попадает.
+- `expires_at` — срок действия сессии: 30 дней при `remember_me = true`, иначе 8 часов.
+- При `/api/auth/refresh` старая сессия помечается `revoked = true`, заполняются `revoked_at` и `replaced_by_token_hash`, создаётся новая строка.
+- При `/api/auth/logout` текущая сессия отзывается.
+- Уникальный индекс по `refresh_token_hash` исключает коллизии; индекс по `user_id` ускоряет выборку сессий пользователя.
+- Даты в PostgreSQL хранятся как `timestamp without time zone`; EF-конвертер приводит UTC `DateTime` к `timestamp without time zone` при записи и обратно к UTC при чтении.
+
+## 7. Известные ограничения
+
 - Нет таблиц расписания, нагрузки, версий, замен и уведомлений.
 - Не все внешние ключи и уникальные ограничения целевой схемы реализованы.
-- `login` в EF-модели не помечен как уникальный (в SQL-скрипте уникальность добавлена).
-- `Group.YearAdmission` хранится как `timestamp with time zone`, в целевой схеме — `date`.
-- Нет seed-данных для справочников.
+- `login` в EF-модели не помечен как уникальный (в SQL-скрипте и миграции уникальность добавлена).
+- `Group.YearAdmission` хранится как `timestamp`, в целевой схеме — `date`.
+- Нет seed-данных для справочников; демо-пользователи создаются отдельным dev-скриптом.
 
-## 7. Работа с миграциями
+## 8. Работа с миграциями
 
 ```bash
 # Применить миграции

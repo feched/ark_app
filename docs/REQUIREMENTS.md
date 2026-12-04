@@ -119,8 +119,8 @@
 
 - аутентификация по логину и паролю;
 - хранение паролей в виде хэшей bcrypt/argon2;
-- JWT: access token 15 минут, refresh token 7 дней;
-- refresh token — в HttpOnly cookie;
+- JWT: access token 15 минут, refresh token 30 дней при «Запомнить меня» и 8 часов без;
+- refresh token в desktop-клиенте — в профиле пользователя (`%LOCALAPPDATA%\EduCore\session.json`); для будущего веб-клиента — HttpOnly cookie;
 - разграничение доступа по ролям (RBAC);
 - HTTPS для всех соединений;
 - обработка персональных данных по ФЗ-152;

@@ -66,13 +66,30 @@ dotnet ef database update \
 dotnet tool install --global dotnet-ef
 ```
 
-### 3.4. Таблицы пользователей и ролей
+### 3.4. Пользователи, роли и демо-данные
 
-Текущие миграции не создают `users` и `roles`. Примените скрипт:
+Миграция `AddUserSessions` создаёт `users`, `roles` и `user_session` на чистой базе. Для существующей базы можно применить идемпотентный скрипт:
 
 ```bash
 psql -U postgres -d ark_db -f scripts/init_users_roles.sql
 ```
+
+Демонстрационные роли и учётные записи для локальной разработки:
+
+```bash
+psql -U postgres -d ark_db -f scripts/seed_demo_users.sql
+```
+
+Скрипт сам создаёт недостающие роли, поэтому после миграций его достаточно для чистого запуска.
+
+| Логин | Роль | Пароль |
+|---|---|---|
+| `methodist` | `Methodologist` | `Passw0rd!` |
+| `teacher` | `Teacher` | `Passw0rd!` |
+| `student` | `Student` | `Passw0rd!` |
+| `admin` | `Admin` | `Passw0rd!` |
+
+> Скрипт предназначен только для разработки. Не используйте эти пароли на общих стендах и в продуктивной среде.
 
 ## 4. Запуск
 
@@ -100,15 +117,17 @@ dotnet run --project ark_app
 
 Клиент обращается к `https://localhost:7015/`. Адрес задан в `ark_app/Services/ApiClient.cs`.
 
-### 4.3. Тестовый пользователь
+### 4.3. Тестовые пользователи
+
+После `scripts/seed_demo_users.sql` войдите в клиенте под одним из логинов: `methodist`, `teacher`, `student`, `admin` (пароль `Passw0rd!`). Клиент откроет экран, соответствующий роли.
+
+### 4.4. Тесты
 
 ```bash
-curl -k -X POST https://localhost:7015/api/auth/register-test \
-  -H "Content-Type: application/json" \
-  -d '{"login":"methodist","password":"Passw0rd!"}'
+dotnet test ARK_Tests/ARK_Tests.csproj
 ```
 
-После этого можно войти в клиенте.
+Тесты backend используют `WebApplicationFactory` и EF InMemory, поэтому PostgreSQL для них не нужен. Тесты клиента не создают окно Avalonia: проверяются ViewModel и файловое хранилище сессии.
 
 ## 5. Структура решения
 
@@ -128,10 +147,18 @@ ARK_Infrastructure/
 └── Migrations/
 
 ark_app/
-├── Models/             # DTO клиента
-├── Services/           # ApiClient
-├── ViewModels/         # MVVM
+├── Models/             # DTO клиента, StoredSession
+├── Services/           # ApiClient, IApiClient, TokenStorage, AuthMessageHandler, NavigationService
+├── ViewModels/         # MVVM: Login, Moderator, Admin, Teacher, Student, справочники
 └── Views/              # Avalonia XAML
+
+ARK_Tests/
+├── ApiFactory.cs       # WebApplicationFactory + EF InMemory
+├── AuthApiTests.cs     # login, refresh, logout, хэширование
+├── RbacApiTests.cs     # 401/403 и доступ по ролям
+├── TokenServiceTests.cs
+├── LoginViewModelTests.cs
+└── TokenStorageTests.cs
 ```
 
 ## 6. Соглашения
@@ -171,15 +198,17 @@ docs: describe database schema
 |---|---|
 | `dotnet ef` не найден | `dotnet tool install --global dotnet-ef` |
 | Ошибка SSL-сертификата | `dotnet dev-certs https --trust` |
-| `relation "users" does not exist` | Применить `scripts/init_users_roles.sql` |
+| `relation "users" does not exist` | Применить миграции; при необходимости `scripts/init_users_roles.sql` |
+| `401` сразу после входа | Проверить `Jwt:Key` и часы на машине |
+| Клиент не восстанавливает сессию | Проверить `%LOCALAPPDATA%\EduCore\session.json` и срок refresh |
 | `401` на всех запросах | Проверить токен и заголовок `Authorization: Bearer` |
 | Клиент не подключается | Проверить порт в `ApiClient.cs` и запущен ли API |
 | Пароль БД не подходит | Проверить `appsettings.Development.json` |
 
 ## 8. Что ещё предстоит настроить
 
-- автотесты (xUnit) и покрытие;
 - CI на GitHub Actions: `dotnet build` и `dotnet test`;
 - централизованное логирование;
 - docker-compose для PostgreSQL;
-- форматирование и анализаторы (`dotnet format`, `.editorconfig`).
+- форматирование и анализаторы (`dotnet format`, `.editorconfig`);
+- ограничение попыток входа и журнал аудита.
