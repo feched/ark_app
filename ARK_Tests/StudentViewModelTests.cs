@@ -1,0 +1,106 @@
+using ark_app.Models;
+using ark_app.Services;
+using ark_app.ViewModels;
+using NSubstitute;
+
+namespace ARK_Tests;
+
+public class StudentViewModelTests
+{
+    [Fact]
+    public void GroupColumnCountSafe_NeverReturnsZero()
+    {
+        var vm = NewViewModel();
+
+        vm.GroupColumnCount = 0;
+        Assert.Equal(1, vm.GroupColumnCountSafe);
+
+        vm.GroupColumnCount = 4;
+        Assert.Equal(4, vm.GroupColumnCountSafe);
+    }
+
+    [Fact]
+    public void FilterDateText_UsesRussianMonthName()
+    {
+        var vm = NewViewModel();
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 2));
+
+        Assert.Contains("декабря", vm.FilterDateText);
+        Assert.Contains("2026", vm.FilterDateText);
+    }
+
+    [Fact]
+    public void DateCommands_MoveSelectedDate()
+    {
+        var vm = NewViewModel();
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 2));
+
+        vm.PreviousDayCommand.Execute(null);
+        Assert.Equal(new DateTime(2026, 12, 1), vm.SelectedDate!.Value.Date);
+
+        vm.NextDayCommand.Execute(null);
+        Assert.Equal(new DateTime(2026, 12, 2), vm.SelectedDate!.Value.Date);
+    }
+
+    [Fact]
+    public void CellViewModel_ExposesEntryContent_AndEmptyState()
+    {
+        var filled = new ScheduleCellViewModel
+        {
+            Entry = new ScheduleEntryDto
+            {
+                Discipline = "Математика",
+                Teacher = "Е. А. Иванова",
+                Cabinet = "101"
+            }
+        };
+
+        Assert.True(filled.HasEntry);
+        Assert.Equal("Математика", filled.Discipline);
+        Assert.Equal("Е. А. Иванова", filled.Teacher);
+        Assert.Equal("Ауд. 101", filled.CabinetLabel);
+
+        var empty = new ScheduleCellViewModel();
+        Assert.False(empty.HasEntry);
+        Assert.Equal(string.Empty, empty.Discipline);
+        Assert.Equal(string.Empty, empty.CabinetLabel);
+    }
+
+    [Fact]
+    public void WeekCellViewModel_ShowsGroupNumber()
+    {
+        var cell = new WeekCellViewModel
+        {
+            Entry = new ScheduleEntryDto { Discipline = "Физика", GroupNumber = "101", Cabinet = "204" }
+        };
+
+        Assert.True(cell.HasEntry);
+        Assert.Equal("101", cell.GroupNumber);
+        Assert.Equal("Ауд. 204", cell.CabinetLabel);
+    }
+
+    [Fact]
+    public void WeekRows_ProvideSafeColumnCount()
+    {
+        var row = new WeekRowViewModel
+        {
+            Cells = new List<WeekCellViewModel>()
+        };
+
+        Assert.Equal(1, row.SafeColumnCount);
+
+        row = new WeekRowViewModel
+        {
+            Cells = new List<WeekCellViewModel> { new(), new(), new(), new(), new(), new() }
+        };
+
+        Assert.Equal(6, row.SafeColumnCount);
+    }
+
+    private static StudentViewModel NewViewModel()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.GetCorpusesAsync().Returns(new List<CorpusDto>());
+        return new StudentViewModel(api);
+    }
+}
