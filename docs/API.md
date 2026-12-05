@@ -104,6 +104,11 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | GET | `/api/lookups/corpuses` | Анонимно |
 | GET | `/api/lookups/courses` | Анонимно |
 | GET | `/api/lookups/specializations` | Анонимно |
+| GET | `/api/schedule/group/{id}` | Анонимно |
+| GET | `/api/schedule/teacher/{id}` | Анонимно |
+| GET | `/api/schedule/corpus/{id}` | Анонимно |
+| POST | `/api/schedule` | `Methodologist`, `Admin` |
+| PUT | `/api/schedule/{id}` | `Methodologist`, `Admin` |
 
 Недостаточная роль возвращает `403 Forbidden`, отсутствие или истечение access-токена — `401 Unauthorized`.
 
@@ -118,11 +123,16 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
   {
     "id": 1,
     "numberGroup": "101",
+    "corpusId": 1,
+    "courseId": 1,
     "courseName": "1 курс",
     "specializationName": "Информационные системы и программирование"
   }
 ]
 ```
+
+Необязательный query-параметр `corpusId` ограничивает список группами одного корпуса:
+`GET /api/groups?corpusId=1`.
 
 #### POST `/api/groups`
 
@@ -211,37 +221,220 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | GET | `/api/lookups/corpuses` | `[{ "id": 1, "nameCorpus": "Корпус 1" }]` |
 | GET | `/api/lookups/courses` | `[{ "id": 1, "nameCourse": "1 курс" }]` |
 | GET | `/api/lookups/specializations` | `[{ "id": 1, "codeSpecialization": "09.02.07", "nameSpecialization": "..." }]` |
+| GET | `/api/lookups/lessons?corpusId=1` | `[{ "id": 1, "number": "1", "timeStart": "09:00", "timeEnd": "09:45" }]` |
+| GET | `/api/lookups/teachers` | `[{ "id": 8, "fullName": "Е. А. Иванова" }]` |
+| GET | `/api/lookups/cabinets?corpusId=1` | `[{ "id": 3, "numCab": "101", "corpusId": 1, "corpusName": "...", "typeName": "..." }]` |
 
-## 4. Планируемые endpoints
+## 4. Расписание
+
+Модуль M2 хранит недельную сетку в таблице `schedule_entry`: день недели по ISO (1 — понедельник, 6 — суббота), звонок, группа, преподаватель, аудитория и дисциплина. Звонки берутся из таблицы `lessons` и привязаны к корпусу группы.
+
+Чтение расписания публичное: экран общего расписания доступен без входа. Создание и изменение уроков требуют роли `Methodologist` или `Admin`.
+
+Необязательный query-параметр `date` (`YYYY-MM-DD`) задаёт любую дату нужной недели. Если он не передан, используется текущая дата. Неделя всегда начинается с понедельника и содержит дни с понедельника по субботу.
+
+### 4.1. Расписание группы
+
+#### GET `/api/schedule/group/{groupId}?date=2026-12-02`
+
+**Ответ `200 OK`** (фрагмент: показан один день из шести)
+
+```json
+{
+  "groupId": 1,
+  "groupNumber": "101",
+  "corpusId": 1,
+  "weekStart": "2026-11-30",
+  "lessons": [
+    { "id": 1, "number": 1, "timeStart": "09:00", "timeEnd": "09:45" },
+    { "id": 2, "number": 2, "timeStart": "09:50", "timeEnd": "10:35" }
+  ],
+  "days": [
+    {
+      "dayOfWeek": 3,
+      "date": "2026-12-02",
+      "entries": [
+        {
+          "id": 10,
+          "dayOfWeek": 3,
+          "lessonId": 1,
+          "lessonNumber": 1,
+          "timeStart": "09:00",
+          "timeEnd": "09:45",
+          "disciplineId": 4,
+          "discipline": "Математика",
+          "teacherId": 8,
+          "teacher": "Е. А. Иванова",
+          "cabinetId": 3,
+          "cabinet": "101",
+          "groupId": 1,
+          "groupNumber": "101",
+          "corpusName": "Отделение Метрополитена",
+          "isReplacement": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+`days` всегда содержит шесть элементов (Пн–Сб), даже если занятий нет.
+
+**Ошибки**
+
+| Код | Причина |
+|---|---|
+| `404 Not Found` | Группа не найдена |
+
+### 4.2. Расписание преподавателя
+
+#### GET `/api/schedule/teacher/{teacherId}?date=2026-12-02`
+
+Возвращает ту же структуру дней и уроков, что и расписание группы, но выборка идёт по `teacherId`. В `lessons` попадают только звонки, которые реально встречаются в расписании преподавателя.
+
+```json
+{
+  "teacherId": 8,
+  "teacherName": "Е. А. Иванова",
+  "weekStart": "2026-11-30",
+  "lessons": [],
+  "days": []
+}
+```
+
+### 4.3. Расписание корпуса на день
+
+#### GET `/api/schedule/corpus/{corpusId}?date=2026-12-02`
+
+Используется дневной сеткой «группы × уроки» на экране общего расписания.
+
+```json
+{
+  "corpusId": 1,
+  "corpusName": "Отделение Метрополитена",
+  "date": "2026-12-02",
+  "dayOfWeek": 3,
+  "lessons": [],
+  "groups": [
+    {
+      "groupId": 1,
+      "numberGroup": "101",
+      "courseName": "1 курс",
+      "entries": []
+    }
+  ]
+}
+```
+
+`groups` содержит все группы корпуса, включая группы без занятий в этот день.
+
+### 4.4. Создание урока
+
+#### POST `/api/schedule`
+
+Требуется роль `Methodologist` или `Admin`.
+
+**Запрос**
+
+```json
+{
+  "dayOfWeek": 3,
+  "lessonId": 1,
+  "groupId": 1,
+  "teacherId": 8,
+  "cabinetId": 3,
+  "disciplineId": 4
+}
+```
+
+**Ответ `201 Created`**
+
+```json
+{ "id": 10 }
+```
+
+**Проверки**
+
+- `dayOfWeek` — от 1 до 7;
+- звонок, группа, преподаватель, аудитория и дисциплина должны существовать;
+- звонок должен относиться к корпусу группы;
+- аудитория либо не имеет корпуса (данные, созданные до M2), либо относится к корпусу группы;
+- в одном слоте не должно быть двух уроков у одной группы, одного преподавателя или одной аудитории.
+
+**Ошибки**
+
+| Код | Причина |
+|---|---|
+| `400 Bad Request` | Некорректные данные или звонок/аудитория другого корпуса |
+| `403 Forbidden` | Недостаточно прав |
+| `409 Conflict` | Накладка группы, преподавателя или аудитории |
+
+**Ответ `409 Conflict`**
+
+```json
+{
+  "message": "Конфликт расписания",
+  "conflicts": [
+    {
+      "type": "teacher",
+      "entryId": 10,
+      "message": "Преподаватель Е. А. Иванова уже занят в это время"
+    }
+  ]
+}
+```
+
+`type` принимает значения `group`, `teacher`, `cabinet`. Клиент показывает массив `conflicts` пользователю.
+
+### 4.5. Изменение урока
+
+#### PUT `/api/schedule/{id}`
+
+Тело запроса и правила те же, что у `POST`. Текущий урок исключается из проверки конфликтов, поэтому повторное сохранение без изменений не считается накладкой.
+
+**Ответ `200 OK`**
+
+```json
+{ "id": 10 }
+```
+
+**Ошибки**
+
+| Код | Причина |
+|---|---|
+| `400 Bad Request` | Некорректные данные |
+| `403 Forbidden` | Недостаточно прав |
+| `404 Not Found` | Урок не найден |
+| `409 Conflict` | Накладка группы, преподавателя или аудитории |
+
+## 5. Планируемые endpoints
 
 | Метод | Endpoint | Назначение |
 |---|---|---|
-| GET | `/api/schedule/group/{groupId}` | Расписание группы (уже вызывается клиентом) |
-| GET | `/api/schedule/teacher/{userId}` | Расписание преподавателя |
-| POST | `/api/schedule` | Создание пары |
-| PUT | `/api/schedule/{id}` | Редактирование пары |
 | DELETE | `/api/schedule/{id}` | Отмена пары |
+| GET | `/api/schedule/conflicts` | Массовая проверка конфликтов |
 | POST | `/api/schedule/versions` | Создание версии |
 | POST | `/api/schedule/versions/{id}/publish` | Публикация версии |
-| GET | `/api/schedule/conflicts` | Проверка конфликтов |
 | POST | `/api/replacements` | Оформление замены |
 | GET | `/api/reports/workload` | Отчёт по нагрузке |
 | GET | `/api/reports/cabinets` | Отчёт по занятости аудиторий |
 | GET | `/api/notifications` | Уведомления пользователя |
 
-## 5. Коды ошибок
+## 6. Коды ошибок
 
 | Код | Значение |
 |---|---|
 | `200 OK` | Успех |
+| `201 Created` | Объект создан (новый урок) |
 | `204 No Content` | Успех без тела (logout) |
 | `400 Bad Request` | Некорректные данные |
 | `401 Unauthorized` | Нет, неверный или просроченный токен |
 | `403 Forbidden` | Недостаточно прав (роль не подходит) |
 | `404 Not Found` | Объект не найден |
+| `409 Conflict` | Накладка расписания (группа, преподаватель или аудитория) |
 | `500 Internal Server Error` | Внутренняя ошибка |
 
-## 6. Пример запроса
+## 7. Пример запроса
 
 ```bash
 # 1. Вход
@@ -260,4 +453,12 @@ curl -k https://localhost:7015/api/groups \
 curl -k -X POST https://localhost:7015/api/auth/refresh \
   -H "Content-Type: application/json" \
   -d "{\"refreshToken\":\"$REFRESH_TOKEN\"}"
+
+# 4. Публичное расписание группы и создание урока
+curl -k "https://localhost:7015/api/schedule/group/1?date=2026-12-02"
+
+curl -k -X POST https://localhost:7015/api/schedule \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"dayOfWeek":3,"lessonId":1,"groupId":1,"teacherId":8,"cabinetId":3,"disciplineId":4}'
 ```

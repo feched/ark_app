@@ -10,7 +10,7 @@
 
 ## 2. Текущая схема
 
-На данный момент модель содержит десять сущностей.
+На данный момент модель содержит двенадцать сущностей: справочники, пользователей и сессии, а также звонки (`lessons`) и недельную сетку расписания (`schedule_entry`).
 
 ```mermaid
 erDiagram
@@ -21,6 +21,12 @@ erDiagram
     specialization ||--o{ group_ : "specialization"
     corpus ||--o{ cabinet : "corpus"
     type_cabinet ||--o{ cabinet : "type_cabinet"
+    corpus ||--o{ lessons : "corpus"
+    lessons ||--o{ schedule_entry : "lesson"
+    group_ ||--o{ schedule_entry : "group_"
+    users ||--o{ schedule_entry : "teacher"
+    cabinet ||--o{ schedule_entry : "cabinet"
+    discipline ||--o{ schedule_entry : "discipline"
 
     roles {
         int id_role PK
@@ -85,6 +91,24 @@ erDiagram
         int id_discipline PK
         varchar name_discipline
     }
+    lessons {
+        int id_lesson PK
+        varchar number_lessons
+        time time_start
+        time time_end
+        int corpus FK
+    }
+    schedule_entry {
+        int id_entry PK
+        int day_of_week
+        int lesson FK
+        int group_ FK
+        int teacher FK
+        int cabinet FK
+        int discipline FK
+        timestamp created_at
+        timestamp updated_at
+    }
 ```
 
 ### 2.1. Соответствие сущностей и таблиц
@@ -101,6 +125,8 @@ erDiagram
 | `Cabinet` | `cabinet` | `ARK_Domain` |
 | `TypeCabinet` | `type_cabinet` | `ARK_Domain` |
 | `Discipline` | `discipline` | `ARK_Domain` |
+| `Lesson` | `lessons` | `ARK_Domain` |
+| `ScheduleEntry` | `schedule_entry` | `ARK_Domain` |
 
 ### 2.2. Миграции
 
@@ -111,8 +137,22 @@ erDiagram
 | `AddDictionaries` | Создаёт `cabinet`, `discipline` |
 | `AlignCabinetSchema` | Приводит `cabinet` к целевой схеме, создаёт `type_cabinet`, добавляет `corpus.description` |
 | `AddUserSessions` | Идемпотентно создаёт `users`, `roles`, `user_session`; добавляет `remember_me`, `revoked_at`, `replaced_by_token_hash`, индексы |
+| `AddScheduleModule` | Идемпотентно создаёт `schedule_entry`, приводит `lessons` к модели звонков, добавляет уникальный индекс слота |
 
 > **Важно:** миграция `AddUserSessions` рассчитана и на чистую базу, и на базу с уже существующими таблицами `users`/`roles` из исходной схемы. На чистой базе после `dotnet ef database update` таблицы аутентификации уже существуют, но пусты. Демонстрационные пользователи создаются скриптом `scripts/seed_demo_users.sql`.
+
+### 2.3. Расписание M2
+
+Модуль M2 не использует унаследованные таблицы `schedule`, `schedule_version` и `workload`: они остаются в базе как историческая схема. Новая сетка хранится в `schedule_entry` и ссылается на существующий справочник звонков `lessons`.
+
+- `lessons` — 8 звонков на каждый корпус. `number_lessons` хранится строкой, `time_start`/`time_end` — как `time`; корпус задаётся полем `corpus`.
+- `schedule_entry` — одна пара: `day_of_week` (ISO, 1–7), `lesson`, `group_`, `teacher`, `cabinet`, `discipline`.
+- Внешние ключи: `lesson → lessons`, `group_ → group_`, `teacher → users`, `cabinet → cabinet`, `discipline → discipline`.
+- Уникальный индекс `(day_of_week, lesson, group_)` не даёт группе иметь две пары в одном слоте. Накладки преподавателя и аудитории проверяются в приложении до сохранения.
+- `created_at` заполняется при создании, `updated_at` — при изменении урока.
+- Миграция идемпотентна: `lessons` уже существует в исходной БД, поэтому `Up` создаёт только недостающие объекты, а `Down` намеренно не удаляет `lessons`.
+
+Демонстрационные данные: `scripts/seed_bell_schedule.sql` (звонки по корпусам) и `scripts/seed_schedule_demo.sql` (преподаватели, аудитории, дисциплины и 175 пар).
 
 ## 3. Целевая схема
 
@@ -154,10 +194,12 @@ erDiagram
 | `curriculum` | Учебный план |
 | `workload` | Нагрузка преподавателя |
 | `schedule_version` | Версии расписания |
-| `schedule` | Занятия расписания |
+| `schedule` | Занятия расписания (целевая таблица; M2 использует `schedule_entry`) |
 | `replacement` | Замены и переносы |
 | `status_note` | Статусы уведомлений |
 | `note` | Уведомления |
+
+> Фактическая реализация M2 хранит недельную сетку в `schedule_entry`, а не в `schedule`. Таблицы `schedule`, `schedule_version`, `workload` и `replacement` пока не используются и зарезервированы под версионность и замены.
 
 ### 3.4. Целевые индексы
 
@@ -232,7 +274,8 @@ users    1 ── N note (sender / recipient)
 
 ## 7. Известные ограничения
 
-- Нет таблиц расписания, нагрузки, версий, замен и уведомлений.
+- Реализована только недельная сетка M2 (`schedule_entry`); версии, публикация, замены, нагрузка и уведомления пока отсутствуют.
+- Накладки преподавателя и аудитории проверяются в коде, а не ограничениями БД. Уникальный индекс гарантирует только отсутствие двух пар у группы в одном слоте.
 - Не все внешние ключи и уникальные ограничения целевой схемы реализованы.
 - `login` в EF-модели не помечен как уникальный (в SQL-скрипте и миграции уникальность добавлена).
 - `Group.YearAdmission` хранится как `timestamp`, в целевой схеме — `date`.
