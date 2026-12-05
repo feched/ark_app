@@ -20,18 +20,23 @@ public class GroupsController : ControllerBase
     // Список групп нужен и публичному расписанию, поэтому чтение открыто.
     [AllowAnonymous]
     [HttpGet]
-    public async Task<IActionResult> GetGroups()
+    public async Task<IActionResult> GetGroups([FromQuery] int? corpusId)
     {
-        var groups = await _db.Groups
-            .Include(g => g.Corpus)
-            .Include(g => g.Specialization)
-            .Include(g => g.Course)
+        var query = _db.Groups.AsNoTracking().AsQueryable();
+
+        if (corpusId.HasValue)
+            query = query.Where(g => g.CorpusId == corpusId.Value);
+
+        var groups = await query
+            .OrderBy(g => g.NumberGroup)
             .Select(g => new
             {
                 Id = g.Id,
                 NumberGroup = g.NumberGroup,
-                CourseName = g.Course!.NameCourse,
-                SpecializationName = g.Specialization!.NameSpecialization
+                CorpusId = g.CorpusId,
+                CourseId = g.CourseId,
+                CourseName = g.Course != null ? g.Course.NameCourse : string.Empty,
+                SpecializationName = g.Specialization != null ? g.Specialization.NameSpecialization : string.Empty
             })
             .ToListAsync();
 
