@@ -37,19 +37,43 @@ WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name_role = 'Admin');
 INSERT INTO users (id_role, last_name, first_name, patronymic, email, login, pass_hash, created_at)
 SELECT r.id_role, 'Тестов', 'Методист', 'Методистович', 'methodist@example.local', 'methodist', :'demo_hash', now()
 FROM roles r WHERE r.name_role = 'Methodologist'
-ON CONFLICT (login) DO UPDATE SET pass_hash = EXCLUDED.pass_hash, id_role = EXCLUDED.id_role;
+ON CONFLICT (login) DO UPDATE
+SET pass_hash = EXCLUDED.pass_hash,
+    id_role = EXCLUDED.id_role,
+    last_name = EXCLUDED.last_name,
+    first_name = EXCLUDED.first_name,
+    patronymic = EXCLUDED.patronymic,
+    email = EXCLUDED.email;
 
 INSERT INTO users (id_role, last_name, first_name, patronymic, email, login, pass_hash, created_at)
 SELECT r.id_role, 'Петров', 'Пётр', 'Петрович', 'teacher@example.local', 'teacher', :'demo_hash', now()
 FROM roles r WHERE r.name_role = 'Teacher'
-ON CONFLICT (login) DO UPDATE SET pass_hash = EXCLUDED.pass_hash, id_role = EXCLUDED.id_role;
+ON CONFLICT (login) DO UPDATE
+SET pass_hash = EXCLUDED.pass_hash,
+    id_role = EXCLUDED.id_role,
+    last_name = EXCLUDED.last_name,
+    first_name = EXCLUDED.first_name,
+    patronymic = EXCLUDED.patronymic,
+    email = EXCLUDED.email;
 
 INSERT INTO users (id_role, last_name, first_name, patronymic, email, login, pass_hash, created_at)
 SELECT r.id_role, 'Иванов', 'Иван', 'Иванович', 'student@example.local', 'student', :'demo_hash', now()
 FROM roles r WHERE r.name_role = 'Student'
-ON CONFLICT (login) DO UPDATE SET pass_hash = EXCLUDED.pass_hash, id_role = EXCLUDED.id_role;
+ON CONFLICT (login) DO UPDATE
+SET pass_hash = EXCLUDED.pass_hash,
+    id_role = EXCLUDED.id_role,
+    last_name = EXCLUDED.last_name,
+    first_name = EXCLUDED.first_name,
+    patronymic = EXCLUDED.patronymic,
+    email = EXCLUDED.email;
 
 INSERT INTO users (id_role, last_name, first_name, patronymic, email, login, pass_hash, created_at)
 SELECT r.id_role, 'Админов', 'Админ', 'Админович', 'admin@example.local', 'admin', :'demo_hash', now()
 FROM roles r WHERE r.name_role = 'Admin'
-ON CONFLICT (login) DO UPDATE SET pass_hash = EXCLUDED.pass_hash, id_role = EXCLUDED.id_role;
+ON CONFLICT (login) DO UPDATE
+SET pass_hash = EXCLUDED.pass_hash,
+    id_role = EXCLUDED.id_role,
+    last_name = EXCLUDED.last_name,
+    first_name = EXCLUDED.first_name,
+    patronymic = EXCLUDED.patronymic,
+    email = EXCLUDED.email;

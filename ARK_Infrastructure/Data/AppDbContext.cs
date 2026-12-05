@@ -23,6 +23,8 @@ namespace ARK_Infrastructure.Data
         public DbSet<Discipline> Disciplines => Set<Discipline>();
         public DbSet<Cabinet> Cabinets => Set<Cabinet>();
         public DbSet<TypeCabinet> TypeCabinets => Set<TypeCabinet>();
+        public DbSet<Lesson> Lessons => Set<Lesson>();
+        public DbSet<ScheduleEntry> ScheduleEntries => Set<ScheduleEntry>();
 
 
 
@@ -189,6 +191,90 @@ namespace ARK_Infrastructure.Data
                 entity.HasOne(d => d.TypeCabinet)
                       .WithMany()
                       .HasForeignKey(d => d.TypeCabinetId);
+            });
+
+            // Звонки (время уроков) привязаны к корпусу.
+            modelBuilder.Entity<Lesson>(entity =>
+            {
+                entity.ToTable("lessons");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_lessons");
+                entity.Property(e => e.NumberLesson)
+                      .HasColumnName("number_lessons")
+                      .HasMaxLength(12)
+                      .IsRequired();
+                entity.Property(e => e.TimeStart)
+                      .HasColumnName("time_start")
+                      .HasColumnType("time without time zone");
+                entity.Property(e => e.TimeEnd)
+                      .HasColumnName("time_end")
+                      .HasColumnType("time without time zone");
+                entity.Property(e => e.CorpusId).HasColumnName("corpus").IsRequired();
+
+                entity.HasOne(e => e.Corpus)
+                      .WithMany()
+                      .HasForeignKey(e => e.CorpusId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => e.CorpusId)
+                      .HasDatabaseName("idx_lessons_corpus");
+                entity.HasIndex(e => new { e.CorpusId, e.NumberLesson })
+                      .IsUnique()
+                      .HasDatabaseName("ux_lessons_corpus_number");
+            });
+
+            // Недельная сетка: конкретный урок у группы.
+            modelBuilder.Entity<ScheduleEntry>(entity =>
+            {
+                entity.ToTable("schedule_entry");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_entry");
+                entity.Property(e => e.DayOfWeek).HasColumnName("day_of_week").IsRequired();
+                entity.Property(e => e.LessonId).HasColumnName("lesson").IsRequired();
+                entity.Property(e => e.GroupId).HasColumnName("group_").IsRequired();
+                entity.Property(e => e.TeacherId).HasColumnName("teacher").IsRequired();
+                entity.Property(e => e.CabinetId).HasColumnName("cabinet").IsRequired();
+                entity.Property(e => e.DisciplineId).HasColumnName("discipline").IsRequired();
+                entity.Property(e => e.CreatedAt)
+                      .HasColumnName("created_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasDefaultValueSql("now()")
+                      .HasConversion(utcDateTime);
+                entity.Property(e => e.UpdatedAt)
+                      .HasColumnName("updated_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasConversion(utcNullableDateTime);
+
+                entity.HasOne(e => e.Lesson)
+                      .WithMany()
+                      .HasForeignKey(e => e.LessonId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Group)
+                      .WithMany()
+                      .HasForeignKey(e => e.GroupId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Teacher)
+                      .WithMany()
+                      .HasForeignKey(e => e.TeacherId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Cabinet)
+                      .WithMany()
+                      .HasForeignKey(e => e.CabinetId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Discipline)
+                      .WithMany()
+                      .HasForeignKey(e => e.DisciplineId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                // Одна группа не может иметь два урока в одном слоте.
+                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.GroupId })
+                      .IsUnique()
+                      .HasDatabaseName("ux_schedule_entry_group_slot");
+                // Индексы для быстрой проверки накладок преподавателя и кабинета.
+                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.TeacherId })
+                      .HasDatabaseName("idx_schedule_entry_teacher_slot");
+                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.CabinetId })
+                      .HasDatabaseName("idx_schedule_entry_cabinet_slot");
             });
         }
 

@@ -1,7 +1,6 @@
 ﻿using ark_app.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Material.Icons;
 
 namespace ark_app.ViewModels;
 
@@ -47,13 +46,7 @@ public partial class ModeratorViewModel : ObservableObject
     private void ShowCabinets() => SetPage(new CabinetsViewModel(_api), "Кабинеты");
 
     [RelayCommand]
-    private void ShowSchedule() =>
-        SetPage(
-            new PlaceholderViewModel(
-                "Расписание",
-                "Конструктор расписания появится в следующем модуле. Сейчас доступны справочники и группы.",
-                MaterialIconKind.CalendarMonth),
-            "Расписание");
+    private void ShowSchedule() => SetPage(new ScheduleEditorViewModel(_api), "Расписание");
 
     [RelayCommand]
     private async Task LogoutAsync() => await _logout();
