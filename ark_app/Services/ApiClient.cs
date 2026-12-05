@@ -1,4 +1,5 @@
-﻿using System.Net.Http.Json;
+﻿using System.Globalization;
+using System.Net.Http.Json;
 using System.Text.Json;
 using ark_app.Models;
 
@@ -218,9 +219,10 @@ public sealed class ApiClient : IApiClient, IDisposable
 
     // --- Справочники и группы ---
 
-    public async Task<List<GroupDto>?> GetGroupsAsync()
+    public async Task<List<GroupDto>?> GetGroupsAsync(int? corpusId = null)
     {
-        var response = await _http.GetAsync("api/groups");
+        var url = corpusId.HasValue ? $"api/groups?corpusId={corpusId.Value}" : "api/groups";
+        var response = await _http.GetAsync(url);
         if (!response.IsSuccessStatusCode)
             return null;
 
@@ -237,8 +239,73 @@ public sealed class ApiClient : IApiClient, IDisposable
     public async Task<List<SpecializationDto>?> GetSpecializationsAsync() =>
         await _http.GetFromJsonAsync<List<SpecializationDto>>("api/lookups/specializations");
 
-    public async Task<List<ScheduleItemDto>?> GetGroupScheduleAsync(int groupId) =>
-        await _http.GetFromJsonAsync<List<ScheduleItemDto>>($"api/schedule/group/{groupId}");
+    public async Task<GroupScheduleDto?> GetGroupScheduleAsync(int groupId, DateTime? date = null)
+    {
+        var suffix = date.HasValue
+            ? $"?date={date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"
+            : string.Empty;
+
+        return await _http.GetFromJsonAsync<GroupScheduleDto>($"api/schedule/group/{groupId}{suffix}");
+    }
+
+    public async Task<CorpusScheduleDto?> GetCorpusScheduleAsync(int corpusId, DateTime date) =>
+        await _http.GetFromJsonAsync<CorpusScheduleDto>(
+            $"api/schedule/corpus/{corpusId}?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+
+    public async Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId) =>
+        await _http.GetFromJsonAsync<List<ScheduleLessonDto>>($"api/lookups/lessons?corpusId={corpusId}");
+
+    public async Task<List<TeacherDto>?> GetTeachersAsync() =>
+        await _http.GetFromJsonAsync<List<TeacherDto>>("api/lookups/teachers");
+
+    public async Task<List<CabinetDto>?> GetLookupCabinetsAsync(int? corpusId = null) =>
+        await _http.GetFromJsonAsync<List<CabinetDto>>(
+            corpusId.HasValue
+                ? $"api/lookups/cabinets?corpusId={corpusId.Value}"
+                : "api/lookups/cabinets");
+
+    public async Task<ScheduleSaveResult> CreateScheduleEntryAsync(ScheduleEntryRequest request)
+    {
+        var response = await _http.PostAsJsonAsync("api/schedule", request);
+        return await ReadSaveResultAsync(response);
+    }
+
+    public async Task<ScheduleSaveResult> UpdateScheduleEntryAsync(int id, ScheduleEntryRequest request)
+    {
+        var response = await _http.PutAsJsonAsync($"api/schedule/{id}", request);
+        return await ReadSaveResultAsync(response);
+    }
+
+    private static async Task<ScheduleSaveResult> ReadSaveResultAsync(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode)
+            return ScheduleSaveResult.Ok();
+
+        var json = await response.Content.ReadAsStringAsync();
+
+        try
+        {
+            var conflict = JsonSerializer.Deserialize<ScheduleConflictResponse>(
+                json,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (conflict?.Conflicts is { Count: > 0 })
+            {
+                return ScheduleSaveResult.Fail(
+                    conflict.Message,
+                    conflict.Conflicts.Select(c => c.Message).ToList());
+            }
+
+            if (!string.IsNullOrWhiteSpace(conflict?.Message))
+                return ScheduleSaveResult.Fail(conflict.Message);
+        }
+        catch (JsonException)
+        {
+            // Ниже вернём общий текст ошибки.
+        }
+
+        return ScheduleSaveResult.Fail($"Не удалось сохранить урок ({(int)response.StatusCode})");
+    }
 
     public async Task<bool> CreateGroupAsync(string numberGroup, int corpusId, int specId, int courseId)
     {
