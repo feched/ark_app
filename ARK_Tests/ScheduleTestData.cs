@@ -18,7 +18,9 @@ public sealed record ScheduleSeed(
     int Teacher1Id,
     int Teacher2Id,
     int OtherCorpusId,
-    int OtherLessonId);
+    int OtherLessonId,
+    int SpecializationId,
+    int AdmissionYear);
 
 /// <summary>Справочники и звонки, нужные тестам расписания.</summary>
 public static class ScheduleTestData
@@ -97,7 +99,48 @@ public static class ScheduleTestData
         return new ScheduleSeed(
             corpus.Id, group1.Id, group2.Id, lesson1.Id, lesson2.Id,
             cabinet1.Id, cabinet2.Id, discipline1.Id, discipline2.Id,
-            teacher1.Id, teacher2.Id, otherCorpus.Id, otherLesson.Id);
+            teacher1.Id, teacher2.Id, otherCorpus.Id, otherLesson.Id,
+            specialization.Id, group1.YearAdmission.Year);
+    }
+
+    /// <summary>
+    /// Создаёт учебный план специальности на год набора и добавляет
+    /// дисциплину с часами в указанном семестре.
+    /// </summary>
+    public static async Task<int> AddCurriculumAsync(
+        ApiFactory factory,
+        int specializationId,
+        int disciplineId,
+        int year,
+        int semester,
+        int hours)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var curriculum = new Curriculum
+        {
+            SpecializationId = specializationId,
+            Year = year,
+            Name = "Тестовый учебный план",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        var item = new CurriculumItem
+        {
+            DisciplineId = disciplineId,
+            Index = 1
+        };
+        item.SemesterLoads.Add(new SemesterLoad
+        {
+            SemesterNumber = semester,
+            Hours = hours
+        });
+        curriculum.Items.Add(item);
+
+        db.Curricula.Add(curriculum);
+        await db.SaveChangesAsync();
+        return curriculum.Id;
     }
 
     public static async Task<int> AddEntryAsync(
@@ -107,7 +150,8 @@ public static class ScheduleTestData
         int groupId,
         int teacherId,
         int cabinetId,
-        int disciplineId)
+        int disciplineId,
+        int semesterNumber = 1)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -120,6 +164,7 @@ public static class ScheduleTestData
             TeacherId = teacherId,
             CabinetId = cabinetId,
             DisciplineId = disciplineId,
+            SemesterNumber = semesterNumber,
             CreatedAt = DateTime.UtcNow
         };
 

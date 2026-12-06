@@ -32,6 +32,7 @@ public class ScheduleEntryDto
     public int GroupId { get; set; }
     public string GroupNumber { get; set; } = string.Empty;
     public string CorpusName { get; set; } = string.Empty;
+    public int SemesterNumber { get; set; }
     public bool IsReplacement { get; set; }
 
     public string CabinetLabel => string.IsNullOrWhiteSpace(Cabinet) ? string.Empty : $"Ауд. {Cabinet}";
@@ -86,6 +87,42 @@ public class ScheduleEntryRequest
     public int TeacherId { get; set; }
     public int CabinetId { get; set; }
     public int DisciplineId { get; set; }
+    public int SemesterNumber { get; set; } = 1;
+}
+
+public class RemainingHoursDto
+{
+    public int GroupId { get; set; }
+    public int DisciplineId { get; set; }
+    public int SemesterNumber { get; set; }
+    public bool HasPlan { get; set; }
+    public int Planned { get; set; }
+    public int Scheduled { get; set; }
+    public int Remaining { get; set; }
+    public int LessonsScheduled { get; set; }
+    public int LessonsRemaining { get; set; }
+    public int HoursPerLesson { get; set; }
+}
+
+public class ScheduleCurriculumDisciplineDto
+{
+    public int DisciplineId { get; set; }
+    public string DisciplineName { get; set; } = string.Empty;
+    public int Planned { get; set; }
+    public int Scheduled { get; set; }
+    public int Remaining { get; set; }
+    public int LessonsScheduled { get; set; }
+    public int LessonsRemaining { get; set; }
+}
+
+public class ScheduleCurriculumDto
+{
+    public bool HasPlan { get; set; }
+    public int? CurriculumId { get; set; }
+    public string? CurriculumName { get; set; }
+    public int SemesterNumber { get; set; }
+    public int HoursPerLesson { get; set; }
+    public List<ScheduleCurriculumDisciplineDto> Disciplines { get; set; } = new();
 }
 
 public class ScheduleConflictDto
@@ -110,4 +147,84 @@ public class ScheduleSaveResult
     public static ScheduleSaveResult Ok() => new() { Success = true };
     public static ScheduleSaveResult Fail(string error, List<string>? conflicts = null) =>
         new() { Success = false, Error = error, Conflicts = conflicts ?? new List<string>() };
+}
+
+/// <summary>Урок, предложенный генератором черновика.</summary>
+public class GeneratedLessonDto
+{
+    public int DayOfWeek { get; set; }
+    public int LessonId { get; set; }
+    public int LessonNumber { get; set; }
+    public string TimeStart { get; set; } = string.Empty;
+    public string TimeEnd { get; set; } = string.Empty;
+    public int DisciplineId { get; set; }
+    public string Discipline { get; set; } = string.Empty;
+    public int TeacherId { get; set; }
+    public string Teacher { get; set; } = string.Empty;
+    public int CabinetId { get; set; }
+    public string Cabinet { get; set; } = string.Empty;
+    public int GroupId { get; set; }
+    public string GroupNumber { get; set; } = string.Empty;
+    public int SemesterNumber { get; set; }
+
+    public string DayName => DayOfWeek switch
+    {
+        1 => "Понедельник",
+        2 => "Вторник",
+        3 => "Среда",
+        4 => "Четверг",
+        5 => "Пятница",
+        6 => "Суббота",
+        _ => "Воскресенье"
+    };
+
+    public string PreviewText =>
+        $"{DayName}, {LessonNumber} урок — {Discipline}, ауд. {Cabinet}";
+
+    public string DetailsText =>
+        string.IsNullOrWhiteSpace(Teacher) ? TimeRange : $"{TimeRange} · {Teacher}";
+
+    public string TimeRange => $"{TimeStart} — {TimeEnd}";
+}
+
+/// <summary>Дисциплина, которую генератор не смог расставить полностью.</summary>
+public class GeneratedLessonFailureDto
+{
+    public int DisciplineId { get; set; }
+    public string Discipline { get; set; } = string.Empty;
+    public int RequiredLessons { get; set; }
+    public int PlacedLessons { get; set; }
+    public string Reason { get; set; } = string.Empty;
+
+    public string Summary =>
+        $"{Discipline} — поставлено {PlacedLessons} из {RequiredLessons} уроков ({Reason})";
+}
+
+/// <summary>Результат генерации черновика.</summary>
+public class ScheduleDraftDto
+{
+    public int GroupId { get; set; }
+    public string GroupNumber { get; set; } = string.Empty;
+    public int SemesterNumber { get; set; }
+    public bool HasPlan { get; set; }
+    public int? CurriculumId { get; set; }
+    public string? CurriculumName { get; set; }
+    public string? Message { get; set; }
+    public string WeekStart { get; set; } = string.Empty;
+    public List<GeneratedLessonDto> GeneratedLessons { get; set; } = new();
+    public List<GeneratedLessonFailureDto> FailedLessons { get; set; } = new();
+}
+
+/// <summary>Результат запроса генерации: черновик или текст ошибки.</summary>
+public class ScheduleDraftResult
+{
+    public bool Success { get; init; }
+    public ScheduleDraftDto? Draft { get; init; }
+    public string? Error { get; init; }
+
+    public static ScheduleDraftResult Ok(ScheduleDraftDto draft) =>
+        new() { Success = true, Draft = draft };
+
+    public static ScheduleDraftResult Fail(string error) =>
+        new() { Success = false, Error = error };
 }

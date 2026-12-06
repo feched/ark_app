@@ -21,6 +21,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private readonly IApiClient _api;
 
     private GroupScheduleDto? _week;
+    private List<DisciplineDto> _allDisciplines = new();
     private bool _suppressReload;
     private int? _editingEntryId;
 
@@ -35,6 +36,16 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
     [ObservableProperty] private DisciplineDto? _selectedDiscipline;
+
+    [ObservableProperty] private ObservableCollection<int> _semesterOptions =
+        new(Enumerable.Range(1, 12));
+    [ObservableProperty] private int _selectedSemester = 1;
+
+    [ObservableProperty] private bool _hasRemainingInfo;
+    [ObservableProperty] private bool _isRemainingNormal;
+    [ObservableProperty] private bool _isRemainingExceeded;
+    [ObservableProperty] private string _remainingText = string.Empty;
+    [ObservableProperty] private double _remainingProgress;
 
     [ObservableProperty] private ObservableCollection<TeacherDto> _teachers = new();
     [ObservableProperty] private TeacherDto? _selectedTeacher;
@@ -60,9 +71,24 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private string? _statusMessage;
     [ObservableProperty] private string _weekLabel = string.Empty;
 
+    // Генератор черновика расписания.
+    [ObservableProperty] private bool _isGeneratorOpen;
+    [ObservableProperty] private bool _isGenerating;
+    [ObservableProperty] private bool _isSavingDraft;
+    [ObservableProperty] private GroupDto? _generatorGroup;
+    [ObservableProperty] private int _generatorSemester = 1;
+    [ObservableProperty] private ObservableCollection<GeneratedLessonDto> _generatedLessons = new();
+    [ObservableProperty] private ObservableCollection<GeneratedLessonFailureDto> _failedLessons = new();
+    [ObservableProperty] private bool _hasDraftPreview;
+    [ObservableProperty] private bool _hasFailedLessons;
+    [ObservableProperty] private string _generatorSummary = string.Empty;
+    [ObservableProperty] private string? _generatorError;
+
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasConflict => !string.IsNullOrWhiteSpace(ConflictMessage);
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+    public bool HasGeneratorError => !string.IsNullOrWhiteSpace(GeneratorError);
+    public bool HasGeneratorSummary => !string.IsNullOrWhiteSpace(GeneratorSummary);
 
     public ScheduleEditorViewModel(IApiClient api)
     {
@@ -88,8 +114,8 @@ public partial class ScheduleEditorViewModel : ObservableObject
             var corpuses = await _api.GetCorpusesAsync();
             Corpuses = new ObservableCollection<CorpusDto>(corpuses ?? new List<CorpusDto>());
 
-            var disciplines = await _api.GetDisciplinesAsync();
-            Disciplines = new ObservableCollection<DisciplineDto>(disciplines ?? new List<DisciplineDto>());
+            _allDisciplines = await _api.GetDisciplinesAsync() ?? new List<DisciplineDto>();
+            Disciplines = new ObservableCollection<DisciplineDto>(_allDisciplines);
             SelectedDiscipline = Disciplines.FirstOrDefault();
 
             var teachers = await _api.GetTeachersAsync();
@@ -133,7 +159,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             SelectedCabinet = Cabinets.FirstOrDefault();
             _suppressReload = false;
 
-            await LoadWeekAsync();
+            await ReloadGroupContextAsync();
         }
         catch
         {
@@ -162,7 +188,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         try
         {
             var date = SelectedDate?.Date ?? DateTime.Today;
-            _week = await _api.GetGroupScheduleAsync(SelectedGroup.Id, date);
+            _week = await _api.GetGroupScheduleAsync(SelectedGroup.Id, date, SelectedSemester);
             BuildWeek();
             SetStatus($"Расписание группы {SelectedGroup.NumberGroup} загружено.");
         }
@@ -177,6 +203,139 @@ public partial class ScheduleEditorViewModel : ObservableObject
         {
             IsLoading = false;
         }
+    }
+
+    private async Task ReloadGroupContextAsync()
+    {
+        if (SelectedGroup is null)
+        {
+            ClearRemaining();
+            await LoadWeekAsync();
+            return;
+        }
+
+        await LoadCurriculumAsync();
+        await LoadWeekAsync();
+        await LoadRemainingAsync();
+    }
+
+    /// <summary>
+    /// Подтягивает дисциплины учебного плана выбранной группы и семестра.
+    /// Если плана нет, остаётся общий справочник дисциплин.
+    /// </summary>
+    private async Task LoadCurriculumAsync()
+    {
+        var available = _allDisciplines;
+
+        try
+        {
+            var plan = await _api.GetScheduleCurriculumAsync(
+                SelectedGroup!.Id, SelectedSemester);
+
+            if (plan is { HasPlan: true })
+            {
+                available = plan.Disciplines
+                    .Select(d => new DisciplineDto
+                    {
+                        Id = d.DisciplineId,
+                        NameDiscipline = d.DisciplineName
+                    })
+                    .ToList();
+            }
+        }
+        catch
+        {
+            // Без учебного плана редактор продолжает работать со справочником.
+            available = _allDisciplines;
+        }
+
+        ReplaceDisciplines(available);
+    }
+
+    private void ReplaceDisciplines(IEnumerable<DisciplineDto> disciplines)
+    {
+        var list = disciplines.ToList();
+        var currentId = SelectedDiscipline?.Id;
+
+        _suppressReload = true;
+        Disciplines = new ObservableCollection<DisciplineDto>(list);
+        SelectedDiscipline = list.FirstOrDefault(d => d.Id == currentId)
+                             ?? list.FirstOrDefault();
+        _suppressReload = false;
+    }
+
+    private async Task LoadRemainingAsync()
+    {
+        if (SelectedGroup is null || SelectedDiscipline is null)
+        {
+            ClearRemaining();
+            return;
+        }
+
+        var groupId = SelectedGroup.Id;
+        var disciplineId = SelectedDiscipline.Id;
+        var semester = SelectedSemester;
+
+        try
+        {
+            var remaining = await _api.GetRemainingHoursAsync(
+                groupId, disciplineId, semester);
+
+            // Пока запрос выполнялся, пользователь мог выбрать другую дисциплину.
+            if (SelectedGroup?.Id != groupId ||
+                SelectedDiscipline?.Id != disciplineId ||
+                SelectedSemester != semester)
+            {
+                return;
+            }
+
+            ApplyRemaining(remaining);
+        }
+        catch
+        {
+            ClearRemaining();
+        }
+    }
+
+    private void ApplyRemaining(RemainingHoursDto? remaining)
+    {
+        if (remaining is null || !remaining.HasPlan)
+        {
+            ClearRemaining();
+            return;
+        }
+
+        HasRemainingInfo = true;
+        IsRemainingExceeded = remaining.Remaining <= 0;
+        IsRemainingNormal = !IsRemainingExceeded;
+        RemainingProgress = remaining.Planned > 0
+            ? Math.Min(100, remaining.Scheduled * 100.0 / remaining.Planned)
+            : 100;
+        RemainingText =
+            $"План: {remaining.Planned} ч · запланировано: {remaining.Scheduled} ч · " +
+            $"осталось: {remaining.Remaining} ч ({remaining.LessonsRemaining} ур.)";
+    }
+
+    private void ClearRemaining()
+    {
+        HasRemainingInfo = false;
+        IsRemainingNormal = false;
+        IsRemainingExceeded = false;
+        RemainingText = string.Empty;
+        RemainingProgress = 0;
+    }
+
+    private DisciplineDto? FindDiscipline(int disciplineId)
+    {
+        var found = Disciplines.FirstOrDefault(d => d.Id == disciplineId);
+        if (found is not null)
+            return found;
+
+        var fromCatalog = _allDisciplines.FirstOrDefault(d => d.Id == disciplineId);
+        if (fromCatalog is not null)
+            Disciplines.Add(fromCatalog);
+
+        return fromCatalog;
     }
 
     private void BuildWeek()
@@ -233,7 +392,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
         if (cell.Entry is not null)
         {
-            SelectedDiscipline = Disciplines.FirstOrDefault(d => d.Id == cell.Entry.DisciplineId);
+            SelectedDiscipline = FindDiscipline(cell.Entry.DisciplineId);
             SelectedTeacher = Teachers.FirstOrDefault(t => t.Id == cell.Entry.TeacherId);
             SelectedCabinet = Cabinets.FirstOrDefault(c => c.Id == cell.Entry.CabinetId);
             IsEditing = true;
@@ -294,7 +453,8 @@ public partial class ScheduleEditorViewModel : ObservableObject
             GroupId = SelectedGroup.Id,
             TeacherId = SelectedTeacher.Id,
             CabinetId = SelectedCabinet.Id,
-            DisciplineId = SelectedDiscipline.Id
+            DisciplineId = SelectedDiscipline.Id,
+            SemesterNumber = SelectedSemester
         };
 
         try
@@ -339,6 +499,136 @@ public partial class ScheduleEditorViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void OpenGenerator()
+    {
+        GeneratorGroup = SelectedGroup;
+        GeneratorSemester = SelectedSemester;
+        GeneratedLessons = new ObservableCollection<GeneratedLessonDto>();
+        FailedLessons = new ObservableCollection<GeneratedLessonFailureDto>();
+        HasDraftPreview = false;
+        HasFailedLessons = false;
+        GeneratorSummary = string.Empty;
+        SetGeneratorError(null);
+        IsGeneratorOpen = true;
+    }
+
+    [RelayCommand]
+    private async Task GenerateDraftAsync()
+    {
+        if (GeneratorGroup is null)
+        {
+            SetGeneratorError("Выберите группу для генерации.");
+            return;
+        }
+
+        IsGenerating = true;
+        SetGeneratorError(null);
+
+        GeneratedLessons = new ObservableCollection<GeneratedLessonDto>();
+        FailedLessons = new ObservableCollection<GeneratedLessonFailureDto>();
+        HasDraftPreview = false;
+        HasFailedLessons = false;
+        GeneratorSummary = string.Empty;
+
+        try
+        {
+            var result = await _api.GenerateScheduleDraftAsync(
+                GeneratorGroup.Id, GeneratorSemester);
+
+            if (!result.Success || result.Draft is null)
+            {
+                HasDraftPreview = false;
+                SetGeneratorError(result.Error ?? "Не удалось сгенерировать черновик.");
+                return;
+            }
+
+            var draft = result.Draft;
+            GeneratedLessons = new ObservableCollection<GeneratedLessonDto>(draft.GeneratedLessons);
+            FailedLessons = new ObservableCollection<GeneratedLessonFailureDto>(draft.FailedLessons);
+            HasDraftPreview = GeneratedLessons.Count > 0;
+            HasFailedLessons = FailedLessons.Count > 0;
+            GeneratorSummary = !string.IsNullOrWhiteSpace(draft.Message)
+                ? draft.Message!
+                : $"Группа {draft.GroupNumber}, семестр {draft.SemesterNumber}: " +
+                  $"подготовлено {GeneratedLessons.Count} уроков" +
+                  (FailedLessons.Count > 0 ? $", не расставлено дисциплин: {FailedLessons.Count}." : ".");
+        }
+        catch
+        {
+            HasDraftPreview = false;
+            SetGeneratorError("Не удалось сгенерировать черновик. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsGenerating = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveDraftAsync()
+    {
+        if (GeneratedLessons.Count == 0)
+            return;
+
+        IsSavingDraft = true;
+        SetGeneratorError(null);
+
+        var lessons = GeneratedLessons.Select(lesson => new ScheduleEntryRequest
+        {
+            DayOfWeek = lesson.DayOfWeek,
+            LessonId = lesson.LessonId,
+            GroupId = lesson.GroupId,
+            TeacherId = lesson.TeacherId,
+            CabinetId = lesson.CabinetId,
+            DisciplineId = lesson.DisciplineId,
+            SemesterNumber = lesson.SemesterNumber
+        }).ToList();
+
+        try
+        {
+            var result = await _api.SaveScheduleDraftAsync(lessons);
+
+            if (!result.Success)
+            {
+                SetGeneratorError(result.Conflicts.Count > 0
+                    ? string.Join(Environment.NewLine, result.Conflicts)
+                    : result.Error ?? "Не удалось сохранить черновик.");
+                return;
+            }
+
+            var group = GeneratorGroup;
+            var semester = GeneratorSemester;
+            var savedCount = lessons.Count;
+
+            IsGeneratorOpen = false;
+
+            _suppressReload = true;
+            if (group is not null)
+                SelectedGroup = group;
+            SelectedSemester = semester;
+            _suppressReload = false;
+
+            await ReloadGroupContextAsync();
+            SetStatus($"Черновик сохранён: {savedCount} ур.");
+        }
+        catch
+        {
+            SetGeneratorError("Не удалось сохранить черновик. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsSavingDraft = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelGenerator()
+    {
+        IsGeneratorOpen = false;
+        SetGeneratorError(null);
+    }
+
+    [RelayCommand]
     private void PreviousWeek() => SelectedDate = (SelectedDate ?? DateTimeOffset.Now).AddDays(-7);
 
     [RelayCommand]
@@ -363,7 +653,29 @@ public partial class ScheduleEditorViewModel : ObservableObject
         if (_suppressReload || value is null)
             return;
 
-        _ = LoadWeekAsync();
+        _ = ReloadGroupContextAsync();
+    }
+
+    partial void OnSelectedSemesterChanged(int value)
+    {
+        if (_suppressReload)
+            return;
+
+        _ = ReloadGroupContextAsync();
+    }
+
+    partial void OnSelectedDisciplineChanged(DisciplineDto? value)
+    {
+        if (_suppressReload)
+            return;
+
+        if (value is null)
+        {
+            ClearRemaining();
+            return;
+        }
+
+        _ = LoadRemainingAsync();
     }
 
     partial void OnSelectedDateChanged(DateTimeOffset? value)
@@ -391,6 +703,18 @@ public partial class ScheduleEditorViewModel : ObservableObject
         StatusMessage = message;
         OnPropertyChanged(nameof(HasStatus));
     }
+
+    private void SetGeneratorError(string? message)
+    {
+        GeneratorError = message;
+        OnPropertyChanged(nameof(HasGeneratorError));
+    }
+
+    partial void OnGeneratorErrorChanged(string? value) =>
+        OnPropertyChanged(nameof(HasGeneratorError));
+
+    partial void OnGeneratorSummaryChanged(string value) =>
+        OnPropertyChanged(nameof(HasGeneratorSummary));
 
     private static int IsoDayOfWeek(DateTime date) => ((int)date.DayOfWeek + 6) % 7 + 1;
 

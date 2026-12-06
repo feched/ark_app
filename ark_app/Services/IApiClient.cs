@@ -16,13 +16,17 @@ public interface IApiClient
     Task<List<CorpusDto>?> GetCorpusesAsync();
     Task<List<CourseDto>?> GetCoursesAsync();
     Task<List<SpecializationDto>?> GetSpecializationsAsync();
-    Task<GroupScheduleDto?> GetGroupScheduleAsync(int groupId, DateTime? date = null);
+    Task<GroupScheduleDto?> GetGroupScheduleAsync(int groupId, DateTime? date = null, int? semester = null);
     Task<CorpusScheduleDto?> GetCorpusScheduleAsync(int corpusId, DateTime date);
+    Task<ScheduleCurriculumDto?> GetScheduleCurriculumAsync(int groupId, int semester);
+    Task<RemainingHoursDto?> GetRemainingHoursAsync(int groupId, int disciplineId, int semester);
     Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId);
     Task<List<TeacherDto>?> GetTeachersAsync();
     Task<List<CabinetDto>?> GetLookupCabinetsAsync(int? corpusId = null);
     Task<ScheduleSaveResult> CreateScheduleEntryAsync(ScheduleEntryRequest request);
     Task<ScheduleSaveResult> UpdateScheduleEntryAsync(int id, ScheduleEntryRequest request);
+    Task<ScheduleDraftResult> GenerateScheduleDraftAsync(int groupId, int semester);
+    Task<ScheduleSaveResult> SaveScheduleDraftAsync(List<ScheduleEntryRequest> lessons);
     Task<bool> CreateGroupAsync(string numberGroup, int corpusId, int specId, int courseId);
     Task<bool> CreateCabinetAsync(string numCab);
     Task<List<DisciplineDto>?> GetDisciplinesAsync();

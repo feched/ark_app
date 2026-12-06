@@ -268,6 +268,166 @@ public class ScheduleApiTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task RemainingHours_CountsScheduledLessons()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 6);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id, semesterNumber: 1);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var response = await client.GetAsync(
+            $"api/schedule/remaining-hours?groupId={seed.Group1Id}" +
+            $"&disciplineId={seed.Discipline1Id}&semester=1");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<RemainingHoursDto>();
+        Assert.NotNull(body);
+        Assert.True(body!.HasPlan);
+        Assert.Equal(6, body.PlannedHours);
+        Assert.Equal(2, body.ScheduledHours);
+        Assert.Equal(4, body.RemainingHours);
+        Assert.Equal(1, body.LessonsScheduled);
+        Assert.Equal(2, body.LessonsRemaining);
+        Assert.Equal(2, body.HoursPerLesson);
+    }
+
+    [Fact]
+    public async Task CreateEntry_OverCurriculumLimit_ReturnsBadRequest()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 2);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var first = Request(seed, day: 3, group: seed.Group1Id);
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("api/schedule", first)).StatusCode);
+
+        var second = Request(seed, day: 4, group: seed.Group1Id);
+        second.LessonId = seed.Lesson2Id;
+
+        var response = await client.PostAsJsonAsync("api/schedule", second);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await ApiTestHelpers.ReadJsonAsync(response);
+        Assert.Contains("Превышен лимит часов", body.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task UpdateEntry_OverCurriculumLimit_ReturnsBadRequest()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline2Id,
+            seed.AdmissionYear, semester: 1, hours: 2);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline2Id);
+        var entryId = await ScheduleTestData.AddEntryAsync(
+            factory, 4, seed.Lesson2Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 4, group: seed.Group1Id);
+        request.LessonId = seed.Lesson2Id;
+        request.DisciplineId = seed.Discipline2Id;
+
+        var response = await client.PutAsJsonAsync($"api/schedule/{entryId}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await ApiTestHelpers.ReadJsonAsync(response);
+        Assert.Contains("Превышен лимит часов", body.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task ScheduleCurriculum_ReturnsOnlyDisciplinesOfGroupPlan()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 4);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var response = await client.GetAsync(
+            $"api/schedule/curriculum?groupId={seed.Group1Id}&semester=1");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleCurriculumDto>();
+        Assert.NotNull(body);
+        Assert.True(body!.HasPlan);
+        var discipline = Assert.Single(body.Disciplines);
+        Assert.Equal(seed.Discipline1Id, discipline.DisciplineId);
+        Assert.Equal("Математика", discipline.DisciplineName);
+        Assert.Equal(4, discipline.PlannedHours);
+        Assert.Equal(0, discipline.ScheduledHours);
+        Assert.Equal(4, discipline.RemainingHours);
+    }
+
+    [Fact]
+    public async Task GroupSchedule_CanBeFilteredBySemester()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id, semesterNumber: 1);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson2Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline2Id, semesterNumber: 2);
+
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var firstSemester = await client.GetFromJsonAsync<GroupScheduleDto>(
+            $"api/schedule/group/{seed.Group1Id}?date={Wednesday}&semester=1");
+        var secondSemester = await client.GetFromJsonAsync<GroupScheduleDto>(
+            $"api/schedule/group/{seed.Group1Id}?date={Wednesday}&semester=2");
+
+        Assert.NotNull(firstSemester);
+        Assert.NotNull(secondSemester);
+        Assert.Equal("Математика",
+            Assert.Single(firstSemester!.Days.Single(d => d.DayOfWeek == 3).Entries).Discipline);
+        Assert.Equal("Информатика",
+            Assert.Single(secondSemester!.Days.Single(d => d.DayOfWeek == 3).Entries).Discipline);
+    }
+
+    [Fact]
+    public async Task RemainingHours_IgnoresLessonsOfAnotherSemester()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 2);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id, semesterNumber: 2);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var body = await client.GetFromJsonAsync<RemainingHoursDto>(
+            $"api/schedule/remaining-hours?groupId={seed.Group1Id}" +
+            $"&disciplineId={seed.Discipline1Id}&semester=1");
+
+        Assert.NotNull(body);
+        Assert.Equal(0, body!.ScheduledHours);
+        Assert.Equal(2, body.RemainingHours);
+    }
+
     private static async Task<HttpClient> MethodistClientAsync(ApiFactory factory)
     {
         var client = ApiTestHelpers.CreateClient(factory);

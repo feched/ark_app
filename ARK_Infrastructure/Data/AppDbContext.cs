@@ -260,6 +260,10 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.TeacherId).HasColumnName("teacher").IsRequired();
                 entity.Property(e => e.CabinetId).HasColumnName("cabinet").IsRequired();
                 entity.Property(e => e.DisciplineId).HasColumnName("discipline").IsRequired();
+                entity.Property(e => e.SemesterNumber)
+                      .HasColumnName("semester_number")
+                      .IsRequired()
+                      .HasDefaultValue(1);
                 entity.Property(e => e.CreatedAt)
                       .HasColumnName("created_at")
                       .HasColumnType("timestamp without time zone")
@@ -291,8 +295,8 @@ namespace ARK_Infrastructure.Data
                       .HasForeignKey(e => e.DisciplineId)
                       .OnDelete(DeleteBehavior.Restrict);
 
-                // Одна группа не может иметь два урока в одном слоте.
-                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.GroupId })
+                // Одна группа не может иметь два урока в одном слоте семестра.
+                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.GroupId, e.SemesterNumber })
                       .IsUnique()
                       .HasDatabaseName("ux_schedule_entry_group_slot");
                 // Индексы для быстрой проверки накладок преподавателя и кабинета.
@@ -300,6 +304,9 @@ namespace ARK_Infrastructure.Data
                       .HasDatabaseName("idx_schedule_entry_teacher_slot");
                 entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.CabinetId })
                       .HasDatabaseName("idx_schedule_entry_cabinet_slot");
+                // Быстрый подсчёт занятых часов по дисциплине и семестру.
+                entity.HasIndex(e => new { e.GroupId, e.DisciplineId, e.SemesterNumber })
+                      .HasDatabaseName("idx_schedule_entry_group_discipline_semester");
             });
 
             // Учебный план: заголовок специальности и года набора.

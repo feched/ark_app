@@ -1,10 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ark_app.ViewModels"
+             xmlns:models="using:ark_app.Models"
              xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="ark_app.Views.ScheduleEditorView"
              x:DataType="vm:ScheduleEditorViewModel">
 
+    <Grid>
     <Grid ColumnDefinitions="*,340" Background="#F7FAF9">
 
         <!-- Сетка редактора -->
@@ -19,13 +21,19 @@
                         <TextBlock Text="Выберите слот в сетке или создайте новый урок. Накладки преподавателей и аудиторий проверяются автоматически."
                                    Classes="muted" FontSize="12" />
                     </StackPanel>
-                    <Button Grid.Column="1" Classes="primary" Content="+ Добавить урок"
-                            Command="{Binding AddEntryCommand}" VerticalAlignment="Top" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                VerticalAlignment="Top">
+                        <Button Classes="secondary" Content="⚡ Сгенерировать"
+                                Command="{Binding OpenGeneratorCommand}"
+                                Height="36" Padding="14,0" FontSize="12" />
+                        <Button Classes="primary" Content="+ Добавить урок"
+                                Command="{Binding AddEntryCommand}" />
+                    </StackPanel>
                 </Grid>
 
                 <!-- Параметры -->
                 <Border Classes="card" Padding="14,10">
-                    <Grid ColumnDefinitions="1.1*,1.1*,1.6*,Auto" ColumnSpacing="16">
+                    <Grid ColumnDefinitions="1.1*,1.1*,0.7*,1.5*,Auto" ColumnSpacing="16">
                         <StackPanel Spacing="3">
                             <TextBlock Text="Отделение" FontSize="9"
                                        Foreground="{StaticResource EduMutedBrush}" />
@@ -45,6 +53,14 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" Spacing="3">
+                            <TextBlock Text="Семестр" FontSize="9"
+                                       Foreground="{StaticResource EduMutedBrush}" />
+                            <ComboBox ItemsSource="{Binding SemesterOptions}"
+                                      SelectedItem="{Binding SelectedSemester}"
+                                      HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="3" Spacing="3">
                             <TextBlock Text="Неделя" FontSize="9"
                                        Foreground="{StaticResource EduMutedBrush}" />
                             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -66,7 +82,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <Button Grid.Column="3" Classes="secondary" Content="↻ Обновить"
+                        <Button Grid.Column="4" Classes="secondary" Content="↻ Обновить"
                                 Command="{Binding RefreshCommand}" VerticalAlignment="Bottom"
                                 Height="32" Padding="10,0" FontSize="11" />
                     </Grid>
@@ -263,6 +279,35 @@
                                           HorizontalAlignment="Stretch" Height="34" FontSize="12" />
                             </StackPanel>
 
+                            <!-- Часы учебного плана: норма и перерасход -->
+                            <Border IsVisible="{Binding IsRemainingNormal}" Background="#F1F8F5"
+                                    CornerRadius="8" Padding="10" BorderBrush="#CFE6DF"
+                                    BorderThickness="1">
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="Часы по учебному плану" FontWeight="SemiBold"
+                                               FontSize="10" Foreground="{StaticResource EduInkBrush}" />
+                                    <TextBlock Text="{Binding RemainingText}" FontSize="10"
+                                               Foreground="{StaticResource EduMutedBrush}"
+                                               TextWrapping="Wrap" />
+                                    <ProgressBar Minimum="0" Maximum="100"
+                                                 Value="{Binding RemainingProgress}" Height="5" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border IsVisible="{Binding IsRemainingExceeded}" Background="#FDECEC"
+                                    CornerRadius="8" Padding="10" BorderBrush="#F5C2BE"
+                                    BorderThickness="1">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Лимит часов исчерпан" FontWeight="SemiBold"
+                                               FontSize="10" Foreground="#B42318" />
+                                    <TextBlock Text="{Binding RemainingText}" FontSize="10"
+                                               Foreground="#B42318" TextWrapping="Wrap" />
+                                    <TextBlock Text="Новый урок будет отклонён сервером."
+                                               FontSize="9" Foreground="#B42318"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Преподаватель" FontSize="10"
                                            Foreground="{StaticResource EduMutedBrush}" />
@@ -315,5 +360,130 @@
                 </ScrollViewer>
             </Grid>
         </Border>
+    </Grid>
+
+    <!-- Генератор черновика расписания -->
+    <Grid IsVisible="{Binding IsGeneratorOpen}" Background="#99000000">
+        <Border Classes="card" Width="760" MaxHeight="720" Padding="24"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Генератор черновика" FontSize="19" FontWeight="Bold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <TextBlock Text="Уроки из учебного плана расставляются в свободные слоты без накладок по группе, преподавателю и аудитории."
+                               Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnDefinitions="*,0.6*,Auto" ColumnSpacing="12">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Для какой группы сгенерировать?" FontSize="10"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding Groups}"
+                                          SelectedItem="{Binding GeneratorGroup}"
+                                          DisplayMemberBinding="{Binding NumberGroup}"
+                                          HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="Семестр" FontSize="10"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding SemesterOptions}"
+                                          SelectedItem="{Binding GeneratorSemester}"
+                                          HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                            </StackPanel>
+
+                            <Button Grid.Column="2" Classes="primary" Content="Сгенерировать"
+                                    Command="{Binding GenerateDraftCommand}"
+                                    IsEnabled="{Binding !IsGenerating}"
+                                    VerticalAlignment="Bottom" Height="34" Padding="16,0" />
+                        </Grid>
+
+                        <ProgressBar IsIndeterminate="True" Height="3"
+                                     IsVisible="{Binding IsGenerating}" />
+
+                        <Border IsVisible="{Binding HasGeneratorError}" Background="#FDECEC"
+                                CornerRadius="8" Padding="12,9" BorderBrush="#F5C2BE"
+                                BorderThickness="1">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Не удалось выполнить операцию" FontWeight="SemiBold"
+                                           FontSize="11" Foreground="#B42318" />
+                                <TextBlock Text="{Binding GeneratorError}" FontSize="10"
+                                           Foreground="#B42318" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="{Binding GeneratorSummary}" FontSize="11"
+                                   Foreground="{StaticResource EduInkBrush}" TextWrapping="Wrap"
+                                   IsVisible="{Binding HasGeneratorSummary}" />
+
+                        <Border IsVisible="{Binding !HasDraftPreview}" Background="#F5F8F7"
+                                CornerRadius="8" Padding="14">
+                            <TextBlock Text="Выберите группу и семестр, затем нажмите «Сгенерировать». Черновик не попадёт в базу, пока вы не подтвердите сохранение."
+                                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                        </Border>
+
+                        <Border IsVisible="{Binding HasDraftPreview}" Background="#FBFDFC"
+                                CornerRadius="8" Padding="12" BorderBrush="{StaticResource EduLineBrush}"
+                                BorderThickness="1">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Предпросмотр уроков" FontWeight="SemiBold"
+                                           FontSize="12" Foreground="{StaticResource EduInkBrush}" />
+                                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding GeneratedLessons}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:GeneratedLessonDto">
+                                                <Border Background="#F4FAF8" CornerRadius="6"
+                                                        Padding="9" Margin="0,0,0,5"
+                                                        BorderBrush="#CFE6DF" BorderThickness="1">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{Binding PreviewText}"
+                                                                   FontSize="11" FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource EduInkBrush}"
+                                                                   TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding DetailsText}"
+                                                                   FontSize="9"
+                                                                   Foreground="{StaticResource EduMutedBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+
+                        <Border IsVisible="{Binding HasFailedLessons}" Background="#FDECEC"
+                                CornerRadius="8" Padding="12" BorderBrush="#F5C2BE"
+                                BorderThickness="1">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Не удалось поставить" FontWeight="SemiBold"
+                                           FontSize="12" Foreground="#B42318" />
+                                <ItemsControl ItemsSource="{Binding FailedLessons}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="models:GeneratedLessonFailureDto">
+                                            <TextBlock Text="{Binding Summary}" FontSize="10"
+                                                       Foreground="#B42318" TextWrapping="Wrap"
+                                                       Margin="0,0,0,4" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10"
+                            HorizontalAlignment="Right">
+                    <Button Classes="secondary" Content="Отмена"
+                            Command="{Binding CancelGeneratorCommand}" />
+                    <Button Classes="primary" Content="Применить и сохранить"
+                            Command="{Binding SaveDraftCommand}"
+                            IsEnabled="{Binding HasDraftPreview}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
     </Grid>
 </UserControl>
