@@ -293,6 +293,30 @@ public sealed class ApiClient : IApiClient, IDisposable
         return await ReadSaveResultAsync(response);
     }
 
+    public async Task<ScheduleDraftResult> GenerateScheduleDraftAsync(int groupId, int semester)
+    {
+        var response = await _http.PostAsJsonAsync("api/schedule/generate-draft", new
+        {
+            groupId,
+            semesterNumber = semester
+        });
+
+        if (!response.IsSuccessStatusCode)
+            return ScheduleDraftResult.Fail(await ReadErrorAsync(response));
+
+        var draft = await response.Content.ReadFromJsonAsync<ScheduleDraftDto>(JsonOptions);
+        return draft is null
+            ? ScheduleDraftResult.Fail("Сервер вернул пустой черновик.")
+            : ScheduleDraftResult.Ok(draft);
+    }
+
+    public async Task<ScheduleSaveResult> SaveScheduleDraftAsync(
+        List<ScheduleEntryRequest> lessons)
+    {
+        var response = await _http.PostAsJsonAsync("api/schedule/save-draft", new { lessons });
+        return await ReadSaveResultAsync(response);
+    }
+
     private static async Task<ScheduleSaveResult> ReadSaveResultAsync(HttpResponseMessage response)
     {
         if (response.IsSuccessStatusCode)

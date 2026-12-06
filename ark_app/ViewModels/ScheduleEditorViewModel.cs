@@ -71,9 +71,24 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private string? _statusMessage;
     [ObservableProperty] private string _weekLabel = string.Empty;
 
+    // Генератор черновика расписания.
+    [ObservableProperty] private bool _isGeneratorOpen;
+    [ObservableProperty] private bool _isGenerating;
+    [ObservableProperty] private bool _isSavingDraft;
+    [ObservableProperty] private GroupDto? _generatorGroup;
+    [ObservableProperty] private int _generatorSemester = 1;
+    [ObservableProperty] private ObservableCollection<GeneratedLessonDto> _generatedLessons = new();
+    [ObservableProperty] private ObservableCollection<GeneratedLessonFailureDto> _failedLessons = new();
+    [ObservableProperty] private bool _hasDraftPreview;
+    [ObservableProperty] private bool _hasFailedLessons;
+    [ObservableProperty] private string _generatorSummary = string.Empty;
+    [ObservableProperty] private string? _generatorError;
+
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasConflict => !string.IsNullOrWhiteSpace(ConflictMessage);
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+    public bool HasGeneratorError => !string.IsNullOrWhiteSpace(GeneratorError);
+    public bool HasGeneratorSummary => !string.IsNullOrWhiteSpace(GeneratorSummary);
 
     public ScheduleEditorViewModel(IApiClient api)
     {
@@ -484,6 +499,136 @@ public partial class ScheduleEditorViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void OpenGenerator()
+    {
+        GeneratorGroup = SelectedGroup;
+        GeneratorSemester = SelectedSemester;
+        GeneratedLessons = new ObservableCollection<GeneratedLessonDto>();
+        FailedLessons = new ObservableCollection<GeneratedLessonFailureDto>();
+        HasDraftPreview = false;
+        HasFailedLessons = false;
+        GeneratorSummary = string.Empty;
+        SetGeneratorError(null);
+        IsGeneratorOpen = true;
+    }
+
+    [RelayCommand]
+    private async Task GenerateDraftAsync()
+    {
+        if (GeneratorGroup is null)
+        {
+            SetGeneratorError("Выберите группу для генерации.");
+            return;
+        }
+
+        IsGenerating = true;
+        SetGeneratorError(null);
+
+        GeneratedLessons = new ObservableCollection<GeneratedLessonDto>();
+        FailedLessons = new ObservableCollection<GeneratedLessonFailureDto>();
+        HasDraftPreview = false;
+        HasFailedLessons = false;
+        GeneratorSummary = string.Empty;
+
+        try
+        {
+            var result = await _api.GenerateScheduleDraftAsync(
+                GeneratorGroup.Id, GeneratorSemester);
+
+            if (!result.Success || result.Draft is null)
+            {
+                HasDraftPreview = false;
+                SetGeneratorError(result.Error ?? "Не удалось сгенерировать черновик.");
+                return;
+            }
+
+            var draft = result.Draft;
+            GeneratedLessons = new ObservableCollection<GeneratedLessonDto>(draft.GeneratedLessons);
+            FailedLessons = new ObservableCollection<GeneratedLessonFailureDto>(draft.FailedLessons);
+            HasDraftPreview = GeneratedLessons.Count > 0;
+            HasFailedLessons = FailedLessons.Count > 0;
+            GeneratorSummary = !string.IsNullOrWhiteSpace(draft.Message)
+                ? draft.Message!
+                : $"Группа {draft.GroupNumber}, семестр {draft.SemesterNumber}: " +
+                  $"подготовлено {GeneratedLessons.Count} уроков" +
+                  (FailedLessons.Count > 0 ? $", не расставлено дисциплин: {FailedLessons.Count}." : ".");
+        }
+        catch
+        {
+            HasDraftPreview = false;
+            SetGeneratorError("Не удалось сгенерировать черновик. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsGenerating = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveDraftAsync()
+    {
+        if (GeneratedLessons.Count == 0)
+            return;
+
+        IsSavingDraft = true;
+        SetGeneratorError(null);
+
+        var lessons = GeneratedLessons.Select(lesson => new ScheduleEntryRequest
+        {
+            DayOfWeek = lesson.DayOfWeek,
+            LessonId = lesson.LessonId,
+            GroupId = lesson.GroupId,
+            TeacherId = lesson.TeacherId,
+            CabinetId = lesson.CabinetId,
+            DisciplineId = lesson.DisciplineId,
+            SemesterNumber = lesson.SemesterNumber
+        }).ToList();
+
+        try
+        {
+            var result = await _api.SaveScheduleDraftAsync(lessons);
+
+            if (!result.Success)
+            {
+                SetGeneratorError(result.Conflicts.Count > 0
+                    ? string.Join(Environment.NewLine, result.Conflicts)
+                    : result.Error ?? "Не удалось сохранить черновик.");
+                return;
+            }
+
+            var group = GeneratorGroup;
+            var semester = GeneratorSemester;
+            var savedCount = lessons.Count;
+
+            IsGeneratorOpen = false;
+
+            _suppressReload = true;
+            if (group is not null)
+                SelectedGroup = group;
+            SelectedSemester = semester;
+            _suppressReload = false;
+
+            await ReloadGroupContextAsync();
+            SetStatus($"Черновик сохранён: {savedCount} ур.");
+        }
+        catch
+        {
+            SetGeneratorError("Не удалось сохранить черновик. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsSavingDraft = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelGenerator()
+    {
+        IsGeneratorOpen = false;
+        SetGeneratorError(null);
+    }
+
+    [RelayCommand]
     private void PreviousWeek() => SelectedDate = (SelectedDate ?? DateTimeOffset.Now).AddDays(-7);
 
     [RelayCommand]
@@ -558,6 +703,18 @@ public partial class ScheduleEditorViewModel : ObservableObject
         StatusMessage = message;
         OnPropertyChanged(nameof(HasStatus));
     }
+
+    private void SetGeneratorError(string? message)
+    {
+        GeneratorError = message;
+        OnPropertyChanged(nameof(HasGeneratorError));
+    }
+
+    partial void OnGeneratorErrorChanged(string? value) =>
+        OnPropertyChanged(nameof(HasGeneratorError));
+
+    partial void OnGeneratorSummaryChanged(string value) =>
+        OnPropertyChanged(nameof(HasGeneratorSummary));
 
     private static int IsoDayOfWeek(DateTime date) => ((int)date.DayOfWeek + 6) % 7 + 1;
 
