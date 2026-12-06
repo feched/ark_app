@@ -117,6 +117,8 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | GET | `/api/schedule/corpus/{id}` | Анонимно |
 | GET | `/api/schedule/remaining-hours` | `Methodologist`, `Admin` |
 | GET | `/api/schedule/curriculum` | `Methodologist`, `Admin` |
+| POST | `/api/schedule/generate-draft` | `Methodologist`, `Admin` |
+| POST | `/api/schedule/save-draft` | `Methodologist`, `Admin` |
 | POST | `/api/schedule` | `Methodologist`, `Admin` |
 | PUT | `/api/schedule/{id}` | `Methodologist`, `Admin` |
 
@@ -576,6 +578,107 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | `403 Forbidden` | Недостаточно прав |
 | `404 Not Found` | Урок не найден |
 | `409 Conflict` | Накладка группы, преподавателя или аудитории |
+
+### 4.8. Генерация черновика расписания
+
+#### POST `/api/schedule/generate-draft`
+
+Требуется роль `Methodologist` или `Admin`. Генератор берёт остаток часов учебного плана по каждой дисциплине, свободные звонки корпуса (уроки 1–8) и свободные ресурсы, после чего возвращает уроки **без записи в БД**.
+
+```json
+{
+  "groupId": 1,
+  "semesterNumber": 1
+}
+```
+
+**Ответ `200 OK`** (фрагмент)
+
+```json
+{
+  "groupId": 1,
+  "groupNumber": "102",
+  "semesterNumber": 1,
+  "hasPlan": true,
+  "curriculumId": 5,
+  "curriculumName": "План 2026",
+  "weekStart": "2026-12-07",
+  "generatedLessons": [
+    {
+      "dayOfWeek": 1,
+      "lessonId": 1,
+      "lessonNumber": 1,
+      "timeStart": "09:00",
+      "timeEnd": "09:45",
+      "disciplineId": 1,
+      "discipline": "Математика",
+      "teacherId": 25,
+      "teacher": "И. И. Иванов",
+      "cabinetId": 3,
+      "cabinet": "214",
+      "groupId": 1,
+      "groupNumber": "102",
+      "semesterNumber": 1
+    }
+  ],
+  "failedLessons": [
+    {
+      "disciplineId": 6,
+      "discipline": "Физика",
+      "requiredLessons": 12,
+      "placedLessons": 8,
+      "reason": "нет свободных аудиторий"
+    }
+  ]
+}
+```
+
+Правила:
+
+- учитываются только дисциплины с ненулевыми часами в выбранном семестре и только **остаток** после уже сохранённых уроков;
+- один урок = 2 академических часа;
+- занятость проверяется по группе, преподавателю и аудитории одновременно, включая уроки других групп того же семестра;
+- если места не хватило, дисциплина попадает в `failedLessons` с причиной;
+- если все часы уже распределены, возвращается `generatedLessons: []` и пояснение в `message`;
+- `400` — нет учебного плана, нет часов в семестре или некорректный семестр.
+
+### 4.9. Пакетное сохранение черновика
+
+#### POST `/api/schedule/save-draft`
+
+Принимает уроки, полученные от генератора, и сохраняет их одной транзакцией. Перед вставкой повторно проверяются ссылки, лимиты часов и конфликты (в том числе внутри пакета).
+
+```json
+{
+  "lessons": [
+    {
+      "dayOfWeek": 1,
+      "lessonId": 1,
+      "groupId": 1,
+      "teacherId": 25,
+      "cabinetId": 3,
+      "disciplineId": 1,
+      "semesterNumber": 1
+    }
+  ]
+}
+```
+
+**Ответ `201 Created`**
+
+```json
+{ "savedCount": 5, "ids": [177, 178, 179, 180, 181] }
+```
+
+**Ошибки**
+
+| Код | Причина |
+|---|---|
+| `400 Bad Request` | Пустой пакет, некорректные ссылки или превышен лимит часов |
+| `403 Forbidden` | Недостаточно прав |
+| `409 Conflict` | Накладка группы, преподавателя или аудитории (в БД или внутри пакета) |
+
+При любой ошибке пакет не сохраняется частично.
 
 ## 5. Администрирование (M3–M4)
 
