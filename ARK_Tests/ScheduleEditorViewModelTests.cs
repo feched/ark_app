@@ -58,7 +58,8 @@ public class ScheduleEditorViewModelTests
         Assert.Equal("Урок сохранён.", vm.StatusMessage);
         Assert.False(vm.HasConflict);
         Assert.False(vm.IsSaving);
-        await api.Received().GetGroupScheduleAsync(Arg.Any<int>(), Arg.Any<DateTime?>());
+        await api.Received().GetGroupScheduleAsync(
+            Arg.Any<int>(), Arg.Any<DateTime?>(), Arg.Any<int?>());
     }
 
     [Fact]
