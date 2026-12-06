@@ -81,6 +81,118 @@ public class ScheduleEditorViewModelTests
     }
 
     [Fact]
+    public void OpenGenerator_UsesCurrentGroupAndSemester()
+    {
+        var vm = NewViewModel();
+        vm.SelectedGroup = new GroupDto { Id = 5, NumberGroup = "202" };
+        vm.SelectedSemester = 3;
+
+        vm.OpenGeneratorCommand.Execute(null);
+
+        Assert.True(vm.IsGeneratorOpen);
+        Assert.Same(vm.SelectedGroup, vm.GeneratorGroup);
+        Assert.Equal(3, vm.GeneratorSemester);
+    }
+
+    [Fact]
+    public async Task GenerateDraft_FillsPreviewAndFailureList()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        vm.GeneratorGroup = new GroupDto { Id = 1, NumberGroup = "101" };
+        vm.GeneratorSemester = 1;
+        vm.IsGeneratorOpen = true;
+
+        api.GenerateScheduleDraftAsync(1, 1).Returns(ScheduleDraftResult.Ok(new ScheduleDraftDto
+        {
+            GroupId = 1,
+            GroupNumber = "101",
+            SemesterNumber = 1,
+            GeneratedLessons = new List<GeneratedLessonDto>
+            {
+                new()
+                {
+                    DayOfWeek = 1,
+                    LessonNumber = 1,
+                    Discipline = "Математика",
+                    Cabinet = "214",
+                    GroupId = 1,
+                    SemesterNumber = 1
+                }
+            },
+            FailedLessons = new List<GeneratedLessonFailureDto>
+            {
+                new()
+                {
+                    Discipline = "Физика",
+                    RequiredLessons = 3,
+                    PlacedLessons = 1,
+                    Reason = "нет свободных аудиторий"
+                }
+            }
+        }));
+
+        await vm.GenerateDraftCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasDraftPreview);
+        var lesson = Assert.Single(vm.GeneratedLessons);
+        Assert.Contains("Математика", lesson.PreviewText);
+        Assert.True(vm.HasFailedLessons);
+        Assert.Contains("Физика", Assert.Single(vm.FailedLessons).Summary);
+        Assert.False(vm.IsGenerating);
+    }
+
+    [Fact]
+    public async Task GenerateDraft_WhenServerFails_ShowsErrorAndKeepsModalOpen()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        vm.GeneratorGroup = new GroupDto { Id = 1, NumberGroup = "101" };
+        vm.IsGeneratorOpen = true;
+
+        api.GenerateScheduleDraftAsync(1, 1)
+            .Returns(ScheduleDraftResult.Fail("Учебный план группы не найден"));
+
+        await vm.GenerateDraftCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasGeneratorError);
+        Assert.Contains("Учебный план", vm.GeneratorError);
+        Assert.True(vm.IsGeneratorOpen);
+        Assert.False(vm.HasDraftPreview);
+    }
+
+    [Fact]
+    public async Task SaveDraft_WhenSucceeds_ClosesGeneratorAndReloadsWeek()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        vm.GeneratorGroup = new GroupDto { Id = 1, NumberGroup = "101" };
+        vm.GeneratorSemester = 1;
+        vm.IsGeneratorOpen = true;
+        vm.GeneratedLessons.Add(new GeneratedLessonDto
+        {
+            DayOfWeek = 1,
+            LessonId = 1,
+            DisciplineId = 1,
+            TeacherId = 1,
+            CabinetId = 1,
+            GroupId = 1,
+            SemesterNumber = 1
+        });
+
+        api.SaveScheduleDraftAsync(Arg.Any<List<ScheduleEntryRequest>>())
+            .Returns(ScheduleSaveResult.Ok());
+
+        await vm.SaveDraftCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsGeneratorOpen);
+        Assert.False(vm.IsSavingDraft);
+        Assert.Contains("Черновик сохранён", vm.StatusMessage ?? string.Empty);
+        await api.Received().GetGroupScheduleAsync(
+            Arg.Any<int>(), Arg.Any<DateTime?>(), Arg.Any<int?>());
+    }
+
+    [Fact]
     public void WeekCommands_ShiftSelectedDateBySevenDays()
     {
         var vm = NewViewModel();
