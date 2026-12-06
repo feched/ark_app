@@ -407,6 +407,34 @@ namespace ARK_Infrastructure.Migrations
                     b.ToTable("specialization", (string)null);
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.Subgroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_subgroup");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("group_");
+
+                    b.Property<string>("NumberSubgroup")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("num_subgroup");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "NumberSubgroup")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subgroup_group_number");
+
+                    b.ToTable("subgroup", (string)null);
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.TypeCabinet", b =>
                 {
                     b.Property<int>("Id")
@@ -672,6 +700,17 @@ namespace ARK_Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("CurriculumItem");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.Subgroup", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.User", b =>

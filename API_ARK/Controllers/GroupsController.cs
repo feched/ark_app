@@ -84,7 +84,10 @@ public class GroupsController : ControllerBase
             return NotFound(new { message = "Группа не найдена" });
 
         var entries = await _db.ScheduleEntries.CountAsync(e => e.GroupId == id);
-        return Ok(DependencyHelper.Build(("уроков в расписании", entries)));
+        var subgroups = await _db.Subgroups.CountAsync(s => s.GroupId == id);
+        return Ok(DependencyHelper.Build(
+            ("уроков в расписании", entries),
+            ("подгрупп", subgroups)));
     }
 
     [Authorize(Roles = "Admin")]
@@ -142,13 +145,22 @@ public class GroupsController : ControllerBase
             return NotFound(new { message = "Группа не найдена" });
 
         var entries = await _db.ScheduleEntries.CountAsync(e => e.GroupId == id);
-        if (entries > 0 && !cascade)
-            return Conflict(DependencyHelper.Build(("уроков в расписании", entries)));
+        var subgroups = await _db.Subgroups.CountAsync(s => s.GroupId == id);
+        if ((entries > 0 || subgroups > 0) && !cascade)
+            return Conflict(DependencyHelper.Build(
+                ("уроков в расписании", entries),
+                ("подгрупп", subgroups)));
 
         if (entries > 0)
         {
             var related = await _db.ScheduleEntries.Where(e => e.GroupId == id).ToListAsync();
             _db.ScheduleEntries.RemoveRange(related);
+        }
+
+        if (subgroups > 0)
+        {
+            var related = await _db.Subgroups.Where(s => s.GroupId == id).ToListAsync();
+            _db.Subgroups.RemoveRange(related);
         }
 
         _db.Groups.Remove(group);

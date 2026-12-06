@@ -146,6 +146,12 @@ public class BuildingsController : ControllerBase
 
         _db.Lessons.RemoveRange(await _db.Lessons.Where(l => l.CorpusId == id).ToListAsync());
         _db.Cabinets.RemoveRange(await _db.Cabinets.Where(c => c.CorpusId == id).ToListAsync());
+        _db.Subgroups.RemoveRange(await _db.Subgroups
+            .Where(s => _db.Groups
+                .Where(g => g.CorpusId == id)
+                .Select(g => g.Id)
+                .Contains(s.GroupId))
+            .ToListAsync());
         _db.Groups.RemoveRange(await _db.Groups.Where(g => g.CorpusId == id).ToListAsync());
         _db.Corpus.Remove(building);
 
