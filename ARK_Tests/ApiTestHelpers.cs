@@ -76,4 +76,18 @@ public static class ApiTestHelpers
 
     public static void AssertForbidden(HttpResponseMessage response) =>
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+    public static async Task<LookupIds> GetLookupIdsAsync(HttpClient client)
+    {
+        var corpuses = await ReadJsonAsync(await client.GetAsync("api/lookups/corpuses"));
+        var courses = await ReadJsonAsync(await client.GetAsync("api/lookups/courses"));
+        var specializations = await ReadJsonAsync(await client.GetAsync("api/lookups/specializations"));
+
+        return new LookupIds(
+            corpuses[0].GetProperty("id").GetInt32(),
+            courses[0].GetProperty("id").GetInt32(),
+            specializations[0].GetProperty("id").GetInt32());
+    }
 }
+
+public sealed record LookupIds(int CorpusId, int CourseId, int SpecializationId);

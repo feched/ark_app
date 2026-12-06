@@ -75,6 +75,7 @@ public class RbacApiTests
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
         using var client = ApiTestHelpers.CreateClient(factory);
+        var ids = await ApiTestHelpers.GetLookupIdsAsync(client);
 
         var auth = await ApiTestHelpers.LoginAsync(client, login);
         client.WithBearer(auth.AccessToken);
@@ -82,28 +83,26 @@ public class RbacApiTests
         var response = await client.PostAsJsonAsync("api/groups", new
         {
             NumberGroup = "TEST-1",
-            CorpusId = 1,
-            SpecializationId = 1,
-            CourseId = 1
+            CorpusId = ids.CorpusId,
+            SpecializationId = ids.SpecializationId,
+            CourseId = ids.CourseId
         });
 
         ApiTestHelpers.AssertForbidden(response);
     }
 
-    [Theory]
-    [InlineData("methodist")]
-    [InlineData("admin")]
-    public async Task Cabinets_Create_IsAllowedForMethodologistAndAdmin(string login)
+    [Fact]
+    public async Task Cabinets_Create_IsAllowedForAdmin()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
         using var client = ApiTestHelpers.CreateClient(factory);
 
-        var auth = await ApiTestHelpers.LoginAsync(client, login);
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
         client.WithBearer(auth.AccessToken);
 
         var response = await client.PostAsJsonAsync("api/cabinets", new
         {
-            NumCab = "101",
+            NumCab = "201",
             CorpusId = 0,
             TypeCabinetId = 0
         });
@@ -111,10 +110,71 @@ public class RbacApiTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Cabinets_Create_IsForbiddenForMethodologist()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "methodist");
+        client.WithBearer(auth.AccessToken);
+
+        var response = await client.PostAsJsonAsync("api/cabinets", new
+        {
+            NumCab = "202",
+            CorpusId = 0,
+            TypeCabinetId = 0
+        });
+
+        ApiTestHelpers.AssertForbidden(response);
+    }
+
+    [Fact]
+    public async Task Groups_Create_IsAllowedForAdmin()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+        var ids = await ApiTestHelpers.GetLookupIdsAsync(client);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var response = await client.PostAsJsonAsync("api/groups", new
+        {
+            NumberGroup = "TEST-1",
+            CorpusId = ids.CorpusId,
+            SpecializationId = ids.SpecializationId,
+            CourseId = ids.CourseId
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Groups_Create_IsForbiddenForMethodologist()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+        var ids = await ApiTestHelpers.GetLookupIdsAsync(client);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "methodist");
+        client.WithBearer(auth.AccessToken);
+
+        var response = await client.PostAsJsonAsync("api/groups", new
+        {
+            NumberGroup = "TEST-2",
+            CorpusId = ids.CorpusId,
+            SpecializationId = ids.SpecializationId,
+            CourseId = ids.CourseId
+        });
+
+        ApiTestHelpers.AssertForbidden(response);
+    }
+
     [Theory]
+    [InlineData("student")]
     [InlineData("methodist")]
-    [InlineData("admin")]
-    public async Task Groups_Create_IsAllowedForMethodologistAndAdmin(string login)
+    public async Task AdminArea_IsForbiddenForNonAdmins(string login)
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
         using var client = ApiTestHelpers.CreateClient(factory);
@@ -122,14 +182,29 @@ public class RbacApiTests
         var auth = await ApiTestHelpers.LoginAsync(client, login);
         client.WithBearer(auth.AccessToken);
 
-        var response = await client.PostAsJsonAsync("api/groups", new
-        {
-            NumberGroup = "TEST-1",
-            CorpusId = 0,
-            SpecializationId = 0,
-            CourseId = 0
-        });
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("api/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("api/curricula")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await client.GetAsync("api/buildings/1/dependencies")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync("api/buildings", new { NameCorpus = "Новый" })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync("api/lessontimes", new
+            {
+                CorpusId = 1,
+                NumberLesson = "3",
+                TimeStart = "11:00",
+                TimeEnd = "11:45"
+            })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync("api/curricula", new
+            {
+                SpecializationId = 1,
+                Year = 2026
+            })).StatusCode);
     }
 }

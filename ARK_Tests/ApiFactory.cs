@@ -69,6 +69,30 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             NewUser(student, "student"),
             NewUser(admin, "admin"));
 
+        // Минимальный набор справочников для административных тестов.
+        var corpus = new Corpus { NameCorpus = "Главный корпус" };
+        var course = new Course { NameCourse = "1 курс" };
+        var specialization = new Specialization
+        {
+            CodeSpecialization = "09.02.07",
+            NameSpecialization = "Информационные системы и программирование"
+        };
+        var discipline = new Discipline { NameDiscipline = "Математика" };
+        var cabinetType = new TypeCabinet { NameTypeCabinet = "Лекционная" };
+
+        db.AddRange(
+            corpus,
+            course,
+            specialization,
+            discipline,
+            cabinetType,
+            new Cabinet
+            {
+                NumCab = "101",
+                Corpus = corpus,
+                TypeCabinet = cabinetType
+            });
+
         await db.SaveChangesAsync();
 
         static User NewUser(Role role, string login) => new()
