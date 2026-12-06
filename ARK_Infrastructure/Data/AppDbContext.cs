@@ -25,6 +25,9 @@ namespace ARK_Infrastructure.Data
         public DbSet<TypeCabinet> TypeCabinets => Set<TypeCabinet>();
         public DbSet<Lesson> Lessons => Set<Lesson>();
         public DbSet<ScheduleEntry> ScheduleEntries => Set<ScheduleEntry>();
+        public DbSet<Curriculum> Curricula => Set<Curriculum>();
+        public DbSet<CurriculumItem> CurriculumItems => Set<CurriculumItem>();
+        public DbSet<SemesterLoad> SemesterLoads => Set<SemesterLoad>();
 
 
 
@@ -275,6 +278,74 @@ namespace ARK_Infrastructure.Data
                       .HasDatabaseName("idx_schedule_entry_teacher_slot");
                 entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.CabinetId })
                       .HasDatabaseName("idx_schedule_entry_cabinet_slot");
+            });
+
+            // Учебный план: заголовок специальности и года набора.
+            modelBuilder.Entity<Curriculum>(entity =>
+            {
+                entity.ToTable("curriculum");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_curriculum");
+                entity.Property(e => e.SpecializationId).HasColumnName("specialization");
+                entity.Property(e => e.Year).HasColumnName("year").IsRequired();
+                entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(256);
+                entity.Property(e => e.CreatedAt)
+                      .HasColumnName("created_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasDefaultValueSql("now()")
+                      .HasConversion(utcDateTime);
+
+                entity.HasOne(e => e.Specialization)
+                      .WithMany()
+                      .HasForeignKey(e => e.SpecializationId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => new { e.SpecializationId, e.Year })
+                      .HasDatabaseName("idx_curriculum_specialization_year");
+            });
+
+            // Строка плана: дисциплина с порядковым номером.
+            modelBuilder.Entity<CurriculumItem>(entity =>
+            {
+                entity.ToTable("curriculum_item");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_curriculum_item");
+                entity.Property(e => e.CurriculumId).HasColumnName("curriculum");
+                entity.Property(e => e.DisciplineId).HasColumnName("discipline");
+                entity.Property(e => e.Index).HasColumnName("idx");
+
+                entity.HasOne(e => e.Curriculum)
+                      .WithMany(c => c.Items)
+                      .HasForeignKey(e => e.CurriculumId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Discipline)
+                      .WithMany()
+                      .HasForeignKey(e => e.DisciplineId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => new { e.CurriculumId, e.Index })
+                      .IsUnique()
+                      .HasDatabaseName("ux_curriculum_item_index");
+            });
+
+            // Часы дисциплины по семестрам.
+            modelBuilder.Entity<SemesterLoad>(entity =>
+            {
+                entity.ToTable("semester_load");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_semester_load");
+                entity.Property(e => e.CurriculumItemId).HasColumnName("curriculum_item");
+                entity.Property(e => e.SemesterNumber).HasColumnName("semester_number");
+                entity.Property(e => e.Hours).HasColumnName("hours");
+
+                entity.HasOne(e => e.CurriculumItem)
+                      .WithMany(i => i.SemesterLoads)
+                      .HasForeignKey(e => e.CurriculumItemId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => new { e.CurriculumItemId, e.SemesterNumber })
+                      .IsUnique()
+                      .HasDatabaseName("ux_semester_load_item_semester");
             });
         }
 
