@@ -84,7 +84,7 @@ psql -U postgres -d ark_db -f scripts/seed_demo_users.sql
 
 ### 3.5. Звонки и демонстрационное расписание
 
-Миграция `AddScheduleModule` создаёт `schedule_entry` и модель звонков `lessons`, `AddAdminArea` — нормализованный учебный план, `AddAdminRefinements` подключает legacy-таблицу `subgroup`. Для заполнения звонков по корпусам и демонстрационной недели:
+Миграция `AddScheduleModule` создаёт `schedule_entry` и модель звонков `lessons`, `AddAdminArea` — нормализованный учебный план, `AddAdminRefinements` подключает legacy-таблицу `subgroup`, `AddScheduleSemester` добавляет семестр к урокам и индексы для контроля часов. Для заполнения звонков по корпусам и демонстрационной недели:
 
 ```bash
 psql -U postgres -d ark_db -f scripts/seed_bell_schedule.sql
@@ -140,7 +140,7 @@ dotnet run --project ark_app
 dotnet test ARK_Tests/ARK_Tests.csproj
 ```
 
-Тесты backend используют `WebApplicationFactory` и EF InMemory, поэтому PostgreSQL для них не нужен. Тесты клиента не создают окно Avalonia: проверяются ViewModel и файловое хранилище сессии. Административные тесты проверяют `403` для не-админов, дубликаты логинов, каскадное удаление, CRUD учебных планов, специализаций и подгрупп, а также создание урока расписания администратором. Всего — 89 тестов.
+Тесты backend используют `WebApplicationFactory` и EF InMemory, поэтому PostgreSQL для них не нужен. Тесты клиента не создают окно Avalonia: проверяются ViewModel и файловое хранилище сессии. Административные тесты проверяют `403` для не-админов, дубликаты логинов, каскадное удаление, CRUD учебных планов, специализаций и подгрупп, а также создание урока расписания администратором. Тесты M5 проверяют расчёт часов в `CurriculumValidationService`, остаток по эндпоинту, фильтрацию дисциплин по плану, запрет перерасхода и разделение семестров. Всего — 109 тестов.
 
 ## 5. Структура решения
 
@@ -155,7 +155,7 @@ API_ARK/
 
 ARK_Domain/
 ├── Entities/           # Role, User, Group, Subgroup, Cabinet, Lesson, ScheduleEntry, Curriculum, ...
-└── Services/           # ScheduleConflictChecker
+└── Services/           # ScheduleConflictChecker, CurriculumValidationService
 
 ARK_Infrastructure/
 ├── Data/AppDbContext.cs
@@ -174,7 +174,8 @@ ARK_Tests/
 ├── RbacApiTests.cs               # 401/403 и доступ по ролям
 ├── AdminApiTests.cs              # пользователи, специализации, подгруппы, зависимости, каскад, учебные планы, урок админа
 ├── ScheduleTestData.cs           # звонки, группы и пары для тестов
-├── ScheduleApiTests.cs           # чтение, создание, изменение, 409
+├── ScheduleApiTests.cs           # чтение по семестрам, создание, изменение, 409, лимит часов
+├── CurriculumValidationServiceTests.cs # математика часов и остатка
 ├── ScheduleConflictCheckerTests.cs
 ├── StudentViewModelTests.cs
 ├── ScheduleEditorViewModelTests.cs
