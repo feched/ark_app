@@ -16,8 +16,10 @@ public interface IApiClient
     Task<List<CorpusDto>?> GetCorpusesAsync();
     Task<List<CourseDto>?> GetCoursesAsync();
     Task<List<SpecializationDto>?> GetSpecializationsAsync();
-    Task<GroupScheduleDto?> GetGroupScheduleAsync(int groupId, DateTime? date = null);
+    Task<GroupScheduleDto?> GetGroupScheduleAsync(int groupId, DateTime? date = null, int? semester = null);
     Task<CorpusScheduleDto?> GetCorpusScheduleAsync(int corpusId, DateTime date);
+    Task<ScheduleCurriculumDto?> GetScheduleCurriculumAsync(int groupId, int semester);
+    Task<RemainingHoursDto?> GetRemainingHoursAsync(int groupId, int disciplineId, int semester);
     Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId);
     Task<List<TeacherDto>?> GetTeachersAsync();
     Task<List<CabinetDto>?> GetLookupCabinetsAsync(int? corpusId = null);

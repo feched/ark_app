@@ -25,7 +25,7 @@
 
                 <!-- Параметры -->
                 <Border Classes="card" Padding="14,10">
-                    <Grid ColumnDefinitions="1.1*,1.1*,1.6*,Auto" ColumnSpacing="16">
+                    <Grid ColumnDefinitions="1.1*,1.1*,0.7*,1.5*,Auto" ColumnSpacing="16">
                         <StackPanel Spacing="3">
                             <TextBlock Text="Отделение" FontSize="9"
                                        Foreground="{StaticResource EduMutedBrush}" />
@@ -45,6 +45,14 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" Spacing="3">
+                            <TextBlock Text="Семестр" FontSize="9"
+                                       Foreground="{StaticResource EduMutedBrush}" />
+                            <ComboBox ItemsSource="{Binding SemesterOptions}"
+                                      SelectedItem="{Binding SelectedSemester}"
+                                      HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="3" Spacing="3">
                             <TextBlock Text="Неделя" FontSize="9"
                                        Foreground="{StaticResource EduMutedBrush}" />
                             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -66,7 +74,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <Button Grid.Column="3" Classes="secondary" Content="↻ Обновить"
+                        <Button Grid.Column="4" Classes="secondary" Content="↻ Обновить"
                                 Command="{Binding RefreshCommand}" VerticalAlignment="Bottom"
                                 Height="32" Padding="10,0" FontSize="11" />
                     </Grid>
@@ -262,6 +270,35 @@
                                           DisplayMemberBinding="{Binding NameDiscipline}"
                                           HorizontalAlignment="Stretch" Height="34" FontSize="12" />
                             </StackPanel>
+
+                            <!-- Часы учебного плана: норма и перерасход -->
+                            <Border IsVisible="{Binding IsRemainingNormal}" Background="#F1F8F5"
+                                    CornerRadius="8" Padding="10" BorderBrush="#CFE6DF"
+                                    BorderThickness="1">
+                                <StackPanel Spacing="5">
+                                    <TextBlock Text="Часы по учебному плану" FontWeight="SemiBold"
+                                               FontSize="10" Foreground="{StaticResource EduInkBrush}" />
+                                    <TextBlock Text="{Binding RemainingText}" FontSize="10"
+                                               Foreground="{StaticResource EduMutedBrush}"
+                                               TextWrapping="Wrap" />
+                                    <ProgressBar Minimum="0" Maximum="100"
+                                                 Value="{Binding RemainingProgress}" Height="5" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border IsVisible="{Binding IsRemainingExceeded}" Background="#FDECEC"
+                                    CornerRadius="8" Padding="10" BorderBrush="#F5C2BE"
+                                    BorderThickness="1">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Лимит часов исчерпан" FontWeight="SemiBold"
+                                               FontSize="10" Foreground="#B42318" />
+                                    <TextBlock Text="{Binding RemainingText}" FontSize="10"
+                                               Foreground="#B42318" TextWrapping="Wrap" />
+                                    <TextBlock Text="Новый урок будет отклонён сервером."
+                                               FontSize="9" Foreground="#B42318"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
 
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Преподаватель" FontSize="10"

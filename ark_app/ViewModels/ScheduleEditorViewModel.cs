@@ -21,6 +21,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private readonly IApiClient _api;
 
     private GroupScheduleDto? _week;
+    private List<DisciplineDto> _allDisciplines = new();
     private bool _suppressReload;
     private int? _editingEntryId;
 
@@ -35,6 +36,16 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
     [ObservableProperty] private DisciplineDto? _selectedDiscipline;
+
+    [ObservableProperty] private ObservableCollection<int> _semesterOptions =
+        new(Enumerable.Range(1, 12));
+    [ObservableProperty] private int _selectedSemester = 1;
+
+    [ObservableProperty] private bool _hasRemainingInfo;
+    [ObservableProperty] private bool _isRemainingNormal;
+    [ObservableProperty] private bool _isRemainingExceeded;
+    [ObservableProperty] private string _remainingText = string.Empty;
+    [ObservableProperty] private double _remainingProgress;
 
     [ObservableProperty] private ObservableCollection<TeacherDto> _teachers = new();
     [ObservableProperty] private TeacherDto? _selectedTeacher;
@@ -88,8 +99,8 @@ public partial class ScheduleEditorViewModel : ObservableObject
             var corpuses = await _api.GetCorpusesAsync();
             Corpuses = new ObservableCollection<CorpusDto>(corpuses ?? new List<CorpusDto>());
 
-            var disciplines = await _api.GetDisciplinesAsync();
-            Disciplines = new ObservableCollection<DisciplineDto>(disciplines ?? new List<DisciplineDto>());
+            _allDisciplines = await _api.GetDisciplinesAsync() ?? new List<DisciplineDto>();
+            Disciplines = new ObservableCollection<DisciplineDto>(_allDisciplines);
             SelectedDiscipline = Disciplines.FirstOrDefault();
 
             var teachers = await _api.GetTeachersAsync();
@@ -133,7 +144,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             SelectedCabinet = Cabinets.FirstOrDefault();
             _suppressReload = false;
 
-            await LoadWeekAsync();
+            await ReloadGroupContextAsync();
         }
         catch
         {
@@ -162,7 +173,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         try
         {
             var date = SelectedDate?.Date ?? DateTime.Today;
-            _week = await _api.GetGroupScheduleAsync(SelectedGroup.Id, date);
+            _week = await _api.GetGroupScheduleAsync(SelectedGroup.Id, date, SelectedSemester);
             BuildWeek();
             SetStatus($"Расписание группы {SelectedGroup.NumberGroup} загружено.");
         }
@@ -177,6 +188,139 @@ public partial class ScheduleEditorViewModel : ObservableObject
         {
             IsLoading = false;
         }
+    }
+
+    private async Task ReloadGroupContextAsync()
+    {
+        if (SelectedGroup is null)
+        {
+            ClearRemaining();
+            await LoadWeekAsync();
+            return;
+        }
+
+        await LoadCurriculumAsync();
+        await LoadWeekAsync();
+        await LoadRemainingAsync();
+    }
+
+    /// <summary>
+    /// Подтягивает дисциплины учебного плана выбранной группы и семестра.
+    /// Если плана нет, остаётся общий справочник дисциплин.
+    /// </summary>
+    private async Task LoadCurriculumAsync()
+    {
+        var available = _allDisciplines;
+
+        try
+        {
+            var plan = await _api.GetScheduleCurriculumAsync(
+                SelectedGroup!.Id, SelectedSemester);
+
+            if (plan is { HasPlan: true })
+            {
+                available = plan.Disciplines
+                    .Select(d => new DisciplineDto
+                    {
+                        Id = d.DisciplineId,
+                        NameDiscipline = d.DisciplineName
+                    })
+                    .ToList();
+            }
+        }
+        catch
+        {
+            // Без учебного плана редактор продолжает работать со справочником.
+            available = _allDisciplines;
+        }
+
+        ReplaceDisciplines(available);
+    }
+
+    private void ReplaceDisciplines(IEnumerable<DisciplineDto> disciplines)
+    {
+        var list = disciplines.ToList();
+        var currentId = SelectedDiscipline?.Id;
+
+        _suppressReload = true;
+        Disciplines = new ObservableCollection<DisciplineDto>(list);
+        SelectedDiscipline = list.FirstOrDefault(d => d.Id == currentId)
+                             ?? list.FirstOrDefault();
+        _suppressReload = false;
+    }
+
+    private async Task LoadRemainingAsync()
+    {
+        if (SelectedGroup is null || SelectedDiscipline is null)
+        {
+            ClearRemaining();
+            return;
+        }
+
+        var groupId = SelectedGroup.Id;
+        var disciplineId = SelectedDiscipline.Id;
+        var semester = SelectedSemester;
+
+        try
+        {
+            var remaining = await _api.GetRemainingHoursAsync(
+                groupId, disciplineId, semester);
+
+            // Пока запрос выполнялся, пользователь мог выбрать другую дисциплину.
+            if (SelectedGroup?.Id != groupId ||
+                SelectedDiscipline?.Id != disciplineId ||
+                SelectedSemester != semester)
+            {
+                return;
+            }
+
+            ApplyRemaining(remaining);
+        }
+        catch
+        {
+            ClearRemaining();
+        }
+    }
+
+    private void ApplyRemaining(RemainingHoursDto? remaining)
+    {
+        if (remaining is null || !remaining.HasPlan)
+        {
+            ClearRemaining();
+            return;
+        }
+
+        HasRemainingInfo = true;
+        IsRemainingExceeded = remaining.Remaining <= 0;
+        IsRemainingNormal = !IsRemainingExceeded;
+        RemainingProgress = remaining.Planned > 0
+            ? Math.Min(100, remaining.Scheduled * 100.0 / remaining.Planned)
+            : 100;
+        RemainingText =
+            $"План: {remaining.Planned} ч · запланировано: {remaining.Scheduled} ч · " +
+            $"осталось: {remaining.Remaining} ч ({remaining.LessonsRemaining} ур.)";
+    }
+
+    private void ClearRemaining()
+    {
+        HasRemainingInfo = false;
+        IsRemainingNormal = false;
+        IsRemainingExceeded = false;
+        RemainingText = string.Empty;
+        RemainingProgress = 0;
+    }
+
+    private DisciplineDto? FindDiscipline(int disciplineId)
+    {
+        var found = Disciplines.FirstOrDefault(d => d.Id == disciplineId);
+        if (found is not null)
+            return found;
+
+        var fromCatalog = _allDisciplines.FirstOrDefault(d => d.Id == disciplineId);
+        if (fromCatalog is not null)
+            Disciplines.Add(fromCatalog);
+
+        return fromCatalog;
     }
 
     private void BuildWeek()
@@ -233,7 +377,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
         if (cell.Entry is not null)
         {
-            SelectedDiscipline = Disciplines.FirstOrDefault(d => d.Id == cell.Entry.DisciplineId);
+            SelectedDiscipline = FindDiscipline(cell.Entry.DisciplineId);
             SelectedTeacher = Teachers.FirstOrDefault(t => t.Id == cell.Entry.TeacherId);
             SelectedCabinet = Cabinets.FirstOrDefault(c => c.Id == cell.Entry.CabinetId);
             IsEditing = true;
@@ -294,7 +438,8 @@ public partial class ScheduleEditorViewModel : ObservableObject
             GroupId = SelectedGroup.Id,
             TeacherId = SelectedTeacher.Id,
             CabinetId = SelectedCabinet.Id,
-            DisciplineId = SelectedDiscipline.Id
+            DisciplineId = SelectedDiscipline.Id,
+            SemesterNumber = SelectedSemester
         };
 
         try
@@ -363,7 +508,29 @@ public partial class ScheduleEditorViewModel : ObservableObject
         if (_suppressReload || value is null)
             return;
 
-        _ = LoadWeekAsync();
+        _ = ReloadGroupContextAsync();
+    }
+
+    partial void OnSelectedSemesterChanged(int value)
+    {
+        if (_suppressReload)
+            return;
+
+        _ = ReloadGroupContextAsync();
+    }
+
+    partial void OnSelectedDisciplineChanged(DisciplineDto? value)
+    {
+        if (_suppressReload)
+            return;
+
+        if (value is null)
+        {
+            ClearRemaining();
+            return;
+        }
+
+        _ = LoadRemainingAsync();
     }
 
     partial void OnSelectedDateChanged(DateTimeOffset? value)
