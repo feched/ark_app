@@ -84,7 +84,7 @@ psql -U postgres -d ark_db -f scripts/seed_demo_users.sql
 
 ### 3.5. Звонки и демонстрационное расписание
 
-Миграция `AddScheduleModule` создаёт `schedule_entry` и модель звонков `lessons`, а `AddAdminArea` — нормализованный учебный план. Для заполнения звонков по корпусам и демонстрационной недели:
+Миграция `AddScheduleModule` создаёт `schedule_entry` и модель звонков `lessons`, `AddAdminArea` — нормализованный учебный план, `AddAdminRefinements` подключает legacy-таблицу `subgroup`. Для заполнения звонков по корпусам и демонстрационной недели:
 
 ```bash
 psql -U postgres -d ark_db -f scripts/seed_bell_schedule.sql
@@ -132,7 +132,7 @@ dotnet run --project ark_app
 
 ### 4.3. Тестовые пользователи
 
-После `scripts/seed_demo_users.sql` войдите в клиенте под одним из логинов: `methodist`, `teacher`, `student`, `admin` (пароль `Passw0rd!`). Клиент откроет экран, соответствующий роли. Под `admin` доступен раздел «Администрирование»: пользователи, инфраструктура, учебный процесс и учебные планы.
+После `scripts/seed_demo_users.sql` войдите в клиенте под одним из логинов: `methodist`, `teacher`, `student`, `admin` (пароль `Passw0rd!`). Клиент откроет экран, соответствующий роли. Под `admin` сразу открывается раздел «Администрирование» с вкладками «Пользователи», «Инфраструктура», «Учебный процесс», «Учебные планы» и «Расписание»; раздел «Обзор» удалён.
 
 ### 4.4. Тесты
 
@@ -140,13 +140,13 @@ dotnet run --project ark_app
 dotnet test ARK_Tests/ARK_Tests.csproj
 ```
 
-Тесты backend используют `WebApplicationFactory` и EF InMemory, поэтому PostgreSQL для них не нужен. Тесты клиента не создают окно Avalonia: проверяются ViewModel и файловое хранилище сессии. Административные тесты проверяют `403` для не-админов, дубликаты логинов, каскадное удаление и CRUD учебных планов.
+Тесты backend используют `WebApplicationFactory` и EF InMemory, поэтому PostgreSQL для них не нужен. Тесты клиента не создают окно Avalonia: проверяются ViewModel и файловое хранилище сессии. Административные тесты проверяют `403` для не-админов, дубликаты логинов, каскадное удаление, CRUD учебных планов, специализаций и подгрупп, а также создание урока расписания администратором. Всего — 89 тестов.
 
 ## 5. Структура решения
 
 ```text
 API_ARK/
-├── Controllers/        # Auth, Users, Groups, Cabinets, Disciplines, Buildings, LessonTimes, Curricula, Lookups, Schedule
+├── Controllers/        # Auth, Users, Groups, Subgroups, Cabinets, Disciplines, Specializations, Buildings, LessonTimes, Curricula, Lookups, Schedule
 ├── DTOs/               # Request/response-модели
 ├── Services/           # TokenService, DependencyHelper
 ├── Properties/         # launchSettings.json
@@ -154,7 +154,7 @@ API_ARK/
 └── appsettings.json
 
 ARK_Domain/
-├── Entities/           # Role, User, Group, Cabinet, Lesson, ScheduleEntry, Curriculum, ...
+├── Entities/           # Role, User, Group, Subgroup, Cabinet, Lesson, ScheduleEntry, Curriculum, ...
 └── Services/           # ScheduleConflictChecker
 
 ARK_Infrastructure/
@@ -164,7 +164,7 @@ ARK_Infrastructure/
 ark_app/
 ├── Models/             # DTO клиента, StoredSession
 ├── Services/           # ApiClient, IApiClient, TokenStorage, AuthMessageHandler, NavigationService
-├── ViewModels/         # MVVM: Login, Moderator, Admin, Users, Infrastructure, Curricula, ...
+├── ViewModels/         # MVVM: Login, Moderator, Admin, Users, Infrastructure, AcademicProcess, Curricula, ScheduleEditor, ...
 └── Views/              # Avalonia XAML
 
 ARK_Tests/
@@ -172,7 +172,7 @@ ARK_Tests/
 ├── ApiTestHelpers.cs             # вход, Bearer, общие проверки
 ├── AuthApiTests.cs               # login, refresh, logout, хэширование
 ├── RbacApiTests.cs               # 401/403 и доступ по ролям
-├── AdminApiTests.cs              # пользователи, зависимости, каскад, учебные планы
+├── AdminApiTests.cs              # пользователи, специализации, подгруппы, зависимости, каскад, учебные планы, урок админа
 ├── ScheduleTestData.cs           # звонки, группы и пары для тестов
 ├── ScheduleApiTests.cs           # чтение, создание, изменение, 409
 ├── ScheduleConflictCheckerTests.cs

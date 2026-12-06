@@ -10,7 +10,7 @@
 
 ## 2. Текущая схема
 
-На данный момент модель содержит пятнадцать сущностей: справочники, пользователей и сессии, звонки (`lessons`) и недельную сетку расписания (`schedule_entry`), а также нормализованный учебный план (`curriculum`, `curriculum_item`, `semester_load`).
+На данный момент модель содержит шестнадцать сущностей: справочники, пользователей и сессии, подгруппы, звонки (`lessons`) и недельную сетку расписания (`schedule_entry`), а также нормализованный учебный план (`curriculum`, `curriculum_item`, `semester_load`).
 
 ```mermaid
 erDiagram
@@ -19,6 +19,7 @@ erDiagram
     corpus ||--o{ group_ : "corpus"
     course ||--o{ group_ : "course"
     specialization ||--o{ group_ : "specialization"
+    group_ ||--o{ subgroup : "group_"
     corpus ||--o{ cabinet : "corpus"
     type_cabinet ||--o{ cabinet : "type_cabinet"
     corpus ||--o{ lessons : "corpus"
@@ -80,6 +81,11 @@ erDiagram
         int course FK
         varchar number_group
         date year_admission
+    }
+    subgroup {
+        int id_subgroup PK
+        int group_ FK
+        varchar num_subgroup
     }
     cabinet {
         int id_cabinet PK
@@ -165,6 +171,7 @@ erDiagram
 | `AddUserSessions` | Идемпотентно создаёт `users`, `roles`, `user_session`; добавляет `remember_me`, `revoked_at`, `replaced_by_token_hash`, индексы |
 | `AddScheduleModule` | Идемпотентно создаёт `schedule_entry`, приводит `lessons` к модели звонков, добавляет уникальный индекс слота |
 | `AddAdminArea` | Идемпотентно превращает legacy `curriculum` в заголовок плана, создаёт `curriculum_item` и `semester_load` |
+| `AddAdminRefinements` | Идемпотентно создаёт/дополняет `subgroup`, добавляет FK на `group_` и уникальный индекс `(group_, num_subgroup)` |
 
 > **Важно:** миграция `AddUserSessions` рассчитана и на чистую базу, и на базу с уже существующими таблицами `users`/`roles` из исходной схемы. На чистой базе после `dotnet ef database update` таблицы аутентификации уже существуют, но пусты. Демонстрационные пользователи создаются скриптом `scripts/seed_demo_users.sql`.
 
@@ -191,6 +198,16 @@ erDiagram
 - Внешние ключи: `curriculum → specialization`, `curriculum_item → curriculum/discipline`, `semester_load → curriculum_item`.
 - Миграция идемпотентна: на существующей БД она добавляет недостающие колонки/таблицы, на чистой — создаёт целевую схему. `Down` возвращает плоскую структуру `curriculum`, не удаляя таблицу.
 
+### 2.5. Подгруппы M4
+
+Таблица `subgroup` присутствует в исходной схеме и раньше не использовалась приложением. В M4 она подключена к модели:
+
+- `subgroup` — подгруппа учебной группы: `id_subgroup`, `group_` (FK на `group_`), `num_subgroup`.
+- Уникальный индекс `(group_, num_subgroup)` не даёт создать две одинаковые подгруппы в одной группе.
+- Внешний ключ `group_ → group_(id_group)` использует `RESTRICT`: при удалении группы приложение сначала удаляет её подгруппы.
+- Миграция `AddAdminRefinements` идемпотентна: на существующей базе она не пересоздаёт legacy-таблицу, а добавляет недостающие колонки, ограничение и индекс.
+- Специализации (`specialization`) уже существуют в исходной схеме; M4 добавляет для них API CRUD и учитывает группы и учебные планы при проверке зависимостей.
+
 ## 3. Целевая схема
 
 Целевая модель описана в исходной схеме проекта и включает следующие группы таблиц.
@@ -212,7 +229,7 @@ erDiagram
 | `academic_year` | Учебные годы |
 | `semester` | Семестры |
 | `group_` | Учебные группы |
-| `subgroup` | Подгруппы |
+| `subgroup` | Подгруппы учебных групп (M4) |
 | `type_cabinet` | Типы аудиторий |
 | `cabinet` | Аудитории, кабинеты, лаборатории |
 
