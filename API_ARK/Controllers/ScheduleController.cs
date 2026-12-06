@@ -316,6 +316,244 @@ public class ScheduleController : ControllerBase
         });
     }
 
+    // --- Генерация черновика расписания ---
+
+    [Authorize(Roles = "Methodologist,Admin")]
+    [HttpPost("generate-draft")]
+    public async Task<IActionResult> GenerateDraft([FromBody] GenerateDraftRequest request)
+    {
+        if (request.SemesterNumber is < MinSemester or > MaxSemester)
+            return BadRequest(new { message = "Некорректный номер семестра" });
+
+        var group = await _db.Groups
+            .AsNoTracking()
+            .Include(g => g.Corpus)
+            .FirstOrDefaultAsync(g => g.Id == request.GroupId);
+        if (group is null)
+            return NotFound(new { message = "Группа не найдена" });
+
+        var weekStart = GetWeekStart(request.Date ?? DateOnly.FromDateTime(DateTime.UtcNow));
+
+        var curriculum = await FindGroupCurriculumAsync(group);
+        if (curriculum is null)
+            return BadRequest(new { message = "Учебный план группы не найден" });
+
+        var items = await _db.CurriculumItems
+            .AsNoTracking()
+            .Include(i => i.Discipline)
+            .Include(i => i.SemesterLoads)
+            .Where(i => i.CurriculumId == curriculum.Id)
+            .OrderBy(i => i.Index)
+            .ToListAsync();
+
+        var existing = await _db.ScheduleEntries
+            .AsNoTracking()
+            .Where(e => e.SemesterNumber == request.SemesterNumber)
+            .ToListAsync();
+
+        var scheduledCounts = existing
+            .Where(e => e.GroupId == group.Id)
+            .GroupBy(e => e.DisciplineId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var demands = items
+            .Select(item => new
+            {
+                item.DisciplineId,
+                Hours = item.SemesterLoads
+                    .Where(load => load.SemesterNumber == request.SemesterNumber)
+                    .Sum(load => load.Hours)
+            })
+            .Where(x => x.Hours > 0)
+            .Select(x => new ScheduleDemand(
+                x.DisciplineId,
+                CurriculumValidationService.CalculateRemainingLessons(
+                    x.Hours,
+                    scheduledCounts.GetValueOrDefault(x.DisciplineId))))
+            .Where(d => d.RequiredLessons > 0)
+            .ToList();
+
+        if (demands.Count == 0)
+        {
+            var hasSemesterHours = items.Any(item => item.SemesterLoads
+                .Any(load => load.SemesterNumber == request.SemesterNumber && load.Hours > 0));
+
+            if (!hasSemesterHours)
+                return BadRequest(new { message = "В учебном плане нет часов на выбранный семестр" });
+
+            return Ok(new GenerateDraftResponse
+            {
+                GroupId = group.Id,
+                GroupNumber = group.NumberGroup,
+                SemesterNumber = request.SemesterNumber,
+                HasPlan = true,
+                CurriculumId = curriculum.Id,
+                CurriculumName = curriculum.Name,
+                Message = "Все часы учебного плана на этот семестр уже распределены.",
+                WeekStart = FormatDate(weekStart)
+            });
+        }
+
+        var lessons = await _db.Lessons
+            .AsNoTracking()
+            .Where(l => l.CorpusId == group.CorpusId)
+            .OrderBy(l => l.NumberLesson)
+            .ToListAsync();
+
+        var slots = lessons
+            .Select(l => new ScheduleSlot(l.Id, ParseLessonNumber(l.NumberLesson)))
+            .Where(s => s.LessonNumber is >= 1 and <= ScheduleGeneratorService.MaxLessonNumber)
+            .ToList();
+
+        var teacherIds = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Role != null && u.Role.NameRole == "Teacher")
+            .OrderBy(u => u.Id)
+            .Select(u => u.Id)
+            .ToListAsync();
+
+        var cabinetIds = await _db.Cabinets
+            .AsNoTracking()
+            .Where(c => c.CorpusId == group.CorpusId || c.CorpusId == null)
+            .OrderBy(c => c.NumCab)
+            .Select(c => c.Id)
+            .ToListAsync();
+
+        var result = ScheduleGeneratorService.Generate(new ScheduleGeneratorInput(
+            group.Id,
+            request.SemesterNumber,
+            demands,
+            slots,
+            teacherIds,
+            cabinetIds,
+            existing));
+
+        var disciplineNames = items
+            .GroupBy(i => i.DisciplineId)
+            .ToDictionary(g => g.Key, g => g.First().Discipline?.NameDiscipline ?? string.Empty);
+
+        var teachers = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Role != null && u.Role.NameRole == "Teacher")
+            .ToListAsync();
+        var teacherNames = teachers.ToDictionary(t => t.Id, FormatTeacherName);
+
+        var cabinetNumbers = await _db.Cabinets
+            .AsNoTracking()
+            .ToDictionaryAsync(c => c.Id, c => c.NumCab);
+
+        var lessonById = lessons.ToDictionary(l => l.Id);
+
+        var generated = result.GeneratedLessons
+            .OrderBy(e => e.DayOfWeek)
+            .ThenBy(e => ParseLessonNumber(lessonById.GetValueOrDefault(e.LessonId)?.NumberLesson))
+            .Select(e =>
+            {
+                var lesson = lessonById.GetValueOrDefault(e.LessonId);
+                return new GeneratedLessonDto
+                {
+                    DayOfWeek = e.DayOfWeek,
+                    LessonId = e.LessonId,
+                    LessonNumber = ParseLessonNumber(lesson?.NumberLesson),
+                    TimeStart = lesson?.TimeStart.ToString("HH:mm", CultureInfo.InvariantCulture) ?? string.Empty,
+                    TimeEnd = lesson?.TimeEnd.ToString("HH:mm", CultureInfo.InvariantCulture) ?? string.Empty,
+                    DisciplineId = e.DisciplineId,
+                    Discipline = disciplineNames.GetValueOrDefault(e.DisciplineId, string.Empty),
+                    TeacherId = e.TeacherId,
+                    Teacher = teacherNames.GetValueOrDefault(e.TeacherId, string.Empty),
+                    CabinetId = e.CabinetId,
+                    Cabinet = cabinetNumbers.GetValueOrDefault(e.CabinetId, string.Empty),
+                    GroupId = group.Id,
+                    GroupNumber = group.NumberGroup,
+                    SemesterNumber = e.SemesterNumber
+                };
+            })
+            .ToList();
+
+        return Ok(new GenerateDraftResponse
+        {
+            GroupId = group.Id,
+            GroupNumber = group.NumberGroup,
+            SemesterNumber = request.SemesterNumber,
+            HasPlan = true,
+            CurriculumId = curriculum.Id,
+            CurriculumName = curriculum.Name,
+            WeekStart = FormatDate(weekStart),
+            GeneratedLessons = generated,
+            FailedLessons = result.FailedLessons.Select(f => new ScheduleGenerationFailureDto
+            {
+                DisciplineId = f.DisciplineId,
+                Discipline = disciplineNames.GetValueOrDefault(f.DisciplineId, string.Empty),
+                RequiredLessons = f.RequiredLessons,
+                PlacedLessons = f.PlacedLessons,
+                Reason = f.Reason
+            }).ToList()
+        });
+    }
+
+    [Authorize(Roles = "Methodologist,Admin")]
+    [HttpPost("save-draft")]
+    public async Task<IActionResult> SaveDraft([FromBody] SaveDraftRequest request)
+    {
+        if (request.Lessons is null || request.Lessons.Count == 0)
+            return BadRequest(new { message = "Черновик пуст" });
+
+        foreach (var lesson in request.Lessons)
+        {
+            var error = await ValidateRequestAsync(lesson);
+            if (error is not null)
+                return BadRequest(new { message = error });
+        }
+
+        var hoursError = await ValidateDraftHoursAsync(request.Lessons);
+        if (hoursError is not null)
+            return BadRequest(new { message = hoursError });
+
+        var conflict = await FindDraftConflictsResponseAsync(request.Lessons);
+        if (conflict is not null)
+            return conflict;
+
+        var entries = request.Lessons.Select(lesson => new ScheduleEntry
+        {
+            DayOfWeek = lesson.DayOfWeek,
+            LessonId = lesson.LessonId,
+            GroupId = lesson.GroupId,
+            TeacherId = lesson.TeacherId,
+            CabinetId = lesson.CabinetId,
+            DisciplineId = lesson.DisciplineId,
+            SemesterNumber = lesson.SemesterNumber,
+            CreatedAt = DateTime.UtcNow
+        }).ToList();
+
+        _db.ScheduleEntries.AddRange(entries);
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new ScheduleConflictResponse
+            {
+                Message = "Конфликт расписания",
+                Conflicts = new List<ScheduleConflictDto>
+                {
+                    new()
+                    {
+                        Type = "group",
+                        Message = "В одном слоте у группы уже есть урок"
+                    }
+                }
+            });
+        }
+
+        return StatusCode(StatusCodes.Status201Created, new
+        {
+            savedCount = entries.Count,
+            ids = entries.Select(e => e.Id).ToList()
+        });
+    }
+
     // --- Редактирование расписания ---
 
     [Authorize(Roles = "Methodologist,Admin")]
@@ -530,6 +768,181 @@ public class ScheduleController : ControllerBase
             .SumAsync(load => (int?)load.Hours) ?? 0;
 
         return new PlannedHoursInfo(curriculum, true, planned);
+    }
+
+    /// <summary>
+    /// Проверяет лимиты часов для всего черновика сразу: учитывает и уже
+    /// сохранённые уроки, и более ранние уроки из этого же пакета.
+    /// </summary>
+    private async Task<string?> ValidateDraftHoursAsync(
+        IReadOnlyList<ScheduleEntryRequest> lessons)
+    {
+        var groupIds = lessons.Select(l => l.GroupId).Distinct().ToList();
+        var semesters = lessons.Select(l => l.SemesterNumber).Distinct().ToList();
+
+        var groups = await _db.Groups
+            .AsNoTracking()
+            .Where(g => groupIds.Contains(g.Id))
+            .ToDictionaryAsync(g => g.Id);
+
+        var disciplineNames = await _db.Disciplines
+            .AsNoTracking()
+            .ToDictionaryAsync(d => d.Id, d => d.NameDiscipline);
+
+        var scheduled = await _db.ScheduleEntries
+            .AsNoTracking()
+            .Where(e => semesters.Contains(e.SemesterNumber))
+            .Select(e => new { e.GroupId, e.DisciplineId, e.SemesterNumber })
+            .ToListAsync();
+
+        var counts = scheduled
+            .GroupBy(e => (e.GroupId, e.DisciplineId, e.SemesterNumber))
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var plans = new Dictionary<(int GroupId, int DisciplineId, int Semester), PlannedHoursInfo>();
+
+        foreach (var lesson in lessons)
+        {
+            if (!groups.TryGetValue(lesson.GroupId, out var group))
+                return "Группа не найдена";
+
+            var key = (lesson.GroupId, lesson.DisciplineId, lesson.SemesterNumber);
+
+            if (!plans.TryGetValue(key, out var plan))
+            {
+                plan = await GetPlannedHoursAsync(
+                    group, lesson.DisciplineId, lesson.SemesterNumber);
+                plans[key] = plan;
+            }
+
+            // Без учебного плана ограничение не применяется.
+            if (plan.Curriculum is null)
+                continue;
+
+            if (!plan.DisciplineInPlan)
+                return "Дисциплина не входит в учебный план группы";
+
+            var used = counts.GetValueOrDefault(key);
+
+            if (CurriculumValidationService.ExceedsLimit(plan.PlannedHours, used))
+                return HoursLimitMessage;
+
+            counts[key] = used + 1;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Финальная проверка черновика через <see cref="ScheduleConflictChecker"/>.
+    /// Уроки пакета проверяются и между собой, и с уже сохранённым расписанием.
+    /// </summary>
+    private async Task<IActionResult?> FindDraftConflictsResponseAsync(
+        IReadOnlyList<ScheduleEntryRequest> lessons)
+    {
+        var semesters = lessons.Select(l => l.SemesterNumber).Distinct().ToList();
+
+        var existing = await _db.ScheduleEntries
+            .AsNoTracking()
+            .Include(e => e.Group)
+            .Include(e => e.Teacher)
+            .Include(e => e.Cabinet)
+            .Where(e => semesters.Contains(e.SemesterNumber))
+            .ToListAsync();
+
+        var groupNumbers = await _db.Groups
+            .AsNoTracking()
+            .ToDictionaryAsync(g => g.Id, g => g.NumberGroup);
+
+        var cabinetNumbers = await _db.Cabinets
+            .AsNoTracking()
+            .ToDictionaryAsync(c => c.Id, c => c.NumCab);
+
+        var teachers = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Role != null && u.Role.NameRole == "Teacher")
+            .ToListAsync();
+        var teacherNames = teachers.ToDictionary(t => t.Id, FormatTeacherName);
+
+        var accepted = new List<ScheduleEntry>();
+
+        for (var index = 0; index < lessons.Count; index++)
+        {
+            var lesson = lessons[index];
+
+            var relevant = existing
+                .Where(e => e.SemesterNumber == lesson.SemesterNumber)
+                .Concat(accepted.Where(e => e.SemesterNumber == lesson.SemesterNumber));
+
+            var conflicts = ScheduleConflictChecker.FindConflicts(
+                null,
+                lesson.DayOfWeek,
+                lesson.LessonId,
+                lesson.GroupId,
+                lesson.TeacherId,
+                lesson.CabinetId,
+                relevant);
+
+            if (conflicts.Count > 0)
+            {
+                var entriesById = existing.ToDictionary(e => e.Id);
+                foreach (var entry in accepted)
+                    entriesById[entry.Id] = entry;
+
+                var details = conflicts.Select(conflict =>
+                {
+                    var other = entriesById[conflict.EntryId];
+
+                    var groupNumber = other.Group?.NumberGroup
+                                      ?? groupNumbers.GetValueOrDefault(other.GroupId);
+                    var teacherName = FormatTeacherName(other.Teacher);
+                    if (string.IsNullOrWhiteSpace(teacherName))
+                        teacherName = teacherNames.GetValueOrDefault(other.TeacherId);
+                    var cabinetNumber = other.Cabinet?.NumCab
+                                        ?? cabinetNumbers.GetValueOrDefault(other.CabinetId);
+
+                    var message = conflict.Type switch
+                    {
+                        ScheduleConflictType.Group =>
+                            $"Группа {groupNumber} уже занята в это время",
+                        ScheduleConflictType.Teacher =>
+                            $"Преподаватель {teacherName} уже занят в это время",
+                        ScheduleConflictType.Cabinet =>
+                            $"Кабинет {cabinetNumber} уже занят в это время",
+                        _ => "Конфликт расписания"
+                    };
+
+                    return new ScheduleConflictDto
+                    {
+                        Type = conflict.Type.ToString().ToLowerInvariant(),
+                        EntryId = conflict.EntryId,
+                        Message = message
+                    };
+                }).ToList();
+
+                return Conflict(new ScheduleConflictResponse
+                {
+                    Message = "Конфликт расписания",
+                    Conflicts = details
+                });
+            }
+
+            // Отрицательные идентификаторы позволяют отличить уроки пакета
+            // от сохранённых записей в сообщениях о конфликтах.
+            accepted.Add(new ScheduleEntry
+            {
+                Id = -(index + 1),
+                DayOfWeek = lesson.DayOfWeek,
+                LessonId = lesson.LessonId,
+                GroupId = lesson.GroupId,
+                TeacherId = lesson.TeacherId,
+                CabinetId = lesson.CabinetId,
+                DisciplineId = lesson.DisciplineId,
+                SemesterNumber = lesson.SemesterNumber
+            });
+        }
+
+        return null;
     }
 
     private Task<int> CountScheduledLessonsAsync(

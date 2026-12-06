@@ -150,4 +150,64 @@ namespace API_ARK.DTOs
         public string Message { get; set; } = "Конфликт расписания";
         public List<ScheduleConflictDto> Conflicts { get; set; } = new();
     }
+
+    /// <summary>Запрос на автоматическую генерацию черновика недели.</summary>
+    public class GenerateDraftRequest
+    {
+        public int GroupId { get; set; }
+        public int SemesterNumber { get; set; } = 1;
+
+        /// <summary>Любая дата нужной недели; влияет только на подпись недели.</summary>
+        public DateOnly? Date { get; set; }
+    }
+
+    /// <summary>Урок, предложенный генератором (ещё не сохранён в БД).</summary>
+    public class GeneratedLessonDto
+    {
+        public int DayOfWeek { get; set; }
+        public int LessonId { get; set; }
+        public int LessonNumber { get; set; }
+        public string TimeStart { get; set; } = string.Empty;
+        public string TimeEnd { get; set; } = string.Empty;
+        public int DisciplineId { get; set; }
+        public string Discipline { get; set; } = string.Empty;
+        public int TeacherId { get; set; }
+        public string Teacher { get; set; } = string.Empty;
+        public int CabinetId { get; set; }
+        public string Cabinet { get; set; } = string.Empty;
+        public int GroupId { get; set; }
+        public string GroupNumber { get; set; } = string.Empty;
+        public int SemesterNumber { get; set; }
+    }
+
+    /// <summary>Дисциплина, которую генератор не смог расставить полностью.</summary>
+    public class ScheduleGenerationFailureDto
+    {
+        public int DisciplineId { get; set; }
+        public string Discipline { get; set; } = string.Empty;
+        public int RequiredLessons { get; set; }
+        public int PlacedLessons { get; set; }
+        public string Reason { get; set; } = string.Empty;
+    }
+
+    /// <summary>Результат генерации черновика расписания.</summary>
+    public class GenerateDraftResponse
+    {
+        public int GroupId { get; set; }
+        public string GroupNumber { get; set; } = string.Empty;
+        public int SemesterNumber { get; set; }
+        public bool HasPlan { get; set; }
+        public int? CurriculumId { get; set; }
+        public string? CurriculumName { get; set; }
+        public string? Message { get; set; }
+        public string WeekStart { get; set; } = string.Empty;
+        public List<GeneratedLessonDto> GeneratedLessons { get; set; } = new();
+        public List<ScheduleGenerationFailureDto> FailedLessons { get; set; } = new();
+    }
+
+    /// <summary>Пакетное сохранение черновика расписания.</summary>
+    public class SaveDraftRequest
+    {
+        public List<ScheduleEntryRequest> Lessons { get; set; } = new();
+    }
 }
