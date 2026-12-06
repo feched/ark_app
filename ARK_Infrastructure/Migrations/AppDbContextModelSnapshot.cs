@@ -155,6 +155,45 @@ namespace ARK_Infrastructure.Migrations
                     b.ToTable("group_", (string)null);
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.Lesson", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_lessons");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CorpusId")
+                        .HasColumnType("integer")
+                        .HasColumnName("corpus");
+
+                    b.Property<string>("NumberLesson")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("number_lessons");
+
+                    b.Property<TimeOnly>("TimeEnd")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("time_end");
+
+                    b.Property<TimeOnly>("TimeStart")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("time_start");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CorpusId")
+                        .HasDatabaseName("idx_lessons_corpus");
+
+                    b.HasIndex("CorpusId", "NumberLesson")
+                        .IsUnique()
+                        .HasDatabaseName("ux_lessons_corpus_number");
+
+                    b.ToTable("lessons", (string)null);
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -176,6 +215,74 @@ namespace ARK_Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("roles", (string)null);
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.ScheduleEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_entry");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CabinetId")
+                        .HasColumnType("integer")
+                        .HasColumnName("cabinet");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("integer")
+                        .HasColumnName("day_of_week");
+
+                    b.Property<int>("DisciplineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("discipline");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("group_");
+
+                    b.Property<int>("LessonId")
+                        .HasColumnType("integer")
+                        .HasColumnName("lesson");
+
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("integer")
+                        .HasColumnName("teacher");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CabinetId");
+
+                    b.HasIndex("DisciplineId");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("LessonId");
+
+                    b.HasIndex("TeacherId");
+
+                    b.HasIndex("DayOfWeek", "LessonId", "CabinetId")
+                        .HasDatabaseName("idx_schedule_entry_cabinet_slot");
+
+                    b.HasIndex("DayOfWeek", "LessonId", "GroupId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_schedule_entry_group_slot");
+
+                    b.HasIndex("DayOfWeek", "LessonId", "TeacherId")
+                        .HasDatabaseName("idx_schedule_entry_teacher_slot");
+
+                    b.ToTable("schedule_entry", (string)null);
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.Specialization", b =>
@@ -372,6 +479,60 @@ namespace ARK_Infrastructure.Migrations
                     b.Navigation("Course");
 
                     b.Navigation("Specialization");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.Lesson", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.Corpus", "Corpus")
+                        .WithMany()
+                        .HasForeignKey("CorpusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Corpus");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.ScheduleEntry", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.Cabinet", "Cabinet")
+                        .WithMany()
+                        .HasForeignKey("CabinetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.Discipline", "Discipline")
+                        .WithMany()
+                        .HasForeignKey("DisciplineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.Lesson", "Lesson")
+                        .WithMany()
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.User", "Teacher")
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cabinet");
+
+                    b.Navigation("Discipline");
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Lesson");
+
+                    b.Navigation("Teacher");
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.User", b =>

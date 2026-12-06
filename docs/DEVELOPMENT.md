@@ -82,6 +82,17 @@ psql -U postgres -d ark_db -f scripts/seed_demo_users.sql
 
 Скрипт сам создаёт недостающие роли, поэтому после миграций его достаточно для чистого запуска.
 
+### 3.5. Звонки и демонстрационное расписание
+
+Миграция `AddScheduleModule` создаёт `schedule_entry` и модель звонков `lessons`. Для заполнения звонков по корпусам и демонстрационной недели:
+
+```bash
+psql -U postgres -d ark_db -f scripts/seed_bell_schedule.sql
+psql -U postgres -d ark_db -f scripts/seed_schedule_demo.sql
+```
+
+`seed_bell_schedule.sql` добавляет по 8 звонков на корпус (без обеденных строк). `seed_schedule_demo.sql` создаёт преподавателей, аудитории, дисциплины и 175 пар для семи групп. Оба скрипта идемпотентны и предназначены только для локальной разработки.
+
 | Логин | Роль | Пароль |
 |---|---|---|
 | `methodist` | `Methodologist` | `Passw0rd!` |
@@ -96,12 +107,14 @@ psql -U postgres -d ark_db -f scripts/seed_demo_users.sql
 ### 4.1. API
 
 ```bash
-dotnet run --project API_ARK
+dotnet run --project API_ARK --launch-profile https
 ```
 
 - HTTPS: <https://localhost:7015>
 - HTTP: <http://localhost:5013>
 - Swagger: <https://localhost:7015/swagger>
+
+Клиент по умолчанию использует `https://localhost:7015/`, поэтому запускайте профиль `https`. Профиль `http` слушает только `http://localhost:5013` и подойдёт для curl/Swagger без SSL.
 
 Если браузер не доверяет сертификату:
 
@@ -133,14 +146,15 @@ dotnet test ARK_Tests/ARK_Tests.csproj
 
 ```text
 API_ARK/
-├── Controllers/        # Auth, Groups, Cabinets, Disciplines, Lookups
+├── Controllers/        # Auth, Groups, Cabinets, Disciplines, Lookups, Schedule
 ├── DTOs/               # Request/response-модели
 ├── Properties/         # launchSettings.json
 ├── Program.cs          # DI, JWT, Swagger
 └── appsettings.json
 
 ARK_Domain/
-└── Entities/           # Role, User, Group, Cabinet, ...
+├── Entities/           # Role, User, Group, Cabinet, Lesson, ScheduleEntry, ...
+└── Services/           # ScheduleConflictChecker
 
 ARK_Infrastructure/
 ├── Data/AppDbContext.cs
@@ -153,9 +167,15 @@ ark_app/
 └── Views/              # Avalonia XAML
 
 ARK_Tests/
-├── ApiFactory.cs       # WebApplicationFactory + EF InMemory
-├── AuthApiTests.cs     # login, refresh, logout, хэширование
-├── RbacApiTests.cs     # 401/403 и доступ по ролям
+├── ApiFactory.cs                 # WebApplicationFactory + EF InMemory
+├── ApiTestHelpers.cs             # вход, Bearer, общие проверки
+├── AuthApiTests.cs               # login, refresh, logout, хэширование
+├── RbacApiTests.cs               # 401/403 и доступ по ролям
+├── ScheduleTestData.cs           # звонки, группы и пары для тестов
+├── ScheduleApiTests.cs           # чтение, создание, изменение, 409
+├── ScheduleConflictCheckerTests.cs
+├── StudentViewModelTests.cs
+├── ScheduleEditorViewModelTests.cs
 ├── TokenServiceTests.cs
 ├── LoginViewModelTests.cs
 └── TokenStorageTests.cs

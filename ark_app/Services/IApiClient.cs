@@ -11,11 +11,17 @@ public interface IApiClient
     Task<bool> TryRestoreSessionAsync();
     Task LogoutAsync();
 
-    Task<List<GroupDto>?> GetGroupsAsync();
+    Task<List<GroupDto>?> GetGroupsAsync(int? corpusId = null);
     Task<List<CorpusDto>?> GetCorpusesAsync();
     Task<List<CourseDto>?> GetCoursesAsync();
     Task<List<SpecializationDto>?> GetSpecializationsAsync();
-    Task<List<ScheduleItemDto>?> GetGroupScheduleAsync(int groupId);
+    Task<GroupScheduleDto?> GetGroupScheduleAsync(int groupId, DateTime? date = null);
+    Task<CorpusScheduleDto?> GetCorpusScheduleAsync(int corpusId, DateTime date);
+    Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId);
+    Task<List<TeacherDto>?> GetTeachersAsync();
+    Task<List<CabinetDto>?> GetLookupCabinetsAsync(int? corpusId = null);
+    Task<ScheduleSaveResult> CreateScheduleEntryAsync(ScheduleEntryRequest request);
+    Task<ScheduleSaveResult> UpdateScheduleEntryAsync(int id, ScheduleEntryRequest request);
     Task<bool> CreateGroupAsync(string numberGroup, int corpusId, int specId, int courseId);
     Task<bool> CreateCabinetAsync(string numCab);
     Task<List<DisciplineDto>?> GetDisciplinesAsync();

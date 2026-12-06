@@ -1,0 +1,34 @@
+using System;
+
+namespace ARK_Domain.Entities
+{
+    /// <summary>
+    /// Конкретный урок в недельной сетке: день, номер урока, группа,
+    /// преподаватель, аудитория и дисциплина.
+    /// </summary>
+    public class ScheduleEntry
+    {
+        public int Id { get; set; }
+
+        /// <summary>День недели по ISO: 1 — понедельник, 7 — воскресенье.</summary>
+        public int DayOfWeek { get; set; }
+
+        public int LessonId { get; set; }
+        public Lesson? Lesson { get; set; }
+
+        public int GroupId { get; set; }
+        public Group? Group { get; set; }
+
+        public int TeacherId { get; set; }
+        public User? Teacher { get; set; }
+
+        public int CabinetId { get; set; }
+        public Cabinet? Cabinet { get; set; }
+
+        public int DisciplineId { get; set; }
+        public Discipline? Discipline { get; set; }
+
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? UpdatedAt { get; set; }
+    }
+}

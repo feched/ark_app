@@ -1,4 +1,5 @@
-﻿using ARK_Infrastructure.Data;
+﻿using System.Globalization;
+using ARK_Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -25,4 +26,80 @@ public class LookupsController : ControllerBase
     [HttpGet("specializations")]
     public async Task<IActionResult> GetSpecializations() =>
         Ok(await _db.Specializations.Select(s => new { s.Id, s.CodeSpecialization, s.NameSpecialization }).ToListAsync());
+
+    /// <summary>Звонки выбранного корпуса для сетки расписания.</summary>
+    [HttpGet("lessons")]
+    public async Task<IActionResult> GetLessons([FromQuery] int corpusId)
+    {
+        var lessons = await _db.Lessons
+            .AsNoTracking()
+            .Where(l => l.CorpusId == corpusId)
+            .OrderBy(l => l.NumberLesson)
+            .ToListAsync();
+
+        return Ok(lessons.Select(l => new
+        {
+            Id = l.Id,
+            Number = int.TryParse(l.NumberLesson, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+                ? number
+                : 0,
+            TimeStart = l.TimeStart.ToString("HH:mm", CultureInfo.InvariantCulture),
+            TimeEnd = l.TimeEnd.ToString("HH:mm", CultureInfo.InvariantCulture)
+        }));
+    }
+
+    /// <summary>Преподаватели для редактора расписания.</summary>
+    [HttpGet("teachers")]
+    public async Task<IActionResult> GetTeachers()
+    {
+        var teachers = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Role != null && u.Role.NameRole == "Teacher")
+            .OrderBy(u => u.LastName)
+            .ThenBy(u => u.FirstName)
+            .ToListAsync();
+
+        return Ok(teachers.Select(u => new
+        {
+            Id = u.Id,
+            FullName = FormatTeacherName(u)
+        }));
+    }
+
+    /// <summary>Кабинеты корпуса (или все, если corpusId не задан).</summary>
+    [HttpGet("cabinets")]
+    public async Task<IActionResult> GetCabinets([FromQuery] int? corpusId)
+    {
+        var query = _db.Cabinets
+            .AsNoTracking()
+            .Include(c => c.Corpus)
+            .Include(c => c.TypeCabinet)
+            .AsQueryable();
+
+        if (corpusId.HasValue)
+            query = query.Where(c => c.CorpusId == corpusId.Value);
+
+        var cabinets = await query
+            .OrderBy(c => c.NumCab)
+            .ToListAsync();
+
+        return Ok(cabinets.Select(c => new
+        {
+            Id = c.Id,
+            NumCab = c.NumCab,
+            CorpusId = c.CorpusId,
+            CorpusName = c.Corpus != null ? c.Corpus.NameCorpus : string.Empty,
+            TypeName = c.TypeCabinet != null ? c.TypeCabinet.NameTypeCabinet : string.Empty
+        }));
+    }
+
+    private static string FormatTeacherName(ARK_Domain.Entities.User user)
+    {
+        var initials = string.Join(" ", new[] { user.FirstName, user.Patronymic }
+            .Where(part => !string.IsNullOrWhiteSpace(part))
+            .Select(part => $"{char.ToUpperInvariant(part![0])}."));
+
+        var name = $"{initials} {user.LastName}".Trim();
+        return string.IsNullOrWhiteSpace(name) ? user.Login : name;
+    }
 }

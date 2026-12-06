@@ -54,6 +54,9 @@
         <DataTemplate DataType="vm:CabinetsViewModel">
             <views:CabinetsView />
         </DataTemplate>
+        <DataTemplate DataType="vm:ScheduleEditorViewModel">
+            <views:ScheduleEditorView />
+        </DataTemplate>
     </Application.DataTemplates>
 
     <Application.Styles>
@@ -146,6 +149,48 @@
             <Setter Property="BorderBrush" Value="{StaticResource EduLineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
+        </Style>
+
+        <Style Selector="Button.sideNav">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource EduMutedBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="12,11" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+
+        <Style Selector="Button.sideNav:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#EDF4F2" />
+        </Style>
+
+        <Style Selector="Button.sideNav.active">
+            <Setter Property="Background" Value="#E4F3EF" />
+            <Setter Property="Foreground" Value="{StaticResource EduTealBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style Selector="Button.tab">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource EduMutedBrush}" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <Style Selector="Button.tab.active">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style Selector="Button.link">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource EduTealBrush}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
         </Style>
     </Application.Styles>
 </Application>
