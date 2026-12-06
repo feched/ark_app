@@ -405,6 +405,26 @@ public sealed class ApiClient : IApiClient, IDisposable
     public Task<ApiResult> UpdateDisciplineAsync(int id, DisciplineRequest request) =>
         SendAsync(HttpMethod.Put, $"api/disciplines/{id}", request);
 
+    public Task<ApiResult> CreateSpecializationAsync(SpecializationRequest request) =>
+        SendAsync(HttpMethod.Post, "api/specializations", request);
+
+    public Task<ApiResult> UpdateSpecializationAsync(int id, SpecializationRequest request) =>
+        SendAsync(HttpMethod.Put, $"api/specializations/{id}", request);
+
+    public Task<List<SubgroupDto>?> GetSubgroupsAsync(int? groupId = null) =>
+        GetListAsync<SubgroupDto>(groupId.HasValue
+            ? $"api/subgroups?groupId={groupId.Value}"
+            : "api/subgroups");
+
+    public Task<ApiResult> CreateSubgroupAsync(SubgroupRequest request) =>
+        SendAsync(HttpMethod.Post, "api/subgroups", request);
+
+    public Task<ApiResult> UpdateSubgroupAsync(int id, SubgroupRequest request) =>
+        SendAsync(HttpMethod.Put, $"api/subgroups/{id}", request);
+
+    public Task<List<CabinetTypeDto>?> GetCabinetTypesAsync() =>
+        GetListAsync<CabinetTypeDto>("api/cabinets/types");
+
     public Task<List<CurriculumDto>?> GetCurriculaAsync() =>
         GetListAsync<CurriculumDto>("api/curricula");
 

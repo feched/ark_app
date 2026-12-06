@@ -22,18 +22,8 @@
                     </StackPanel>
                 </StackPanel>
 
-                <TextBlock Text="УПРАВЛЕНИЕ" Foreground="#8198AA" FontSize="9"
-                           Margin="4,0,0,8" />
-
-                <Button Classes="nav" Command="{Binding ShowDashboardCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <mi:MaterialIcon Kind="ViewDashboardOutline" Width="18" Height="18" />
-                        <TextBlock Text="Обзор" />
-                    </StackPanel>
-                </Button>
-
                 <TextBlock Text="АДМИНИСТРИРОВАНИЕ" Foreground="#8198AA" FontSize="9"
-                           Margin="4,16,0,8" />
+                           Margin="4,0,0,8" />
 
                 <Button Classes="nav" Command="{Binding ShowUsersCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
@@ -60,6 +50,13 @@
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <mi:MaterialIcon Kind="ClipboardTextOutline" Width="18" Height="18" />
                         <TextBlock Text="Учебные планы" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="nav" Command="{Binding ShowScheduleCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="CalendarMonth" Width="18" Height="18" />
+                        <TextBlock Text="Расписание" />
                     </StackPanel>
                 </Button>
             </StackPanel>

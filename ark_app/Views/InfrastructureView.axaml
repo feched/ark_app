@@ -167,6 +167,13 @@
                                   DisplayMemberBinding="{Binding NameCorpus}"
                                   HorizontalAlignment="Stretch" Height="40" />
                     </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Тип кабинета" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding CabinetTypes}"
+                                  SelectedItem="{Binding CabinetType}"
+                                  DisplayMemberBinding="{Binding NameTypeCabinet}"
+                                  HorizontalAlignment="Stretch" Height="40" />
+                    </StackPanel>
                     <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
                                Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
