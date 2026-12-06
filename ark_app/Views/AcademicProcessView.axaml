@@ -1,0 +1,161 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             xmlns:views="using:ark_app.Views"
+             x:Class="ark_app.Views.AcademicProcessView"
+             x:DataType="vm:AcademicProcessViewModel">
+
+    <Grid>
+        <Grid RowDefinitions="Auto,Auto,*">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="pageTitle" Text="Учебный процесс" />
+                    <TextBlock Classes="muted" FontSize="12"
+                               Text="Группы и учебные дисциплины" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="secondary" Content="Обновить"
+                        Command="{Binding LoadCommand}" VerticalAlignment="Center" />
+            </Grid>
+
+            <Border Grid.Row="1" IsVisible="{Binding HasError}" Background="#FDECEC"
+                    CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="#B03A2E"
+                           FontSize="12" TextWrapping="Wrap" />
+            </Border>
+
+            <TabControl Grid.Row="2">
+                <!-- Группы -->
+                <TabItem Header="Группы">
+                    <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                            <Button Classes="primary" Content="Добавить группу"
+                                    Command="{Binding AddGroupCommand}" />
+                            <Button Classes="secondary" Content="Изменить"
+                                    Command="{Binding EditGroupCommand}" />
+                            <Button Classes="secondary" Content="Удалить"
+                                    Command="{Binding DeleteGroupCommand}" />
+                        </StackPanel>
+
+                        <Border Grid.Row="1" Classes="card" ClipToBounds="True">
+                            <DataGrid ItemsSource="{Binding Groups}"
+                                      SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
+                                      IsReadOnly="True" AutoGenerateColumns="False"
+                                      GridLinesVisibility="Horizontal">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Группа"
+                                                        Binding="{Binding NumberGroup}" Width="*" />
+                                    <DataGridTextColumn Header="Корпус"
+                                                        Binding="{Binding CorpusName}" Width="*" />
+                                    <DataGridTextColumn Header="Курс"
+                                                        Binding="{Binding CourseName}" Width="*" />
+                                    <DataGridTextColumn Header="Специальность"
+                                                        Binding="{Binding SpecializationName}" Width="2*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- Дисциплины -->
+                <TabItem Header="Дисциплины">
+                    <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                            <Button Classes="primary" Content="Добавить дисциплину"
+                                    Command="{Binding AddDisciplineCommand}" />
+                            <Button Classes="secondary" Content="Изменить"
+                                    Command="{Binding EditDisciplineCommand}" />
+                            <Button Classes="secondary" Content="Удалить"
+                                    Command="{Binding DeleteDisciplineCommand}" />
+                        </StackPanel>
+
+                        <Border Grid.Row="1" Classes="card" ClipToBounds="True">
+                            <DataGrid ItemsSource="{Binding Disciplines}"
+                                      SelectedItem="{Binding SelectedDiscipline, Mode=TwoWay}"
+                                      IsReadOnly="True" AutoGenerateColumns="False"
+                                      GridLinesVisibility="Horizontal">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Дисциплина"
+                                                        Binding="{Binding NameDiscipline}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </Grid>
+
+        <!-- Редактор группы -->
+        <Grid IsVisible="{Binding IsGroupEditorOpen}" Background="#99000000">
+            <Border Classes="card" MaxWidth="480" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Группа" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" />
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Номер группы" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding GroupNumber}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Корпус" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Corpuses}"
+                                  SelectedItem="{Binding GroupCorpus}"
+                                  DisplayMemberBinding="{Binding NameCorpus}"
+                                  HorizontalAlignment="Stretch" Height="40" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Курс" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Courses}"
+                                  SelectedItem="{Binding GroupCourse}"
+                                  DisplayMemberBinding="{Binding NameCourse}"
+                                  HorizontalAlignment="Stretch" Height="40" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Специальность" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Specializations}"
+                                  SelectedItem="{Binding GroupSpecialization}"
+                                  DisplayMemberBinding="{Binding DisplayName}"
+                                  HorizontalAlignment="Stretch" Height="40" />
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelGroupCommand}" />
+                        <Button Classes="primary" Content="Сохранить"
+                                Command="{Binding SaveGroupCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Редактор дисциплины -->
+        <Grid IsVisible="{Binding IsDisciplineEditorOpen}" Background="#99000000">
+            <Border Classes="card" MaxWidth="440" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Дисциплина" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Название" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding DisciplineName}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelDisciplineCommand}" />
+                        <Button Classes="primary" Content="Сохранить"
+                                Command="{Binding SaveDisciplineCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <views:DeleteConfirmOverlay />
+    </Grid>
+</UserControl>

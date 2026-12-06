@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             x:Class="ark_app.Views.DeleteConfirmOverlay"
+             x:DataType="vm:AdminPageViewModelBase"
+             IsVisible="{Binding IsDeleteOpen}">
+
+    <Grid Background="#99000000">
+        <Border Classes="card" MaxWidth="480" Padding="24"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="14">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Border Width="36" Height="36" CornerRadius="10" Background="#FDECEC">
+                        <TextBlock Text="!" FontSize="20" FontWeight="Bold" Foreground="#C0392B"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="{Binding DeleteTitle}" FontSize="18" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Foreground="{StaticResource EduInkBrush}" />
+                </StackPanel>
+
+                <TextBlock Text="{Binding DeleteMessage}" TextWrapping="Wrap"
+                           Classes="muted" FontSize="13" />
+
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                    <Button Content="Отмена" Command="{Binding CancelDeleteCommand}"
+                            Classes="secondary" />
+                    <Button Content="Удалить" Command="{Binding ConfirmDeleteCommand}"
+                            Background="#C0392B" Foreground="White" CornerRadius="8"
+                            Padding="18,12" FontWeight="SemiBold" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

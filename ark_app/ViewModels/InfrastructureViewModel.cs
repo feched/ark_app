@@ -1,0 +1,326 @@
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
+using ark_app.Models;
+using ark_app.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace ark_app.ViewModels;
+
+/// <summary>Инфраструктура: корпуса, кабинеты и звонки по корпусам.</summary>
+public partial class InfrastructureViewModel : AdminPageViewModelBase
+{
+    private readonly IApiClient _api;
+
+    [ObservableProperty] private ObservableCollection<BuildingDto> _buildings = new();
+    [ObservableProperty] private ObservableCollection<CabinetDto> _cabinets = new();
+    [ObservableProperty] private ObservableCollection<LessonTimeDto> _lessons = new();
+
+    // Корпуса
+    [ObservableProperty] private BuildingDto? _selectedBuilding;
+    [ObservableProperty] private bool _isBuildingEditorOpen;
+    [ObservableProperty] private int? _editingBuildingId;
+    [ObservableProperty] private string _buildingName = string.Empty;
+    [ObservableProperty] private string _buildingDescription = string.Empty;
+
+    // Кабинеты
+    [ObservableProperty] private CabinetDto? _selectedCabinet;
+    [ObservableProperty] private bool _isCabinetEditorOpen;
+    [ObservableProperty] private int? _editingCabinetId;
+    [ObservableProperty] private string _cabinetNumber = string.Empty;
+    [ObservableProperty] private BuildingDto? _cabinetBuilding;
+    [ObservableProperty] private int? _cabinetTypeId;
+
+    // Звонки
+    [ObservableProperty] private LessonTimeDto? _selectedLesson;
+    [ObservableProperty] private bool _isLessonEditorOpen;
+    [ObservableProperty] private int? _editingLessonId;
+    [ObservableProperty] private string _lessonNumber = string.Empty;
+    [ObservableProperty] private string _lessonStart = "09:00";
+    [ObservableProperty] private string _lessonEnd = "09:45";
+    [ObservableProperty] private BuildingDto? _lessonBuilding;
+
+    public InfrastructureViewModel(IApiClient api)
+    {
+        _api = api;
+        _ = LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            var buildings = await _api.GetBuildingsAsync() ?? new();
+            var cabinets = await _api.GetCabinetsAsync() ?? new();
+            var lessons = await _api.GetLessonTimesAsync() ?? new();
+
+            Buildings.Clear();
+            foreach (var building in buildings)
+                Buildings.Add(building);
+
+            Cabinets.Clear();
+            foreach (var cabinet in cabinets)
+                Cabinets.Add(cabinet);
+
+            Lessons.Clear();
+            foreach (var lesson in lessons)
+                Lessons.Add(lesson);
+
+            SelectedBuilding = null;
+            SelectedCabinet = null;
+            SelectedLesson = null;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // --- Корпуса ---
+
+    [RelayCommand]
+    private void AddBuilding()
+    {
+        ErrorMessage = null;
+        EditingBuildingId = null;
+        BuildingName = string.Empty;
+        BuildingDescription = string.Empty;
+        IsBuildingEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void EditBuilding()
+    {
+        if (SelectedBuilding is null)
+            return;
+
+        ErrorMessage = null;
+        EditingBuildingId = SelectedBuilding.Id;
+        BuildingName = SelectedBuilding.NameCorpus;
+        BuildingDescription = SelectedBuilding.Description ?? string.Empty;
+        IsBuildingEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelBuilding() => IsBuildingEditorOpen = false;
+
+    [RelayCommand]
+    private async Task SaveBuildingAsync()
+    {
+        if (string.IsNullOrWhiteSpace(BuildingName))
+        {
+            ErrorMessage = "Название корпуса обязательно";
+            return;
+        }
+
+        var request = new CorpusRequest
+        {
+            NameCorpus = BuildingName.Trim(),
+            Description = string.IsNullOrWhiteSpace(BuildingDescription) ? null : BuildingDescription.Trim()
+        };
+
+        var result = EditingBuildingId.HasValue
+            ? await _api.UpdateBuildingAsync(EditingBuildingId.Value, request)
+            : await _api.CreateBuildingAsync(request);
+
+        if (!result.Success)
+        {
+            ErrorMessage = result.Error;
+            return;
+        }
+
+        IsBuildingEditorOpen = false;
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteBuildingAsync()
+    {
+        if (SelectedBuilding is null)
+            return;
+
+        var building = SelectedBuilding;
+        await RequestDeleteAsync(
+            "Корпус",
+            building.NameCorpus,
+            () => _api.GetDependenciesAsync("buildings", building.Id),
+            async () =>
+            {
+                var result = await _api.DeleteAsync("buildings", building.Id, cascade: true);
+                if (result.Success)
+                    await LoadAsync();
+                return result.Success;
+            });
+    }
+
+    // --- Кабинеты ---
+
+    [RelayCommand]
+    private void AddCabinet()
+    {
+        ErrorMessage = null;
+        EditingCabinetId = null;
+        CabinetNumber = string.Empty;
+        CabinetBuilding = Buildings.FirstOrDefault();
+        CabinetTypeId = null;
+        IsCabinetEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void EditCabinet()
+    {
+        if (SelectedCabinet is null)
+            return;
+
+        ErrorMessage = null;
+        EditingCabinetId = SelectedCabinet.Id;
+        CabinetNumber = SelectedCabinet.NumCab;
+        CabinetBuilding = Buildings.FirstOrDefault(b => b.Id == SelectedCabinet.CorpusId);
+        CabinetTypeId = SelectedCabinet.TypeCabinetId;
+        IsCabinetEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelCabinet() => IsCabinetEditorOpen = false;
+
+    [RelayCommand]
+    private async Task SaveCabinetAsync()
+    {
+        if (string.IsNullOrWhiteSpace(CabinetNumber))
+        {
+            ErrorMessage = "Номер кабинета обязателен";
+            return;
+        }
+
+        var request = new CabinetRequest
+        {
+            NumCab = CabinetNumber.Trim(),
+            CorpusId = CabinetBuilding?.Id,
+            TypeCabinetId = CabinetTypeId
+        };
+
+        var result = EditingCabinetId.HasValue
+            ? await _api.UpdateCabinetAsync(EditingCabinetId.Value, request)
+            : await _api.CreateCabinetAdminAsync(request);
+
+        if (!result.Success)
+        {
+            ErrorMessage = result.Error;
+            return;
+        }
+
+        IsCabinetEditorOpen = false;
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteCabinetAsync()
+    {
+        if (SelectedCabinet is null)
+            return;
+
+        var cabinet = SelectedCabinet;
+        await RequestDeleteAsync(
+            "Кабинет",
+            $"№ {cabinet.NumCab}",
+            () => _api.GetDependenciesAsync("cabinets", cabinet.Id),
+            async () =>
+            {
+                var result = await _api.DeleteAsync("cabinets", cabinet.Id, cascade: true);
+                if (result.Success)
+                    await LoadAsync();
+                return result.Success;
+            });
+    }
+
+    // --- Звонки ---
+
+    [RelayCommand]
+    private void AddLesson()
+    {
+        ErrorMessage = null;
+        EditingLessonId = null;
+        LessonNumber = string.Empty;
+        LessonStart = "09:00";
+        LessonEnd = "09:45";
+        LessonBuilding = Buildings.FirstOrDefault();
+        IsLessonEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void EditLesson()
+    {
+        if (SelectedLesson is null)
+            return;
+
+        ErrorMessage = null;
+        EditingLessonId = SelectedLesson.Id;
+        LessonNumber = SelectedLesson.NumberLesson;
+        LessonStart = SelectedLesson.TimeStart;
+        LessonEnd = SelectedLesson.TimeEnd;
+        LessonBuilding = Buildings.FirstOrDefault(b => b.Id == SelectedLesson.CorpusId);
+        IsLessonEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelLesson() => IsLessonEditorOpen = false;
+
+    [RelayCommand]
+    private async Task SaveLessonAsync()
+    {
+        if (LessonBuilding is null)
+        {
+            ErrorMessage = "Выберите корпус";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(LessonNumber))
+        {
+            ErrorMessage = "Номер урока обязателен";
+            return;
+        }
+
+        var request = new LessonTimeRequest
+        {
+            CorpusId = LessonBuilding.Id,
+            NumberLesson = LessonNumber.Trim(),
+            TimeStart = LessonStart.Trim(),
+            TimeEnd = LessonEnd.Trim()
+        };
+
+        var result = EditingLessonId.HasValue
+            ? await _api.UpdateLessonTimeAsync(EditingLessonId.Value, request)
+            : await _api.CreateLessonTimeAsync(request);
+
+        if (!result.Success)
+        {
+            ErrorMessage = result.Error;
+            return;
+        }
+
+        IsLessonEditorOpen = false;
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteLessonAsync()
+    {
+        if (SelectedLesson is null)
+            return;
+
+        var lesson = SelectedLesson;
+        await RequestDeleteAsync(
+            "Звонок",
+            $"Урок {lesson.NumberLesson} ({lesson.TimeStart}–{lesson.TimeEnd})",
+            () => _api.GetDependenciesAsync("lessontimes", lesson.Id),
+            async () =>
+            {
+                var result = await _api.DeleteAsync("lessontimes", lesson.Id, cascade: true);
+                if (result.Success)
+                    await LoadAsync();
+                return result.Success;
+            });
+    }
+}

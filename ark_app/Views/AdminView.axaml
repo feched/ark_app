@@ -32,6 +32,9 @@
                     </StackPanel>
                 </Button>
 
+                <TextBlock Text="АДМИНИСТРИРОВАНИЕ" Foreground="#8198AA" FontSize="9"
+                           Margin="4,16,0,8" />
+
                 <Button Classes="nav" Command="{Binding ShowUsersCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <mi:MaterialIcon Kind="AccountMultiple" Width="18" Height="18" />
@@ -39,34 +42,24 @@
                     </StackPanel>
                 </Button>
 
-                <Button Classes="nav" Command="{Binding ShowRolesCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <mi:MaterialIcon Kind="ShieldAccount" Width="18" Height="18" />
-                        <TextBlock Text="Роли и права" />
-                    </StackPanel>
-                </Button>
-
-                <TextBlock Text="СПРАВОЧНИКИ" Foreground="#8198AA" FontSize="9"
-                           Margin="4,16,0,8" />
-
-                <Button Classes="nav" Command="{Binding ShowGroupsCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <mi:MaterialIcon Kind="AccountGroup" Width="18" Height="18" />
-                        <TextBlock Text="Группы" />
-                    </StackPanel>
-                </Button>
-
-                <Button Classes="nav" Command="{Binding ShowDisciplinesCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <mi:MaterialIcon Kind="BookOpenVariant" Width="18" Height="18" />
-                        <TextBlock Text="Дисциплины" />
-                    </StackPanel>
-                </Button>
-
-                <Button Classes="nav" Command="{Binding ShowCabinetsCommand}">
+                <Button Classes="nav" Command="{Binding ShowInfrastructureCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <mi:MaterialIcon Kind="OfficeBuilding" Width="18" Height="18" />
-                        <TextBlock Text="Кабинеты" />
+                        <TextBlock Text="Инфраструктура" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="nav" Command="{Binding ShowAcademicProcessCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="AccountSchool" Width="18" Height="18" />
+                        <TextBlock Text="Учебный процесс" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="nav" Command="{Binding ShowCurriculaCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="ClipboardTextOutline" Width="18" Height="18" />
+                        <TextBlock Text="Учебные планы" />
                     </StackPanel>
                 </Button>
             </StackPanel>

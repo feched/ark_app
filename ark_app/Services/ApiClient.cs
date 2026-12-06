@@ -338,6 +338,153 @@ public sealed class ApiClient : IApiClient, IDisposable
     public async Task<List<CabinetDto>?> GetCabinetsAsync() =>
         await _http.GetFromJsonAsync<List<CabinetDto>>("api/cabinets");
 
+    // --- Административный модуль M3 ---
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    public Task<List<UserDto>?> GetUsersAsync() => GetListAsync<UserDto>("api/users");
+
+    public Task<List<RoleDto>?> GetRolesAsync() => GetListAsync<RoleDto>("api/users/roles");
+
+    public Task<ApiResult> CreateUserAsync(CreateUserRequest request) =>
+        SendAsync(HttpMethod.Post, "api/users", request);
+
+    public Task<ApiResult> UpdateUserAsync(int id, UpdateUserRequest request) =>
+        SendAsync(HttpMethod.Put, $"api/users/{id}", request);
+
+    public Task<List<BuildingDto>?> GetBuildingsAsync() =>
+        GetListAsync<BuildingDto>("api/buildings");
+
+    public Task<ApiResult> CreateBuildingAsync(CorpusRequest request) =>
+        SendAsync(HttpMethod.Post, "api/buildings", request);
+
+    public Task<ApiResult> UpdateBuildingAsync(int id, CorpusRequest request) =>
+        SendAsync(HttpMethod.Put, $"api/buildings/{id}", request);
+
+    public Task<List<LessonTimeDto>?> GetLessonTimesAsync(int? corpusId = null) =>
+        GetListAsync<LessonTimeDto>(corpusId.HasValue
+            ? $"api/lessontimes?corpusId={corpusId.Value}"
+            : "api/lessontimes");
+
+    public Task<ApiResult> CreateLessonTimeAsync(LessonTimeRequest request) =>
+        SendAsync(HttpMethod.Post, "api/lessontimes", request);
+
+    public Task<ApiResult> UpdateLessonTimeAsync(int id, LessonTimeRequest request) =>
+        SendAsync(HttpMethod.Put, $"api/lessontimes/{id}", request);
+
+    public Task<ApiResult> CreateGroupAdminAsync(string numberGroup, int corpusId, int specId, int courseId) =>
+        SendAsync(HttpMethod.Post, "api/groups", new
+        {
+            NumberGroup = numberGroup,
+            CorpusId = corpusId,
+            SpecializationId = specId,
+            CourseId = courseId
+        });
+
+    public Task<ApiResult> UpdateGroupAsync(int id, string numberGroup, int corpusId, int specId, int courseId) =>
+        SendAsync(HttpMethod.Put, $"api/groups/{id}", new
+        {
+            NumberGroup = numberGroup,
+            CorpusId = corpusId,
+            SpecializationId = specId,
+            CourseId = courseId
+        });
+
+    public Task<ApiResult> CreateCabinetAdminAsync(CabinetRequest request) =>
+        SendAsync(HttpMethod.Post, "api/cabinets", request);
+
+    public Task<ApiResult> UpdateCabinetAsync(int id, CabinetRequest request) =>
+        SendAsync(HttpMethod.Put, $"api/cabinets/{id}", request);
+
+    public Task<ApiResult> CreateDisciplineAdminAsync(DisciplineRequest request) =>
+        SendAsync(HttpMethod.Post, "api/disciplines", request);
+
+    public Task<ApiResult> UpdateDisciplineAsync(int id, DisciplineRequest request) =>
+        SendAsync(HttpMethod.Put, $"api/disciplines/{id}", request);
+
+    public Task<List<CurriculumDto>?> GetCurriculaAsync() =>
+        GetListAsync<CurriculumDto>("api/curricula");
+
+    public async Task<CurriculumDetailDto?> GetCurriculumAsync(int id)
+    {
+        var response = await _http.GetAsync($"api/curricula/{id}");
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<CurriculumDetailDto>(JsonOptions);
+    }
+
+    public Task<ApiResult> CreateCurriculumAsync(CurriculumRequest request) =>
+        SendAsync(HttpMethod.Post, "api/curricula", request);
+
+    public Task<ApiResult> UpdateCurriculumAsync(int id, CurriculumRequest request) =>
+        SendAsync(HttpMethod.Put, $"api/curricula/{id}", request);
+
+    public Task<ApiResult> AddCurriculumItemAsync(int curriculumId, CurriculumItemRequest request) =>
+        SendAsync(HttpMethod.Post, $"api/curricula/{curriculumId}/items", request);
+
+    public Task<ApiResult> UpdateCurriculumItemAsync(int itemId, CurriculumItemRequest request) =>
+        SendAsync(HttpMethod.Put, $"api/curricula/items/{itemId}", request);
+
+    public Task<ApiResult> DeleteCurriculumItemAsync(int itemId) =>
+        SendAsync(HttpMethod.Delete, $"api/curricula/items/{itemId}", null);
+
+    public async Task<DependencyInfo?> GetDependenciesAsync(string resource, int id)
+    {
+        var response = await _http.GetAsync($"api/{resource}/{id}/dependencies");
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<DependencyInfo>(JsonOptions);
+    }
+
+    public Task<ApiResult> DeleteAsync(string resource, int id, bool cascade = false) =>
+        SendAsync(HttpMethod.Delete,
+            $"api/{resource}/{id}?cascade={(cascade ? "true" : "false")}",
+            null);
+
+    private async Task<List<T>?> GetListAsync<T>(string url)
+    {
+        var response = await _http.GetAsync(url);
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<List<T>>(JsonOptions);
+    }
+
+    private async Task<ApiResult> SendAsync(HttpMethod method, string url, object? body)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        if (body is not null)
+            request.Content = JsonContent.Create(body);
+
+        var response = await _http.SendAsync(request);
+        if (response.IsSuccessStatusCode)
+            return ApiResult.Ok();
+
+        return ApiResult.Fail(await ReadErrorAsync(response));
+    }
+
+    private static async Task<string> ReadErrorAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            var json = await response.Content.ReadAsStringAsync();
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.TryGetProperty("message", out var message))
+                return message.GetString() ?? $"Ошибка {(int)response.StatusCode}";
+        }
+        catch (JsonException)
+        {
+            // Ниже вернём общий текст ошибки.
+        }
+
+        return $"Ошибка {(int)response.StatusCode}";
+    }
+
     public void Dispose()
     {
         _http.Dispose();

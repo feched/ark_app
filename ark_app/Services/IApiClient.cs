@@ -11,6 +11,7 @@ public interface IApiClient
     Task<bool> TryRestoreSessionAsync();
     Task LogoutAsync();
 
+    // Справочники и расписание
     Task<List<GroupDto>?> GetGroupsAsync(int? corpusId = null);
     Task<List<CorpusDto>?> GetCorpusesAsync();
     Task<List<CourseDto>?> GetCoursesAsync();
@@ -27,4 +28,39 @@ public interface IApiClient
     Task<List<DisciplineDto>?> GetDisciplinesAsync();
     Task<bool> CreateDisciplineAsync(string name);
     Task<List<CabinetDto>?> GetCabinetsAsync();
+
+    // Административный модуль M3
+    Task<List<UserDto>?> GetUsersAsync();
+    Task<List<RoleDto>?> GetRolesAsync();
+    Task<ApiResult> CreateUserAsync(CreateUserRequest request);
+    Task<ApiResult> UpdateUserAsync(int id, UpdateUserRequest request);
+
+    Task<List<BuildingDto>?> GetBuildingsAsync();
+    Task<ApiResult> CreateBuildingAsync(CorpusRequest request);
+    Task<ApiResult> UpdateBuildingAsync(int id, CorpusRequest request);
+
+    Task<List<LessonTimeDto>?> GetLessonTimesAsync(int? corpusId = null);
+    Task<ApiResult> CreateLessonTimeAsync(LessonTimeRequest request);
+    Task<ApiResult> UpdateLessonTimeAsync(int id, LessonTimeRequest request);
+
+    Task<ApiResult> CreateGroupAdminAsync(string numberGroup, int corpusId, int specId, int courseId);
+    Task<ApiResult> UpdateGroupAsync(int id, string numberGroup, int corpusId, int specId, int courseId);
+
+    Task<ApiResult> CreateCabinetAdminAsync(CabinetRequest request);
+    Task<ApiResult> UpdateCabinetAsync(int id, CabinetRequest request);
+
+    Task<ApiResult> CreateDisciplineAdminAsync(DisciplineRequest request);
+    Task<ApiResult> UpdateDisciplineAsync(int id, DisciplineRequest request);
+
+    Task<List<CurriculumDto>?> GetCurriculaAsync();
+    Task<CurriculumDetailDto?> GetCurriculumAsync(int id);
+    Task<ApiResult> CreateCurriculumAsync(CurriculumRequest request);
+    Task<ApiResult> UpdateCurriculumAsync(int id, CurriculumRequest request);
+    Task<ApiResult> AddCurriculumItemAsync(int curriculumId, CurriculumItemRequest request);
+    Task<ApiResult> UpdateCurriculumItemAsync(int itemId, CurriculumItemRequest request);
+    Task<ApiResult> DeleteCurriculumItemAsync(int itemId);
+
+    // Общие операции удаления с предварительной проверкой зависимостей.
+    Task<DependencyInfo?> GetDependenciesAsync(string resource, int id);
+    Task<ApiResult> DeleteAsync(string resource, int id, bool cascade = false);
 }

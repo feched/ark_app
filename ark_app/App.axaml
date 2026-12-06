@@ -36,6 +36,18 @@
         <DataTemplate DataType="vm:AdminViewModel">
             <views:AdminView />
         </DataTemplate>
+        <DataTemplate DataType="vm:UsersViewModel">
+            <views:UsersView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:InfrastructureViewModel">
+            <views:InfrastructureView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:AcademicProcessViewModel">
+            <views:AcademicProcessView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:CurriculaViewModel">
+            <views:CurriculaView />
+        </DataTemplate>
         <DataTemplate DataType="vm:TeacherViewModel">
             <views:TeacherView />
         </DataTemplate>

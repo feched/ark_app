@@ -1,7 +1,6 @@
 using ark_app.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Material.Icons;
 
 namespace ark_app.ViewModels;
 
@@ -9,6 +8,11 @@ public partial class AdminViewModel : ObservableObject
 {
     private readonly IApiClient _api;
     private readonly Func<Task> _logout;
+
+    private UsersViewModel? _users;
+    private InfrastructureViewModel? _infrastructure;
+    private AcademicProcessViewModel? _academicProcess;
+    private CurriculaViewModel? _curricula;
 
     public string Role => "Admin";
     public string RoleTitle => "Администратор";
@@ -38,31 +42,21 @@ public partial class AdminViewModel : ObservableObject
     private void ShowDashboard() => SetPage(new DashboardViewModel(Role), "Обзор");
 
     [RelayCommand]
-    private void ShowUsers() =>
-        SetPage(
-            new PlaceholderViewModel(
-                "Пользователи",
-                "Управление учётными записями и назначение ролей появится в следующем модуле.",
-                MaterialIconKind.AccountMultiple),
-            "Пользователи");
+    private void ShowUsers() => SetPage(Users, "Пользователи");
 
     [RelayCommand]
-    private void ShowRoles() =>
-        SetPage(
-            new PlaceholderViewModel(
-                "Роли и права",
-                "Гибкая настройка прав доступа для методистов, преподавателей и студентов.",
-                MaterialIconKind.ShieldAccount),
-            "Роли и права");
+    private void ShowInfrastructure() => SetPage(Infrastructure, "Инфраструктура");
 
     [RelayCommand]
-    private void ShowGroups() => SetPage(new GroupsViewModel(_api), "Группы");
+    private void ShowAcademicProcess() => SetPage(AcademicProcess, "Учебный процесс");
 
     [RelayCommand]
-    private void ShowDisciplines() => SetPage(new DisciplinesViewModel(_api), "Дисциплины");
+    private void ShowCurricula() => SetPage(Curricula, "Учебные планы");
 
-    [RelayCommand]
-    private void ShowCabinets() => SetPage(new CabinetsViewModel(_api), "Кабинеты");
+    private UsersViewModel Users => _users ??= new UsersViewModel(_api);
+    private InfrastructureViewModel Infrastructure => _infrastructure ??= new InfrastructureViewModel(_api);
+    private AcademicProcessViewModel AcademicProcess => _academicProcess ??= new AcademicProcessViewModel(_api);
+    private CurriculaViewModel Curricula => _curricula ??= new CurriculaViewModel(_api);
 
     [RelayCommand]
     private async Task LogoutAsync() => await _logout();
