@@ -66,25 +66,55 @@ dotnet ef database update \
 dotnet tool install --global dotnet-ef
 ```
 
-### 3.4. Таблицы пользователей и ролей
+### 3.4. Пользователи, роли и демо-данные
 
-Текущие миграции не создают `users` и `roles`. Примените скрипт:
+Миграция `AddUserSessions` создаёт `users`, `roles` и `user_session` на чистой базе. Для существующей базы можно применить идемпотентный скрипт:
 
 ```bash
 psql -U postgres -d ark_db -f scripts/init_users_roles.sql
 ```
+
+Демонстрационные роли и учётные записи для локальной разработки:
+
+```bash
+psql -U postgres -d ark_db -f scripts/seed_demo_users.sql
+```
+
+Скрипт сам создаёт недостающие роли, поэтому после миграций его достаточно для чистого запуска.
+
+### 3.5. Звонки и демонстрационное расписание
+
+Миграция `AddScheduleModule` создаёт `schedule_entry` и модель звонков `lessons`, а `AddAdminArea` — нормализованный учебный план. Для заполнения звонков по корпусам и демонстрационной недели:
+
+```bash
+psql -U postgres -d ark_db -f scripts/seed_bell_schedule.sql
+psql -U postgres -d ark_db -f scripts/seed_schedule_demo.sql
+```
+
+`seed_bell_schedule.sql` добавляет по 8 звонков на корпус (без обеденных строк). `seed_schedule_demo.sql` создаёт преподавателей, аудитории, дисциплины и 175 пар для семи групп. Оба скрипта идемпотентны и предназначены только для локальной разработки.
+
+| Логин | Роль | Пароль |
+|---|---|---|
+| `methodist` | `Methodologist` | `Passw0rd!` |
+| `teacher` | `Teacher` | `Passw0rd!` |
+| `student` | `Student` | `Passw0rd!` |
+| `admin` | `Admin` | `Passw0rd!` |
+
+> Скрипт предназначен только для разработки. Не используйте эти пароли на общих стендах и в продуктивной среде.
 
 ## 4. Запуск
 
 ### 4.1. API
 
 ```bash
-dotnet run --project API_ARK
+dotnet run --project API_ARK --launch-profile https
 ```
 
 - HTTPS: <https://localhost:7015>
 - HTTP: <http://localhost:5013>
 - Swagger: <https://localhost:7015/swagger>
+
+Клиент по умолчанию использует `https://localhost:7015/`, поэтому запускайте профиль `https`. Профиль `http` слушает только `http://localhost:5013` и подойдёт для curl/Swagger без SSL.
 
 Если браузер не доверяет сертификату:
 
@@ -100,38 +130,57 @@ dotnet run --project ark_app
 
 Клиент обращается к `https://localhost:7015/`. Адрес задан в `ark_app/Services/ApiClient.cs`.
 
-### 4.3. Тестовый пользователь
+### 4.3. Тестовые пользователи
+
+После `scripts/seed_demo_users.sql` войдите в клиенте под одним из логинов: `methodist`, `teacher`, `student`, `admin` (пароль `Passw0rd!`). Клиент откроет экран, соответствующий роли. Под `admin` доступен раздел «Администрирование»: пользователи, инфраструктура, учебный процесс и учебные планы.
+
+### 4.4. Тесты
 
 ```bash
-curl -k -X POST https://localhost:7015/api/auth/register-test \
-  -H "Content-Type: application/json" \
-  -d '{"login":"methodist","password":"Passw0rd!"}'
+dotnet test ARK_Tests/ARK_Tests.csproj
 ```
 
-После этого можно войти в клиенте.
+Тесты backend используют `WebApplicationFactory` и EF InMemory, поэтому PostgreSQL для них не нужен. Тесты клиента не создают окно Avalonia: проверяются ViewModel и файловое хранилище сессии. Административные тесты проверяют `403` для не-админов, дубликаты логинов, каскадное удаление и CRUD учебных планов.
 
 ## 5. Структура решения
 
 ```text
 API_ARK/
-├── Controllers/        # Auth, Groups, Cabinets, Disciplines, Lookups
+├── Controllers/        # Auth, Users, Groups, Cabinets, Disciplines, Buildings, LessonTimes, Curricula, Lookups, Schedule
 ├── DTOs/               # Request/response-модели
+├── Services/           # TokenService, DependencyHelper
 ├── Properties/         # launchSettings.json
 ├── Program.cs          # DI, JWT, Swagger
 └── appsettings.json
 
 ARK_Domain/
-└── Entities/           # Role, User, Group, Cabinet, ...
+├── Entities/           # Role, User, Group, Cabinet, Lesson, ScheduleEntry, Curriculum, ...
+└── Services/           # ScheduleConflictChecker
 
 ARK_Infrastructure/
 ├── Data/AppDbContext.cs
 └── Migrations/
 
 ark_app/
-├── Models/             # DTO клиента
-├── Services/           # ApiClient
-├── ViewModels/         # MVVM
+├── Models/             # DTO клиента, StoredSession
+├── Services/           # ApiClient, IApiClient, TokenStorage, AuthMessageHandler, NavigationService
+├── ViewModels/         # MVVM: Login, Moderator, Admin, Users, Infrastructure, Curricula, ...
 └── Views/              # Avalonia XAML
+
+ARK_Tests/
+├── ApiFactory.cs                 # WebApplicationFactory + EF InMemory
+├── ApiTestHelpers.cs             # вход, Bearer, общие проверки
+├── AuthApiTests.cs               # login, refresh, logout, хэширование
+├── RbacApiTests.cs               # 401/403 и доступ по ролям
+├── AdminApiTests.cs              # пользователи, зависимости, каскад, учебные планы
+├── ScheduleTestData.cs           # звонки, группы и пары для тестов
+├── ScheduleApiTests.cs           # чтение, создание, изменение, 409
+├── ScheduleConflictCheckerTests.cs
+├── StudentViewModelTests.cs
+├── ScheduleEditorViewModelTests.cs
+├── TokenServiceTests.cs
+├── LoginViewModelTests.cs
+└── TokenStorageTests.cs
 ```
 
 ## 6. Соглашения
@@ -171,15 +220,17 @@ docs: describe database schema
 |---|---|
 | `dotnet ef` не найден | `dotnet tool install --global dotnet-ef` |
 | Ошибка SSL-сертификата | `dotnet dev-certs https --trust` |
-| `relation "users" does not exist` | Применить `scripts/init_users_roles.sql` |
+| `relation "users" does not exist` | Применить миграции; при необходимости `scripts/init_users_roles.sql` |
+| `401` сразу после входа | Проверить `Jwt:Key` и часы на машине |
+| Клиент не восстанавливает сессию | Проверить `%LOCALAPPDATA%\EduCore\session.json` и срок refresh |
 | `401` на всех запросах | Проверить токен и заголовок `Authorization: Bearer` |
 | Клиент не подключается | Проверить порт в `ApiClient.cs` и запущен ли API |
 | Пароль БД не подходит | Проверить `appsettings.Development.json` |
 
 ## 8. Что ещё предстоит настроить
 
-- автотесты (xUnit) и покрытие;
 - CI на GitHub Actions: `dotnet build` и `dotnet test`;
 - централизованное логирование;
 - docker-compose для PostgreSQL;
-- форматирование и анализаторы (`dotnet format`, `.editorconfig`).
+- форматирование и анализаторы (`dotnet format`, `.editorconfig`);
+- ограничение попыток входа и журнал аудита.

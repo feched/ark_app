@@ -1,0 +1,224 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             xmlns:views="using:ark_app.Views"
+             x:Class="ark_app.Views.InfrastructureView"
+             x:DataType="vm:InfrastructureViewModel">
+
+    <Grid>
+        <Grid RowDefinitions="Auto,Auto,*">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="pageTitle" Text="Инфраструктура" />
+                    <TextBlock Classes="muted" FontSize="12"
+                               Text="Корпуса, кабинеты и звонки по корпусам" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="secondary" Content="Обновить"
+                        Command="{Binding LoadCommand}" VerticalAlignment="Center" />
+            </Grid>
+
+            <Border Grid.Row="1" IsVisible="{Binding HasError}" Background="#FDECEC"
+                    CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="#B03A2E"
+                           FontSize="12" TextWrapping="Wrap" />
+            </Border>
+
+            <TabControl Grid.Row="2">
+                <!-- Корпуса -->
+                <TabItem Header="Корпуса">
+                    <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                            <Button Classes="primary" Content="Добавить корпус"
+                                    Command="{Binding AddBuildingCommand}" />
+                            <Button Classes="secondary" Content="Изменить"
+                                    Command="{Binding EditBuildingCommand}" />
+                            <Button Classes="secondary" Content="Удалить"
+                                    Command="{Binding DeleteBuildingCommand}" />
+                        </StackPanel>
+
+                        <Border Grid.Row="1" Classes="card" ClipToBounds="True">
+                            <DataGrid ItemsSource="{Binding Buildings}"
+                                      SelectedItem="{Binding SelectedBuilding, Mode=TwoWay}"
+                                      IsReadOnly="True" AutoGenerateColumns="False"
+                                      GridLinesVisibility="Horizontal">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Корпус"
+                                                        Binding="{Binding NameCorpus}" Width="2*" />
+                                    <DataGridTextColumn Header="Описание"
+                                                        Binding="{Binding Description}" Width="2*" />
+                                    <DataGridTextColumn Header="Групп"
+                                                        Binding="{Binding GroupCount}" Width="*" />
+                                    <DataGridTextColumn Header="Кабинетов"
+                                                        Binding="{Binding CabinetCount}" Width="*" />
+                                    <DataGridTextColumn Header="Звонков"
+                                                        Binding="{Binding LessonCount}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- Кабинеты -->
+                <TabItem Header="Кабинеты">
+                    <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                            <Button Classes="primary" Content="Добавить кабинет"
+                                    Command="{Binding AddCabinetCommand}" />
+                            <Button Classes="secondary" Content="Изменить"
+                                    Command="{Binding EditCabinetCommand}" />
+                            <Button Classes="secondary" Content="Удалить"
+                                    Command="{Binding DeleteCabinetCommand}" />
+                        </StackPanel>
+
+                        <Border Grid.Row="1" Classes="card" ClipToBounds="True">
+                            <DataGrid ItemsSource="{Binding Cabinets}"
+                                      SelectedItem="{Binding SelectedCabinet, Mode=TwoWay}"
+                                      IsReadOnly="True" AutoGenerateColumns="False"
+                                      GridLinesVisibility="Horizontal">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Кабинет"
+                                                        Binding="{Binding NumCab}" Width="*" />
+                                    <DataGridTextColumn Header="Корпус"
+                                                        Binding="{Binding CorpusName}" Width="2*" />
+                                    <DataGridTextColumn Header="Тип"
+                                                        Binding="{Binding TypeName}" Width="2*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- Звонки -->
+                <TabItem Header="Звонки">
+                    <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                            <Button Classes="primary" Content="Добавить звонок"
+                                    Command="{Binding AddLessonCommand}" />
+                            <Button Classes="secondary" Content="Изменить"
+                                    Command="{Binding EditLessonCommand}" />
+                            <Button Classes="secondary" Content="Удалить"
+                                    Command="{Binding DeleteLessonCommand}" />
+                        </StackPanel>
+
+                        <Border Grid.Row="1" Classes="card" ClipToBounds="True">
+                            <DataGrid ItemsSource="{Binding Lessons}"
+                                      SelectedItem="{Binding SelectedLesson, Mode=TwoWay}"
+                                      IsReadOnly="True" AutoGenerateColumns="False"
+                                      GridLinesVisibility="Horizontal">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Урок"
+                                                        Binding="{Binding NumberLesson}" Width="*" />
+                                    <DataGridTextColumn Header="Корпус"
+                                                        Binding="{Binding CorpusName}" Width="2*" />
+                                    <DataGridTextColumn Header="Начало"
+                                                        Binding="{Binding TimeStart}" Width="*" />
+                                    <DataGridTextColumn Header="Окончание"
+                                                        Binding="{Binding TimeEnd}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </Grid>
+
+        <!-- Редактор корпуса -->
+        <Grid IsVisible="{Binding IsBuildingEditorOpen}" Background="#99000000">
+            <Border Classes="card" MaxWidth="440" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Корпус" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Название" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding BuildingName}" />
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Описание" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding BuildingDescription}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelBuildingCommand}" />
+                        <Button Classes="primary" Content="Сохранить"
+                                Command="{Binding SaveBuildingCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Редактор кабинета -->
+        <Grid IsVisible="{Binding IsCabinetEditorOpen}" Background="#99000000">
+            <Border Classes="card" MaxWidth="440" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Кабинет" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Номер" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding CabinetNumber}" />
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Корпус" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Buildings}"
+                                  SelectedItem="{Binding CabinetBuilding}"
+                                  DisplayMemberBinding="{Binding NameCorpus}"
+                                  HorizontalAlignment="Stretch" Height="40" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelCabinetCommand}" />
+                        <Button Classes="primary" Content="Сохранить"
+                                Command="{Binding SaveCabinetCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Редактор звонка -->
+        <Grid IsVisible="{Binding IsLessonEditorOpen}" Background="#99000000">
+            <Border Classes="card" MaxWidth="440" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Звонок" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Корпус" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Buildings}"
+                                  SelectedItem="{Binding LessonBuilding}"
+                                  DisplayMemberBinding="{Binding NameCorpus}"
+                                  HorizontalAlignment="Stretch" Height="40" />
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Номер урока" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding LessonNumber}" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,*">
+                        <StackPanel Spacing="6" Margin="0,0,8,0">
+                            <TextBlock Text="Начало (HH:mm)" Classes="muted" FontSize="11" />
+                            <TextBox Classes="field" Text="{Binding LessonStart}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="6" Margin="8,0,0,0">
+                            <TextBlock Text="Окончание (HH:mm)" Classes="muted" FontSize="11" />
+                            <TextBox Classes="field" Text="{Binding LessonEnd}" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelLessonCommand}" />
+                        <Button Classes="primary" Content="Сохранить"
+                                Command="{Binding SaveLessonCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <views:DeleteConfirmOverlay />
+    </Grid>
+</UserControl>

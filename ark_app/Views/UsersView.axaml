@@ -1,0 +1,112 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             xmlns:views="using:ark_app.Views"
+             x:Class="ark_app.Views.UsersView"
+             x:DataType="vm:UsersViewModel">
+
+    <Grid>
+        <Grid RowDefinitions="Auto,Auto,*">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="pageTitle" Text="Пользователи" />
+                    <TextBlock Classes="muted" FontSize="12"
+                               Text="Учётные записи, роли и доступ к системе" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                            VerticalAlignment="Center">
+                    <Button Classes="primary" Content="Добавить" Command="{Binding AddCommand}" />
+                    <Button Classes="secondary" Content="Изменить" Command="{Binding EditCommand}" />
+                    <Button Classes="secondary" Content="Удалить" Command="{Binding DeleteCommand}" />
+                    <Button Classes="secondary" Content="Обновить" Command="{Binding LoadCommand}" />
+                </StackPanel>
+            </Grid>
+
+            <Border Grid.Row="1" IsVisible="{Binding HasError}" Background="#FDECEC"
+                    CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="#B03A2E" FontSize="12"
+                           TextWrapping="Wrap" />
+            </Border>
+
+            <Border Grid.Row="2" Classes="card" ClipToBounds="True">
+                <DataGrid ItemsSource="{Binding Users}"
+                          SelectedItem="{Binding SelectedUser, Mode=TwoWay}"
+                          IsReadOnly="True" AutoGenerateColumns="False"
+                          CanUserResizeColumns="True" GridLinesVisibility="Horizontal">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="ФИО" Binding="{Binding FullName}" Width="2*" />
+                        <DataGridTextColumn Header="Логин" Binding="{Binding Login}" Width="*" />
+                        <DataGridTextColumn Header="Роль" Binding="{Binding Role}" Width="*" />
+                        <DataGridTextColumn Header="Email" Binding="{Binding Email}" Width="1.5*" />
+                        <DataGridTextColumn Header="Создан"
+                                            Binding="{Binding CreatedAt, StringFormat={}{0:dd.MM.yyyy}}"
+                                            Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+        </Grid>
+
+        <!-- Редактор пользователя -->
+        <Grid IsVisible="{Binding IsEditorOpen}" Background="#99000000">
+            <Border Classes="card" MaxWidth="520" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="{Binding EditorTitle}" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" />
+
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" >
+                        <StackPanel Spacing="6" Margin="0,0,8,10">
+                            <TextBlock Text="Фамилия" Classes="muted" FontSize="11" />
+                            <TextBox Classes="field" Text="{Binding LastName}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="6" Margin="8,0,0,10">
+                            <TextBlock Text="Имя" Classes="muted" FontSize="11" />
+                            <TextBox Classes="field" Text="{Binding FirstName}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,8,10">
+                            <TextBlock Text="Отчество" Classes="muted" FontSize="11" />
+                            <TextBox Classes="field" Text="{Binding Patronymic}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6" Margin="8,0,0,10">
+                            <TextBlock Text="Email" Classes="muted" FontSize="11" />
+                            <TextBox Classes="field" Text="{Binding Email}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Логин" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding Login}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Пароль" Classes="muted" FontSize="11" />
+                            <TextBlock Text="{Binding PasswordHint}" Classes="muted" FontSize="10" />
+                        </StackPanel>
+                        <TextBox Classes="field" PasswordChar="●" Text="{Binding Password}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Роль" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}"
+                                  DisplayMemberBinding="{Binding NameRole}"
+                                  HorizontalAlignment="Stretch" Height="40" />
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelEditCommand}" />
+                        <Button Classes="primary" Content="Сохранить"
+                                Command="{Binding SaveCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <views:DeleteConfirmOverlay />
+    </Grid>
+</UserControl>

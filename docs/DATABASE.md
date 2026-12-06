@@ -10,16 +10,27 @@
 
 ## 2. Текущая схема
 
-На данный момент модель содержит девять сущностей.
+На данный момент модель содержит пятнадцать сущностей: справочники, пользователей и сессии, звонки (`lessons`) и недельную сетку расписания (`schedule_entry`), а также нормализованный учебный план (`curriculum`, `curriculum_item`, `semester_load`).
 
 ```mermaid
 erDiagram
     roles ||--o{ users : "id_role"
+    users ||--o{ user_session : "user_id"
     corpus ||--o{ group_ : "corpus"
     course ||--o{ group_ : "course"
     specialization ||--o{ group_ : "specialization"
     corpus ||--o{ cabinet : "corpus"
     type_cabinet ||--o{ cabinet : "type_cabinet"
+    corpus ||--o{ lessons : "corpus"
+    lessons ||--o{ schedule_entry : "lesson"
+    group_ ||--o{ schedule_entry : "group_"
+    users ||--o{ schedule_entry : "teacher"
+    cabinet ||--o{ schedule_entry : "cabinet"
+    discipline ||--o{ schedule_entry : "discipline"
+    specialization ||--o{ curriculum : "specialization"
+    curriculum ||--o{ curriculum_item : "curriculum"
+    discipline ||--o{ curriculum_item : "discipline"
+    curriculum_item ||--o{ semester_load : "curriculum_item"
 
     roles {
         int id_role PK
@@ -35,6 +46,17 @@ erDiagram
         varchar email
         varchar login
         varchar pass_hash
+        timestamp created_at
+    }
+    user_session {
+        int id_session PK
+        int user_id FK
+        varchar refresh_token_hash
+        timestamp expires_at
+        bool revoked
+        bool remember_me
+        timestamp revoked_at
+        text replaced_by_token_hash
         timestamp created_at
     }
     corpus {
@@ -73,6 +95,43 @@ erDiagram
         int id_discipline PK
         varchar name_discipline
     }
+    lessons {
+        int id_lesson PK
+        varchar number_lessons
+        time time_start
+        time time_end
+        int corpus FK
+    }
+    schedule_entry {
+        int id_entry PK
+        int day_of_week
+        int lesson FK
+        int group_ FK
+        int teacher FK
+        int cabinet FK
+        int discipline FK
+        timestamp created_at
+        timestamp updated_at
+    }
+    curriculum {
+        int id_curriculum PK
+        int specialization FK
+        int year
+        varchar name
+        timestamp created_at
+    }
+    curriculum_item {
+        int id_curriculum_item PK
+        int curriculum FK
+        int discipline FK
+        int idx
+    }
+    semester_load {
+        int id_semester_load PK
+        int curriculum_item FK
+        int semester_number
+        int hours
+    }
 ```
 
 ### 2.1. Соответствие сущностей и таблиц
@@ -81,6 +140,7 @@ erDiagram
 |---|---|---|
 | `Role` | `roles` | `ARK_Domain` |
 | `User` | `users` | `ARK_Domain` |
+| `UserSession` | `user_session` | `ARK_Domain` |
 | `Corpus` | `corpus` | `ARK_Domain` |
 | `Course` | `course` | `ARK_Domain` |
 | `Specialization` | `specialization` | `ARK_Domain` |
@@ -88,6 +148,11 @@ erDiagram
 | `Cabinet` | `cabinet` | `ARK_Domain` |
 | `TypeCabinet` | `type_cabinet` | `ARK_Domain` |
 | `Discipline` | `discipline` | `ARK_Domain` |
+| `Lesson` | `lessons` | `ARK_Domain` |
+| `ScheduleEntry` | `schedule_entry` | `ARK_Domain` |
+| `Curriculum` | `curriculum` | `ARK_Domain` |
+| `CurriculumItem` | `curriculum_item` | `ARK_Domain` |
+| `SemesterLoad` | `semester_load` | `ARK_Domain` |
 
 ### 2.2. Миграции
 
@@ -97,8 +162,34 @@ erDiagram
 | `AddGroups` | Создаёт `corpus`, `course`, `specialization`, `group_` |
 | `AddDictionaries` | Создаёт `cabinet`, `discipline` |
 | `AlignCabinetSchema` | Приводит `cabinet` к целевой схеме, создаёт `type_cabinet`, добавляет `corpus.description` |
+| `AddUserSessions` | Идемпотентно создаёт `users`, `roles`, `user_session`; добавляет `remember_me`, `revoked_at`, `replaced_by_token_hash`, индексы |
+| `AddScheduleModule` | Идемпотентно создаёт `schedule_entry`, приводит `lessons` к модели звонков, добавляет уникальный индекс слота |
+| `AddAdminArea` | Идемпотентно превращает legacy `curriculum` в заголовок плана, создаёт `curriculum_item` и `semester_load` |
 
-> **Важно:** таблицы `users` и `roles` присутствуют в модели и snapshot, но ни одна миграция их не создаёт. Для локального запуска используйте `scripts/init_users_roles.sql`.
+> **Важно:** миграция `AddUserSessions` рассчитана и на чистую базу, и на базу с уже существующими таблицами `users`/`roles` из исходной схемы. На чистой базе после `dotnet ef database update` таблицы аутентификации уже существуют, но пусты. Демонстрационные пользователи создаются скриптом `scripts/seed_demo_users.sql`.
+
+### 2.3. Расписание M2
+
+Модуль M2 не использует унаследованные таблицы `schedule`, `schedule_version` и `workload`: они остаются в базе как историческая схема. Новая сетка хранится в `schedule_entry` и ссылается на существующий справочник звонков `lessons`.
+
+- `lessons` — 8 звонков на каждый корпус. `number_lessons` хранится строкой, `time_start`/`time_end` — как `time`; корпус задаётся полем `corpus`.
+- `schedule_entry` — одна пара: `day_of_week` (ISO, 1–7), `lesson`, `group_`, `teacher`, `cabinet`, `discipline`.
+- Внешние ключи: `lesson → lessons`, `group_ → group_`, `teacher → users`, `cabinet → cabinet`, `discipline → discipline`.
+- Уникальный индекс `(day_of_week, lesson, group_)` не даёт группе иметь две пары в одном слоте. Накладки преподавателя и аудитории проверяются в приложении до сохранения.
+- `created_at` заполняется при создании, `updated_at` — при изменении урока.
+- Миграция идемпотентна: `lessons` уже существует в исходной БД, поэтому `Up` создаёт только недостающие объекты, а `Down` намеренно не удаляет `lessons`.
+
+Демонстрационные данные: `scripts/seed_bell_schedule.sql` (звонки по корпусам) и `scripts/seed_schedule_demo.sql` (преподаватели, аудитории, дисциплины и 175 пар).
+
+### 2.4. Учебные планы M3
+
+Исходная таблица `curriculum` была плоским списком «корпус + курс + специальность + дисциплина + семестр + часы» и на момент M3 была пуста. Миграция `AddAdminArea` переиспользует её как заголовок плана и выносит строки в две нормализованные таблицы.
+
+- `curriculum` — специальность (`specialization`), год набора (`year`), необязательное название (`name`), дата создания (`created_at`). Старые колонки `corpus`, `course`, `discipline`, `semester_number`, `quantity_hours` удаляются.
+- `curriculum_item` — строка плана: ссылка на `curriculum`, дисциплина и порядковый номер `idx`. Уникальный индекс `(curriculum, idx)` и проверка уникальности дисциплины в плане выполняются приложением.
+- `semester_load` — часы строки плана по семестру (1–12). Уникальный индекс `(curriculum_item, semester_number)`.
+- Внешние ключи: `curriculum → specialization`, `curriculum_item → curriculum/discipline`, `semester_load → curriculum_item`.
+- Миграция идемпотентна: на существующей БД она добавляет недостающие колонки/таблицы, на чистой — создаёт целевую схему. `Down` возвращает плоскую структуру `curriculum`, не удаляя таблицу.
 
 ## 3. Целевая схема
 
@@ -137,13 +228,15 @@ erDiagram
 
 | Таблица | Назначение |
 |---|---|
-| `curriculum` | Учебный план |
+| `curriculum` | Учебный план: заголовок (M3), строки `curriculum_item`, часы `semester_load` |
 | `workload` | Нагрузка преподавателя |
 | `schedule_version` | Версии расписания |
-| `schedule` | Занятия расписания |
+| `schedule` | Занятия расписания (целевая таблица; M2 использует `schedule_entry`) |
 | `replacement` | Замены и переносы |
 | `status_note` | Статусы уведомлений |
 | `note` | Уведомления |
+
+> Фактическая реализация M2 хранит недельную сетку в `schedule_entry`, а не в `schedule`. Таблицы `schedule`, `schedule_version`, `workload` и `replacement` пока не используются и зарезервированы под версионность и замены. Учебный план реализован в нормализованном виде: `curriculum` → `curriculum_item` → `semester_load`.
 
 ### 3.4. Целевые индексы
 
@@ -207,16 +300,26 @@ users    1 ── N note (sender / recipient)
 - учёт пожеланий преподавателей;
 - минимизация перемещений между корпусами.
 
-## 6. Известные ограничения
+## 6. Refresh-сессии
 
-- Нет миграции для `users` и `roles`.
-- Нет таблиц расписания, нагрузки, версий, замен и уведомлений.
+- В `user_session.refresh_token_hash` хранится SHA-256 хэш refresh-токена в hex-формате (64 символа). Сам токен в БД не попадает.
+- `expires_at` — срок действия сессии: 30 дней при `remember_me = true`, иначе 8 часов.
+- При `/api/auth/refresh` старая сессия помечается `revoked = true`, заполняются `revoked_at` и `replaced_by_token_hash`, создаётся новая строка.
+- При `/api/auth/logout` текущая сессия отзывается.
+- Уникальный индекс по `refresh_token_hash` исключает коллизии; индекс по `user_id` ускоряет выборку сессий пользователя.
+- Даты в PostgreSQL хранятся как `timestamp without time zone`; EF-конвертер приводит UTC `DateTime` к `timestamp without time zone` при записи и обратно к UTC при чтении.
+
+## 7. Известные ограничения
+
+- Реализована только недельная сетка M2 (`schedule_entry`); версии, публикация, замены и уведомления пока отсутствуют.
+- Накладки преподавателя и аудитории проверяются в коде, а не ограничениями БД. Уникальный индекс гарантирует только отсутствие двух пар у группы в одном слоте.
+- Учебный план хранит часы по семестрам, но не связан с `workload` и преподавателями.
 - Не все внешние ключи и уникальные ограничения целевой схемы реализованы.
-- `login` в EF-модели не помечен как уникальный (в SQL-скрипте уникальность добавлена).
-- `Group.YearAdmission` хранится как `timestamp with time zone`, в целевой схеме — `date`.
-- Нет seed-данных для справочников.
+- `login` в EF-модели не помечен как уникальный (в SQL-скрипте и миграции уникальность добавлена).
+- `Group.YearAdmission` хранится как `timestamp`, в целевой схеме — `date`.
+- Нет seed-данных для справочников; демо-пользователи создаются отдельным dev-скриптом.
 
-## 7. Работа с миграциями
+## 8. Работа с миграциями
 
 ```bash
 # Применить миграции

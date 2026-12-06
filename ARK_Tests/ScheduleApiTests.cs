@@ -1,0 +1,288 @@
+using System.Net;
+using System.Net.Http.Json;
+using API_ARK.DTOs;
+
+namespace ARK_Tests;
+
+public class ScheduleApiTests
+{
+    private const string Wednesday = "2026-12-02";
+
+    [Fact]
+    public async Task GroupSchedule_IsAvailableAnonymously_AndReturnsWeekGrid()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+
+        using var client = ApiTestHelpers.CreateClient(factory);
+        var response = await client.GetAsync($"api/schedule/group/{seed.Group1Id}?date={Wednesday}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<GroupScheduleDto>();
+        Assert.NotNull(body);
+        Assert.Equal("101", body!.GroupNumber);
+        Assert.Equal(6, body.Days.Count);
+        Assert.Equal(2, body.Lessons.Count);
+
+        var day = body.Days.Single(d => d.DayOfWeek == 3);
+        var entry = Assert.Single(day.Entries);
+        Assert.Equal("Математика", entry.Discipline);
+        Assert.Equal("09:00", entry.TimeStart);
+        Assert.Equal("09:45", entry.TimeEnd);
+        Assert.Equal("101", entry.Cabinet);
+        Assert.Equal("Е. А. Иванова", entry.Teacher);
+    }
+
+    [Fact]
+    public async Task CorpusSchedule_ReturnsGroupsAndEntriesForDate()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+
+        using var client = ApiTestHelpers.CreateClient(factory);
+        var response = await client.GetAsync($"api/schedule/corpus/{seed.CorpusId}?date={Wednesday}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<CorpusScheduleDto>();
+        Assert.NotNull(body);
+        Assert.Equal(3, body!.DayOfWeek);
+        Assert.Equal(2, body.Groups.Count);
+        Assert.Equal(2, body.Lessons.Count);
+
+        var group = body.Groups.Single(g => g.GroupId == seed.Group1Id);
+        var entry = Assert.Single(group.Entries);
+        Assert.Equal("Математика", entry.Discipline);
+    }
+
+    [Fact]
+    public async Task TeacherSchedule_ReturnsLessonsOfTeacher()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 4, seed.Lesson2Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline2Id);
+
+        using var client = ApiTestHelpers.CreateClient(factory);
+        var response = await client.GetAsync(
+            $"api/schedule/teacher/{seed.Teacher1Id}?date=2026-12-03");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await response.Content.ReadFromJsonAsync<TeacherScheduleDto>();
+        Assert.NotNull(body);
+        var day = body!.Days.Single(d => d.DayOfWeek == 4);
+        Assert.Single(day.Entries);
+        Assert.Equal("Информатика", day.Entries[0].Discipline);
+    }
+
+    [Fact]
+    public async Task LessonsLookup_ReturnsNumericNumbersForClientGrid()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var lessons = await client.GetFromJsonAsync<List<ScheduleLessonDto>>(
+            $"api/lookups/lessons?corpusId={seed.CorpusId}");
+
+        Assert.NotNull(lessons);
+        Assert.Equal(2, lessons!.Count);
+        Assert.Equal(new[] { 1, 2 }, lessons.Select(l => l.Number).OrderBy(n => n));
+        Assert.Equal("09:00", lessons[0].TimeStart);
+    }
+
+    [Fact]
+    public async Task CreateEntry_AsMethodologist_ReturnsCreated()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "methodist");
+        client.WithBearer(auth.AccessToken);
+
+        var response = await client.PostAsJsonAsync("api/schedule", Request(seed, day: 3, group: seed.Group1Id));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateEntry_AsStudent_IsForbidden()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "student");
+        client.WithBearer(auth.AccessToken);
+
+        var response = await client.PostAsJsonAsync("api/schedule", Request(seed, day: 3, group: seed.Group1Id));
+
+        ApiTestHelpers.AssertForbidden(response);
+    }
+
+    [Fact]
+    public async Task CreateEntry_WithTeacherConflict_ReturnsConflict()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 3, group: seed.Group2Id);
+        request.TeacherId = seed.Teacher1Id;
+        request.CabinetId = seed.Cabinet2Id;
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleConflictResponse>();
+        Assert.NotNull(body);
+        Assert.Contains(body!.Conflicts, c => c.Type == "teacher");
+    }
+
+    [Fact]
+    public async Task CreateEntry_WithCabinetConflict_ReturnsConflict()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 3, group: seed.Group2Id);
+        request.TeacherId = seed.Teacher2Id;
+        request.CabinetId = seed.Cabinet1Id;
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleConflictResponse>();
+        Assert.NotNull(body);
+        Assert.Contains(body!.Conflicts, c => c.Type == "cabinet");
+    }
+
+    [Fact]
+    public async Task CreateEntry_WithGroupConflict_ReturnsConflict()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 3, group: seed.Group1Id);
+        request.TeacherId = seed.Teacher2Id;
+        request.CabinetId = seed.Cabinet2Id;
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleConflictResponse>();
+        Assert.NotNull(body);
+        Assert.Contains(body!.Conflicts, c => c.Type == "group");
+    }
+
+    [Fact]
+    public async Task CreateEntry_WithLessonFromAnotherCorpus_ReturnsBadRequest()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 3, group: seed.Group1Id);
+        request.LessonId = seed.OtherLessonId;
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateEntry_CanMoveCabinet_AndKeepsItselfOutOfConflictCheck()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var entryId = await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 3, group: seed.Group1Id);
+        request.CabinetId = seed.Cabinet2Id;
+
+        var response = await client.PutAsJsonAsync($"api/schedule/{entryId}", request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var sameSlot = await client.PutAsJsonAsync($"api/schedule/{entryId}", request);
+        Assert.Equal(HttpStatusCode.OK, sameSlot.StatusCode);
+
+        var schedule = await client.GetFromJsonAsync<GroupScheduleDto>(
+            $"api/schedule/group/{seed.Group1Id}?date={Wednesday}");
+        var entry = schedule!.Days.Single(d => d.DayOfWeek == 3).Entries.Single();
+        Assert.Equal("102", entry.Cabinet);
+    }
+
+    [Fact]
+    public async Task UpdateEntry_WithCabinetConflict_ReturnsConflict()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var firstId = await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group2Id, seed.Teacher2Id, seed.Cabinet2Id, seed.Discipline2Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 3, group: seed.Group1Id);
+        request.CabinetId = seed.Cabinet2Id;
+
+        var response = await client.PutAsJsonAsync($"api/schedule/{firstId}", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleConflictResponse>();
+        Assert.NotNull(body);
+        Assert.Contains(body!.Conflicts, c => c.Type == "cabinet");
+    }
+
+    [Fact]
+    public async Task UpdateEntry_ForMissingEntry_ReturnsNotFound()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        using var client = await MethodistClientAsync(factory);
+
+        var response = await client.PutAsJsonAsync($"api/schedule/99999", Request(seed, 3, seed.Group1Id));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private static async Task<HttpClient> MethodistClientAsync(ApiFactory factory)
+    {
+        var client = ApiTestHelpers.CreateClient(factory);
+        var auth = await ApiTestHelpers.LoginAsync(client, "methodist");
+        client.WithBearer(auth.AccessToken);
+        return client;
+    }
+
+    private static ScheduleEntryRequest Request(ScheduleSeed seed, int day, int group) => new()
+    {
+        DayOfWeek = day,
+        LessonId = seed.Lesson1Id,
+        GroupId = group,
+        TeacherId = seed.Teacher1Id,
+        CabinetId = seed.Cabinet1Id,
+        DisciplineId = seed.Discipline1Id
+    };
+}

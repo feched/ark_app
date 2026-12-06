@@ -4,6 +4,7 @@ using System.Data;
 using System.Text;
 using ARK_Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace ARK_Infrastructure.Data
 {
@@ -14,6 +15,7 @@ namespace ARK_Infrastructure.Data
 
         public DbSet<Role> Roles => Set<Role>();
         public DbSet<User> Users => Set<User>();
+        public DbSet<UserSession> UserSessions => Set<UserSession>();
         public DbSet<Group> Groups => Set<Group>();
         public DbSet<Corpus> Corpus => Set<Corpus>();
         public DbSet<Course> Courses => Set<Course>();
@@ -21,11 +23,30 @@ namespace ARK_Infrastructure.Data
         public DbSet<Discipline> Disciplines => Set<Discipline>();
         public DbSet<Cabinet> Cabinets => Set<Cabinet>();
         public DbSet<TypeCabinet> TypeCabinets => Set<TypeCabinet>();
+        public DbSet<Lesson> Lessons => Set<Lesson>();
+        public DbSet<ScheduleEntry> ScheduleEntries => Set<ScheduleEntry>();
+        public DbSet<Curriculum> Curricula => Set<Curriculum>();
+        public DbSet<CurriculumItem> CurriculumItems => Set<CurriculumItem>();
+        public DbSet<SemesterLoad> SemesterLoads => Set<SemesterLoad>();
 
 
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            // В базе используются колонки timestamp without time zone, а в коде — UTC DateTime.
+            // Конвертер убирает Kind при записи и возвращает UTC при чтении.
+            var utcDateTime = new ValueConverter<DateTime, DateTime>(
+                v => DateTime.SpecifyKind(v.ToUniversalTime(), DateTimeKind.Unspecified),
+                v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+            var utcNullableDateTime = new ValueConverter<DateTime?, DateTime?>(
+                v => v.HasValue
+                    ? DateTime.SpecifyKind(v.Value.ToUniversalTime(), DateTimeKind.Unspecified)
+                    : v,
+                v => v.HasValue
+                    ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc)
+                    : v);
+
             // Маппинг таблицы roles
             modelBuilder.Entity<Role>(entity =>
             {
@@ -54,6 +75,49 @@ namespace ARK_Infrastructure.Data
                 entity.HasOne(d => d.Role)
                       .WithMany(p => p.Users)
                       .HasForeignKey(d => d.RoleId);
+            });
+
+            // Маппинг таблицы user_session (refresh-токены).
+            // Таблица уже присутствует в исходной схеме БД, поэтому переиспользуем её.
+            modelBuilder.Entity<UserSession>(entity =>
+            {
+                entity.ToTable("user_session");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_session");
+                entity.Property(e => e.UserId).HasColumnName("user_id");
+                entity.Property(e => e.TokenHash)
+                      .HasColumnName("refresh_token_hash")
+                      .HasMaxLength(256)
+                      .IsRequired();
+                entity.Property(e => e.ExpiryDate)
+                      .HasColumnName("expires_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasConversion(utcDateTime);
+                entity.Property(e => e.IsRevoked)
+                      .HasColumnName("revoked")
+                      .HasDefaultValue(false);
+                entity.Property(e => e.RememberMe)
+                      .HasColumnName("remember_me")
+                      .HasDefaultValue(false);
+                entity.Property(e => e.CreatedAt)
+                      .HasColumnName("created_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasDefaultValueSql("now()")
+                      .HasConversion(utcDateTime);
+                entity.Property(e => e.RevokedAt)
+                      .HasColumnName("revoked_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasConversion(utcNullableDateTime);
+                entity.Property(e => e.ReplacedByTokenHash)
+                      .HasColumnName("replaced_by_token_hash");
+
+                entity.HasIndex(e => e.TokenHash).IsUnique();
+                entity.HasIndex(e => e.UserId);
+
+                entity.HasOne(d => d.User)
+                      .WithMany(p => p.Sessions)
+                      .HasForeignKey(d => d.UserId)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
 
             // Маппинг таблицы group_
@@ -130,6 +194,158 @@ namespace ARK_Infrastructure.Data
                 entity.HasOne(d => d.TypeCabinet)
                       .WithMany()
                       .HasForeignKey(d => d.TypeCabinetId);
+            });
+
+            // Звонки (время уроков) привязаны к корпусу.
+            modelBuilder.Entity<Lesson>(entity =>
+            {
+                entity.ToTable("lessons");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_lessons");
+                entity.Property(e => e.NumberLesson)
+                      .HasColumnName("number_lessons")
+                      .HasMaxLength(12)
+                      .IsRequired();
+                entity.Property(e => e.TimeStart)
+                      .HasColumnName("time_start")
+                      .HasColumnType("time without time zone");
+                entity.Property(e => e.TimeEnd)
+                      .HasColumnName("time_end")
+                      .HasColumnType("time without time zone");
+                entity.Property(e => e.CorpusId).HasColumnName("corpus").IsRequired();
+
+                entity.HasOne(e => e.Corpus)
+                      .WithMany()
+                      .HasForeignKey(e => e.CorpusId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => e.CorpusId)
+                      .HasDatabaseName("idx_lessons_corpus");
+                entity.HasIndex(e => new { e.CorpusId, e.NumberLesson })
+                      .IsUnique()
+                      .HasDatabaseName("ux_lessons_corpus_number");
+            });
+
+            // Недельная сетка: конкретный урок у группы.
+            modelBuilder.Entity<ScheduleEntry>(entity =>
+            {
+                entity.ToTable("schedule_entry");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_entry");
+                entity.Property(e => e.DayOfWeek).HasColumnName("day_of_week").IsRequired();
+                entity.Property(e => e.LessonId).HasColumnName("lesson").IsRequired();
+                entity.Property(e => e.GroupId).HasColumnName("group_").IsRequired();
+                entity.Property(e => e.TeacherId).HasColumnName("teacher").IsRequired();
+                entity.Property(e => e.CabinetId).HasColumnName("cabinet").IsRequired();
+                entity.Property(e => e.DisciplineId).HasColumnName("discipline").IsRequired();
+                entity.Property(e => e.CreatedAt)
+                      .HasColumnName("created_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasDefaultValueSql("now()")
+                      .HasConversion(utcDateTime);
+                entity.Property(e => e.UpdatedAt)
+                      .HasColumnName("updated_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasConversion(utcNullableDateTime);
+
+                entity.HasOne(e => e.Lesson)
+                      .WithMany()
+                      .HasForeignKey(e => e.LessonId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Group)
+                      .WithMany()
+                      .HasForeignKey(e => e.GroupId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Teacher)
+                      .WithMany()
+                      .HasForeignKey(e => e.TeacherId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Cabinet)
+                      .WithMany()
+                      .HasForeignKey(e => e.CabinetId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Discipline)
+                      .WithMany()
+                      .HasForeignKey(e => e.DisciplineId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                // Одна группа не может иметь два урока в одном слоте.
+                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.GroupId })
+                      .IsUnique()
+                      .HasDatabaseName("ux_schedule_entry_group_slot");
+                // Индексы для быстрой проверки накладок преподавателя и кабинета.
+                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.TeacherId })
+                      .HasDatabaseName("idx_schedule_entry_teacher_slot");
+                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.CabinetId })
+                      .HasDatabaseName("idx_schedule_entry_cabinet_slot");
+            });
+
+            // Учебный план: заголовок специальности и года набора.
+            modelBuilder.Entity<Curriculum>(entity =>
+            {
+                entity.ToTable("curriculum");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_curriculum");
+                entity.Property(e => e.SpecializationId).HasColumnName("specialization");
+                entity.Property(e => e.Year).HasColumnName("year").IsRequired();
+                entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(256);
+                entity.Property(e => e.CreatedAt)
+                      .HasColumnName("created_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasDefaultValueSql("now()")
+                      .HasConversion(utcDateTime);
+
+                entity.HasOne(e => e.Specialization)
+                      .WithMany()
+                      .HasForeignKey(e => e.SpecializationId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => new { e.SpecializationId, e.Year })
+                      .HasDatabaseName("idx_curriculum_specialization_year");
+            });
+
+            // Строка плана: дисциплина с порядковым номером.
+            modelBuilder.Entity<CurriculumItem>(entity =>
+            {
+                entity.ToTable("curriculum_item");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_curriculum_item");
+                entity.Property(e => e.CurriculumId).HasColumnName("curriculum");
+                entity.Property(e => e.DisciplineId).HasColumnName("discipline");
+                entity.Property(e => e.Index).HasColumnName("idx");
+
+                entity.HasOne(e => e.Curriculum)
+                      .WithMany(c => c.Items)
+                      .HasForeignKey(e => e.CurriculumId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Discipline)
+                      .WithMany()
+                      .HasForeignKey(e => e.DisciplineId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => new { e.CurriculumId, e.Index })
+                      .IsUnique()
+                      .HasDatabaseName("ux_curriculum_item_index");
+            });
+
+            // Часы дисциплины по семестрам.
+            modelBuilder.Entity<SemesterLoad>(entity =>
+            {
+                entity.ToTable("semester_load");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_semester_load");
+                entity.Property(e => e.CurriculumItemId).HasColumnName("curriculum_item");
+                entity.Property(e => e.SemesterNumber).HasColumnName("semester_number");
+                entity.Property(e => e.Hours).HasColumnName("hours");
+
+                entity.HasOne(e => e.CurriculumItem)
+                      .WithMany(i => i.SemesterLoads)
+                      .HasForeignKey(e => e.CurriculumItemId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => new { e.CurriculumItemId, e.SemesterNumber })
+                      .IsUnique()
+                      .HasDatabaseName("ux_semester_load_item_semester");
             });
         }
 

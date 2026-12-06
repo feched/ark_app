@@ -8,7 +8,9 @@ namespace ark_app.Models
     {
         public int Id { get; set; }
         public string NumCab { get; set; } = string.Empty;
+        public int? CorpusId { get; set; }
         public string CorpusName { get; set; } = string.Empty;
+        public int? TypeCabinetId { get; set; }
         public string TypeName { get; set; } = string.Empty;
     }
 

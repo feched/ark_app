@@ -4,7 +4,7 @@ using System.Text;
 
 namespace ark_app.Models;
 
-public class CorpusDto { public int Id { get; set; } public string NameCorpus { get; set; } = ""; }
+public class CorpusDto { public int Id { get; set; } public string NameCorpus { get; set; } = ""; public string? Description { get; set; } }
 public class CourseDto { public int Id { get; set; } public string NameCourse { get; set; } = ""; }
 public class SpecializationDto
 {

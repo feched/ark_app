@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace ark_app.Models;
+
+public class ScheduleLessonDto
+{
+    public int Id { get; set; }
+    public int Number { get; set; }
+    public string TimeStart { get; set; } = string.Empty;
+    public string TimeEnd { get; set; } = string.Empty;
+
+    public string NumberLabel => $"{Number} урок";
+    public string TimeRange => $"{TimeStart} — {TimeEnd}";
+}
+
+public class ScheduleEntryDto
+{
+    public int Id { get; set; }
+    public int DayOfWeek { get; set; }
+    public int LessonId { get; set; }
+    public int LessonNumber { get; set; }
+    public string TimeStart { get; set; } = string.Empty;
+    public string TimeEnd { get; set; } = string.Empty;
+    public int DisciplineId { get; set; }
+    public string Discipline { get; set; } = string.Empty;
+    public int TeacherId { get; set; }
+    public string Teacher { get; set; } = string.Empty;
+    public int CabinetId { get; set; }
+    public string Cabinet { get; set; } = string.Empty;
+    public int GroupId { get; set; }
+    public string GroupNumber { get; set; } = string.Empty;
+    public string CorpusName { get; set; } = string.Empty;
+    public bool IsReplacement { get; set; }
+
+    public string CabinetLabel => string.IsNullOrWhiteSpace(Cabinet) ? string.Empty : $"Ауд. {Cabinet}";
+}
+
+public class ScheduleDayDto
+{
+    public int DayOfWeek { get; set; }
+    public string Date { get; set; } = string.Empty;
+    public List<ScheduleEntryDto> Entries { get; set; } = new();
+}
+
+public class GroupScheduleDto
+{
+    public int GroupId { get; set; }
+    public string GroupNumber { get; set; } = string.Empty;
+    public int CorpusId { get; set; }
+    public string WeekStart { get; set; } = string.Empty;
+    public List<ScheduleLessonDto> Lessons { get; set; } = new();
+    public List<ScheduleDayDto> Days { get; set; } = new();
+}
+
+public class CorpusScheduleGroupDto
+{
+    public int GroupId { get; set; }
+    public string NumberGroup { get; set; } = string.Empty;
+    public string CourseName { get; set; } = string.Empty;
+    public List<ScheduleEntryDto> Entries { get; set; } = new();
+}
+
+public class CorpusScheduleDto
+{
+    public int CorpusId { get; set; }
+    public string CorpusName { get; set; } = string.Empty;
+    public string Date { get; set; } = string.Empty;
+    public int DayOfWeek { get; set; }
+    public List<ScheduleLessonDto> Lessons { get; set; } = new();
+    public List<CorpusScheduleGroupDto> Groups { get; set; } = new();
+}
+
+public class TeacherDto
+{
+    public int Id { get; set; }
+    public string FullName { get; set; } = string.Empty;
+}
+
+public class ScheduleEntryRequest
+{
+    public int DayOfWeek { get; set; }
+    public int LessonId { get; set; }
+    public int GroupId { get; set; }
+    public int TeacherId { get; set; }
+    public int CabinetId { get; set; }
+    public int DisciplineId { get; set; }
+}
+
+public class ScheduleConflictDto
+{
+    public string Type { get; set; } = string.Empty;
+    public int EntryId { get; set; }
+    public string Message { get; set; } = string.Empty;
+}
+
+public class ScheduleConflictResponse
+{
+    public string Message { get; set; } = string.Empty;
+    public List<ScheduleConflictDto> Conflicts { get; set; } = new();
+}
+
+public class ScheduleSaveResult
+{
+    public bool Success { get; init; }
+    public string? Error { get; init; }
+    public List<string> Conflicts { get; init; } = new();
+
+    public static ScheduleSaveResult Ok() => new() { Success = true };
+    public static ScheduleSaveResult Fail(string error, List<string>? conflicts = null) =>
+        new() { Success = false, Error = error, Conflicts = conflicts ?? new List<string>() };
+}

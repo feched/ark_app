@@ -1,29 +1,208 @@
 ﻿<Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="ark_app.App"
-             xmlns:local="using:ark_app"
-             xmlns:vm="using:ark_app.ViewModels"  
+             xmlns:vm="using:ark_app.ViewModels"
              xmlns:views="using:ark_app.Views"
-             RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+             xmlns:themes="clr-namespace:Material.Styles.Themes;assembly=Material.Styles"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="ark_app.App"
+             RequestedThemeVariant="Light">
+
+    <Application.Resources>
+        <Color x:Key="EduTealColor">#0F7A6C</Color>
+        <Color x:Key="EduTealDarkColor">#0B5F54</Color>
+        <Color x:Key="EduInkColor">#17211F</Color>
+        <Color x:Key="EduMutedColor">#6B7B78</Color>
+        <Color x:Key="EduLineColor">#E2ECE9</Color>
+        <Color x:Key="EduSurfaceColor">#F4F8F7</Color>
+
+        <SolidColorBrush x:Key="EduTealBrush" Color="{StaticResource EduTealColor}" />
+        <SolidColorBrush x:Key="EduTealDarkBrush" Color="{StaticResource EduTealDarkColor}" />
+        <SolidColorBrush x:Key="EduInkBrush" Color="{StaticResource EduInkColor}" />
+        <SolidColorBrush x:Key="EduMutedBrush" Color="{StaticResource EduMutedColor}" />
+        <SolidColorBrush x:Key="EduLineBrush" Color="{StaticResource EduLineColor}" />
+        <SolidColorBrush x:Key="EduSurfaceBrush" Color="{StaticResource EduSurfaceColor}" />
+    </Application.Resources>
 
     <Application.DataTemplates>
-    <DataTemplate DataType="vm:LoginViewModel">
-        <views:LoginView />
-    </DataTemplate>
-    <DataTemplate DataType="vm:StudentViewModel">
-        <views:StudentView />
-    </DataTemplate>
-    <DataTemplate DataType="vm:ModeratorViewModel">
-        <views:ModeratorView />
-    </DataTemplate>
-</Application.DataTemplates>
-
-
+        <DataTemplate DataType="vm:LoginViewModel">
+            <views:LoginView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:StudentViewModel">
+            <views:StudentView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:ModeratorViewModel">
+            <views:ModeratorView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:AdminViewModel">
+            <views:AdminView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:UsersViewModel">
+            <views:UsersView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:InfrastructureViewModel">
+            <views:InfrastructureView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:AcademicProcessViewModel">
+            <views:AcademicProcessView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:CurriculaViewModel">
+            <views:CurriculaView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:TeacherViewModel">
+            <views:TeacherView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:DashboardViewModel">
+            <views:DashboardView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:PlaceholderViewModel">
+            <views:PlaceholderView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:GroupsViewModel">
+            <views:GroupsView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:DisciplinesViewModel">
+            <views:DisciplinesView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:CabinetsViewModel">
+            <views:CabinetsView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:ScheduleEditorViewModel">
+            <views:ScheduleEditorView />
+        </DataTemplate>
+    </Application.DataTemplates>
 
     <Application.Styles>
-        <FluentTheme />
-        <!-- Вот эта строка подключит стили для таблицы -->
-        <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+        <themes:MaterialTheme BaseTheme="Light" PrimaryColor="Teal" SecondaryColor="Teal" />
+        <mi:MaterialIconStyles />
+
+        <Style Selector="TextBlock.pageTitle">
+            <Setter Property="FontSize" Value="28" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.sectionTitle">
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{StaticResource EduMutedBrush}" />
+        </Style>
+
+        <Style Selector="TextBlock.eyebrow">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource EduTealBrush}" />
+        </Style>
+
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="{StaticResource EduTealBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="18,12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource EduTealDarkBrush}" />
+        </Style>
+
+        <Style Selector="Button.secondary">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource EduLineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="18,12" />
+        </Style>
+
+        <Style Selector="Button.nav">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#D7E7E3" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+
+        <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#1C4D46" />
+        </Style>
+
+        <Style Selector="TextBox.field">
+            <Setter Property="Height" Value="48" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="#F8FBFA" />
+            <Setter Property="BorderBrush" Value="{StaticResource EduLineBrush}" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Border.fieldInput">
+            <Setter Property="Height" Value="48" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="#F8FBFA" />
+            <Setter Property="BorderBrush" Value="{StaticResource EduLineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style Selector="TextBox.fieldBare">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="{StaticResource EduLineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+        </Style>
+
+        <Style Selector="Button.sideNav">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource EduMutedBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="12,11" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+
+        <Style Selector="Button.sideNav:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#EDF4F2" />
+        </Style>
+
+        <Style Selector="Button.sideNav.active">
+            <Setter Property="Background" Value="#E4F3EF" />
+            <Setter Property="Foreground" Value="{StaticResource EduTealBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style Selector="Button.tab">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource EduMutedBrush}" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <Style Selector="Button.tab.active">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style Selector="Button.link">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource EduTealBrush}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
     </Application.Styles>
 </Application>

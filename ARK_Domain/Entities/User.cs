@@ -16,6 +16,7 @@ namespace ARK_Domain.Entities
         public string Login { get; set; } = string.Empty;
         public string PasswordHash { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public ICollection<UserSession> Sessions { get; set; } = new List<UserSession>();
 
     }
 }

@@ -1,0 +1,319 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="ark_app.Views.ScheduleEditorView"
+             x:DataType="vm:ScheduleEditorViewModel">
+
+    <Grid ColumnDefinitions="*,340" Background="#F7FAF9">
+
+        <!-- Сетка редактора -->
+        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,20,24" Spacing="14">
+
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="УЧЕБНЫЙ ПРОЦЕСС / РЕДАКТОР РАСПИСАНИЯ" Classes="eyebrow" />
+                        <TextBlock Text="Редактор расписания" Classes="pageTitle" />
+                        <TextBlock Text="Выберите слот в сетке или создайте новый урок. Накладки преподавателей и аудиторий проверяются автоматически."
+                                   Classes="muted" FontSize="12" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="primary" Content="+ Добавить урок"
+                            Command="{Binding AddEntryCommand}" VerticalAlignment="Top" />
+                </Grid>
+
+                <!-- Параметры -->
+                <Border Classes="card" Padding="14,10">
+                    <Grid ColumnDefinitions="1.1*,1.1*,1.6*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Отделение" FontSize="9"
+                                       Foreground="{StaticResource EduMutedBrush}" />
+                            <ComboBox ItemsSource="{Binding Corpuses}"
+                                      SelectedItem="{Binding SelectedCorpus}"
+                                      DisplayMemberBinding="{Binding NameCorpus}"
+                                      HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Text="Группа" FontSize="9"
+                                       Foreground="{StaticResource EduMutedBrush}" />
+                            <ComboBox ItemsSource="{Binding Groups}"
+                                      SelectedItem="{Binding SelectedGroup}"
+                                      DisplayMemberBinding="{Binding NumberGroup}"
+                                      HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Spacing="3">
+                            <TextBlock Text="Неделя" FontSize="9"
+                                       Foreground="{StaticResource EduMutedBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Button Content="‹" Command="{Binding PreviousWeekCommand}"
+                                        Width="30" Height="32" Padding="0" FontSize="18"
+                                        Background="Transparent" />
+                                <Border Background="White" BorderBrush="{StaticResource EduLineBrush}"
+                                        BorderThickness="1" CornerRadius="6" Padding="12,0"
+                                        Height="32" MinWidth="130">
+                                    <TextBlock Text="{Binding WeekLabel}" FontSize="12"
+                                               FontWeight="SemiBold" VerticalAlignment="Center"
+                                               HorizontalAlignment="Center" />
+                                </Border>
+                                <Button Content="›" Command="{Binding NextWeekCommand}"
+                                        Width="30" Height="32" Padding="0" FontSize="18"
+                                        Background="Transparent" />
+                                <Button Content="Текущая" Command="{Binding CurrentWeekCommand}"
+                                        Classes="secondary" Padding="10,0" Height="32" FontSize="11" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Button Grid.Column="3" Classes="secondary" Content="↻ Обновить"
+                                Command="{Binding RefreshCommand}" VerticalAlignment="Bottom"
+                                Height="32" Padding="10,0" FontSize="11" />
+                    </Grid>
+                </Border>
+
+                <!-- Сообщения -->
+                <Border IsVisible="{Binding HasConflict}" Background="#FDECEC" CornerRadius="8"
+                        Padding="12,10" BorderBrush="#F5C2BE" BorderThickness="1">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="Конфликт расписания" FontWeight="SemiBold"
+                                   Foreground="#B42318" FontSize="12" />
+                        <TextBlock Text="{Binding ConflictMessage}" Foreground="#B42318"
+                                   FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border IsVisible="{Binding HasError}" Background="#FFF6E8" CornerRadius="8"
+                        Padding="12,9" BorderBrush="#F0D3A8" BorderThickness="1">
+                    <TextBlock Text="{Binding ErrorMessage}" Foreground="#8A4B08" FontSize="12" />
+                </Border>
+
+                <Border IsVisible="{Binding HasStatus}" Background="#E9F7F1" CornerRadius="8"
+                        Padding="12,9" BorderBrush="#BCE4D4" BorderThickness="1">
+                    <TextBlock Text="{Binding StatusMessage}" Foreground="#0C7A55" FontSize="12" />
+                </Border>
+
+                <!-- Сетка -->
+                <Border Classes="card" ClipToBounds="True">
+                    <StackPanel>
+                        <Grid ColumnDefinitions="92,*" Background="#F8FBFA">
+                            <Border BorderBrush="{StaticResource EduLineBrush}" BorderThickness="0,0,1,1"
+                                    Padding="10,11">
+                                <TextBlock Text="УРОК" FontSize="9" FontWeight="SemiBold"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                            </Border>
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding WeekDayHeaders}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="6" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WeekDayHeaderViewModel">
+                                        <Border BorderBrush="{StaticResource EduLineBrush}"
+                                                BorderThickness="0,0,1,1" Padding="9,8">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" FontSize="12"
+                                                           FontWeight="Bold"
+                                                           Foreground="{StaticResource EduInkBrush}" />
+                                                <TextBlock Text="{Binding DateText}" FontSize="8"
+                                                           Foreground="{StaticResource EduMutedBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding Rows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ScheduleEditorRowViewModel">
+                                    <Grid ColumnDefinitions="92,*">
+                                        <Border BorderBrush="{StaticResource EduLineBrush}"
+                                                BorderThickness="0,0,1,1" Padding="10,10"
+                                                Background="#FBFDFC">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Text="{Binding LessonNumber}" FontSize="13"
+                                                           FontWeight="Bold"
+                                                           Foreground="{StaticResource EduTealBrush}" />
+                                                <TextBlock Text="{Binding TimeRange}" FontSize="8"
+                                                           Foreground="{StaticResource EduMutedBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <ItemsControl Grid.Column="1" ItemsSource="{Binding Cells}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="6" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ScheduleEditorCellViewModel">
+                                                    <Button Command="{Binding SelectCommand}"
+                                                            Background="Transparent" Padding="0"
+                                                            BorderThickness="0"
+                                                            HorizontalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Stretch">
+                                                        <Border Background="{Binding Background}"
+                                                                BorderBrush="{Binding BorderBrush}"
+                                                                BorderThickness="0,0,1,1" Padding="6"
+                                                                MinHeight="68">
+                                                            <Grid>
+                                                                <StackPanel IsVisible="{Binding HasEntry}" Spacing="2">
+                                                                    <TextBlock Text="{Binding Discipline}"
+                                                                               FontSize="10" FontWeight="SemiBold"
+                                                                               TextWrapping="Wrap"
+                                                                               Foreground="{StaticResource EduInkBrush}" />
+                                                                    <TextBlock Text="{Binding Teacher}" FontSize="8"
+                                                                               Foreground="{StaticResource EduMutedBrush}" />
+                                                                    <TextBlock Text="{Binding CabinetLabel}"
+                                                                               FontSize="8"
+                                                                               Foreground="{StaticResource EduTealBrush}" />
+                                                                </StackPanel>
+                                                                <TextBlock IsVisible="{Binding !HasEntry}"
+                                                                           Text="{Binding EmptyText}"
+                                                                           FontSize="18" Foreground="#C3D1CE"
+                                                                           HorizontalAlignment="Center"
+                                                                           VerticalAlignment="Center" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border IsVisible="{Binding IsLoading}" Padding="12">
+                            <ProgressBar IsIndeterminate="True" Height="3" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Border Width="9" Height="9" CornerRadius="2"
+                                Background="{StaticResource EduTealBrush}" />
+                        <TextBlock Text="Урок назначен" FontSize="9"
+                                   Foreground="{StaticResource EduMutedBrush}" />
+                    </StackPanel>
+                    <TextBlock Text="Нажмите на ячейку, чтобы изменить аудиторию или преподавателя."
+                               FontSize="9" Foreground="{StaticResource EduMutedBrush}" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Панель редактирования -->
+        <Border Grid.Column="1" Background="White"
+                BorderBrush="{StaticResource EduLineBrush}" BorderThickness="1,0,0,0"
+                Padding="18">
+
+            <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                        <TextBlock Text="{Binding EditorTitle}" FontSize="17" FontWeight="Bold"
+                                   Foreground="{StaticResource EduInkBrush}" />
+                        <TextBlock Text="Проверка накладок выполняется на сервере."
+                                   Classes="muted" FontSize="10" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="✕" Command="{Binding CancelCommand}"
+                            Width="28" Height="28" Padding="0" Background="Transparent"
+                            FontSize="12" IsVisible="{Binding IsEditorOpen}" />
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
+                    <StackPanel Spacing="12">
+
+                        <Border IsVisible="{Binding !IsEditorOpen}" Background="#F5F8F7"
+                                CornerRadius="10" Padding="14">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Выберите урок" FontWeight="SemiBold" FontSize="12"
+                                           Foreground="{StaticResource EduInkBrush}" />
+                                <TextBlock Text="Нажмите на ячейку в сетке или кнопку «Добавить урок», чтобы открыть форму."
+                                           Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel IsVisible="{Binding IsEditorOpen}" Spacing="12">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="День недели" FontSize="10"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding DayOptions}"
+                                          SelectedItem="{Binding SelectedDay}"
+                                          DisplayMemberBinding="{Binding Title}"
+                                          HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Урок" FontSize="10"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding Lessons}"
+                                          SelectedItem="{Binding SelectedLesson}"
+                                          DisplayMemberBinding="{Binding NumberLabel}"
+                                          HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Дисциплина" FontSize="10"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding Disciplines}"
+                                          SelectedItem="{Binding SelectedDiscipline}"
+                                          DisplayMemberBinding="{Binding NameDiscipline}"
+                                          HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Преподаватель" FontSize="10"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding Teachers}"
+                                          SelectedItem="{Binding SelectedTeacher}"
+                                          DisplayMemberBinding="{Binding FullName}"
+                                          HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Аудитория" FontSize="10"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                                <ComboBox ItemsSource="{Binding Cabinets}"
+                                          SelectedItem="{Binding SelectedCabinet}"
+                                          DisplayMemberBinding="{Binding NumCab}"
+                                          HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                            </StackPanel>
+
+                            <Border IsVisible="{Binding HasConflict}" Background="#FDECEC"
+                                    CornerRadius="8" Padding="10" BorderBrush="#F5C2BE"
+                                    BorderThickness="1">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Конфликт" FontWeight="SemiBold" FontSize="11"
+                                               Foreground="#B42318" />
+                                    <TextBlock Text="{Binding ConflictMessage}" FontSize="10"
+                                               Foreground="#B42318" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border IsVisible="{Binding HasError}" Background="#FFF6E8"
+                                    CornerRadius="8" Padding="10" BorderBrush="#F0D3A8"
+                                    BorderThickness="1">
+                                <TextBlock Text="{Binding ErrorMessage}" FontSize="10"
+                                           Foreground="#8A4B08" TextWrapping="Wrap" />
+                            </Border>
+
+                            <ProgressBar IsIndeterminate="True" Height="3"
+                                         IsVisible="{Binding IsSaving}" />
+
+                            <Button Classes="primary" Content="Сохранить"
+                                    Command="{Binding SaveCommand}"
+                                    IsEnabled="{Binding !IsSaving}" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" />
+                            <Button Classes="secondary" Content="Отмена"
+                                    Command="{Binding CancelCommand}"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

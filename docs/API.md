@@ -11,18 +11,21 @@
 | Swagger (Development) | `https://localhost:7015/swagger` |
 | Версия API | Пока без префикса; целевое соглашение — `/api/v1/...` |
 
+Публично доступны чтение групп, список корпусов и lookup-справочники — они нужны экрану общего расписания. Чтение кабинетов и дисциплин требует JWT с ролью `Methodologist` или `Admin`. Все изменения справочных данных, управление пользователями и учебные планы доступны только роли `Admin`.
+
 ## 2. Аутентификация
 
 ### POST `/api/auth/login`
 
-Возвращает JWT для дальнейших запросов.
+Проверяет логин и пароль, создаёт серверную refresh-сессию и возвращает пару токенов.
 
 **Запрос**
 
 ```json
 {
   "login": "methodist",
-  "password": "Passw0rd!"
+  "password": "Passw0rd!",
+  "rememberMe": true
 }
 ```
 
@@ -31,38 +34,91 @@
 ```json
 {
   "accessToken": "eyJhbGciOiJIUzI1NiIs...",
-  "role": "Methodologist"
+  "refreshToken": "F3x...",
+  "role": "Methodologist",
+  "accessTokenExpiresAt": "2026-12-04T10:15:00Z",
+  "refreshTokenExpiresAt": "2027-01-03T10:00:00Z"
 }
 ```
+
+**Сроки жизни**
+
+| Параметр | Значение |
+|---|---|
+| Access-токен | 15 минут (`Jwt:AccessTokenMinutes`) |
+| Refresh при `rememberMe: true` | 30 дней (`Auth:RememberMeDays`) |
+| Refresh при `rememberMe: false` | 8 часов (`Auth:SessionHours`) |
+
+Access-токен содержит claims `nameid` и `role`. Refresh-токен существует только у клиента; в таблице `user_session` хранится его SHA-256 хэш.
 
 **Ошибки**
 
 | Код | Причина |
 |---|---|
+| `400 Bad Request` | Не передан логин или пароль |
 | `401 Unauthorized` | Неверный логин или пароль |
 
-Токен содержит claims `nameid` и `role`, срок действия — 8 часов.
+### POST `/api/auth/refresh`
 
-### POST `/api/auth/register-test`
-
-> **Только для разработки.** Создаёт пользователя с ролью `Methodologist`. Перед продуктивом endpoint необходимо отключить или защитить.
+Обменивает действующий refresh-токен на новую пару токенов. Старая сессия отзывается (rotation), поэтому повторное использование старого refresh-токена возвращает `401`.
 
 **Запрос**
 
 ```json
 {
-  "login": "methodist",
-  "password": "Passw0rd!"
+  "refreshToken": "F3x..."
 }
 ```
 
-**Ответ `200 OK`** — текст `Пользователь успешно создан`.
+**Ответ `200 OK`** — та же структура, что у `/login`, с новыми `accessToken` и `refreshToken`.
 
-**Ошибка `400 Bad Request`** — пользователь уже существует.
+**Ошибки**
 
-## 3. Справочники
+| Код | Причина |
+|---|---|
+| `400 Bad Request` | Refresh-токен не передан |
+| `401 Unauthorized` | Сессия не найдена, отозвана или истекла |
 
-Все endpoints ниже требуют авторизации (`[Authorize]`).
+### POST `/api/auth/logout`
+
+Отзывает refresh-сессию. Повторный `/refresh` с этим токеном вернёт `401`.
+
+**Запрос**
+
+```json
+{
+  "refreshToken": "F3x..."
+}
+```
+
+**Ответ `204 No Content`** — даже если токен уже был отозван.
+
+## 3. Справочники и RBAC
+
+| Метод | Endpoint | Доступ |
+|---|---|---|
+| GET | `/api/groups` | Анонимно |
+| POST/PUT/DELETE | `/api/groups` | `Admin` |
+| GET | `/api/buildings`, `/api/buildings/{id}` | Анонимно |
+| POST/PUT/DELETE | `/api/buildings` | `Admin` |
+| GET | `/api/cabinets`, `/api/disciplines` | `Methodologist`, `Admin` |
+| POST/PUT/DELETE | `/api/cabinets`, `/api/disciplines` | `Admin` |
+| GET | `/api/lessontimes` | `Methodologist`, `Admin` |
+| POST/PUT/DELETE | `/api/lessontimes` | `Admin` |
+| GET | `/api/users`, `/api/users/roles` | `Admin` |
+| POST/PUT/DELETE | `/api/users` | `Admin` |
+| GET/POST/PUT/DELETE | `/api/curricula` | `Admin` |
+| GET | `/api/{entity}/{id}/dependencies` | `Admin` |
+| GET | `/api/lookups/corpuses` | Анонимно |
+| GET | `/api/lookups/courses` | Анонимно |
+| GET | `/api/lookups/specializations` | Анонимно |
+| GET | `/api/schedule/group/{id}` | Анонимно |
+| GET | `/api/schedule/teacher/{id}` | Анонимно |
+| GET | `/api/schedule/corpus/{id}` | Анонимно |
+| POST | `/api/schedule` | `Methodologist`, `Admin` |
+| PUT | `/api/schedule/{id}` | `Methodologist`, `Admin` |
+
+Недостаточная роль возвращает `403 Forbidden`, отсутствие или истечение access-токена — `401 Unauthorized`.
 
 ### 3.1. Группы
 
@@ -75,11 +131,19 @@
   {
     "id": 1,
     "numberGroup": "101",
+    "corpusId": 1,
+    "corpusName": "Корпус 1",
+    "courseId": 1,
     "courseName": "1 курс",
-    "specializationName": "Информационные системы и программирование"
+    "specializationId": 3,
+    "specializationName": "Информационные системы и программирование",
+    "yearAdmission": "2026-09-01T00:00:00Z"
   }
 ]
 ```
+
+Необязательный query-параметр `corpusId` ограничивает список группами одного корпуса:
+`GET /api/groups?corpusId=1`.
 
 #### POST `/api/groups`
 
@@ -90,9 +154,12 @@
   "numberGroup": "101",
   "corpusId": 1,
   "specializationId": 3,
-  "courseId": 1
+  "courseId": 1,
+  "yearAdmission": "2026-09-01T00:00:00Z"
 }
 ```
+
+`yearAdmission` необязателен: если не передан, используется текущая дата.
 
 **Ответ `200 OK`**
 
@@ -103,7 +170,15 @@
 }
 ```
 
-**Ошибка `400 Bad Request`** — ошибка валидации или БД.
+**Ошибка `400 Bad Request`** — ошибка валидации: пустой номер, несуществующий корпус/курс/специальность или дубликат номера группы.
+
+#### PUT `/api/groups/{id}`
+
+Тело запроса совпадает с `POST`. Ответ `200 OK` — `{ "id": 1 }`.
+
+#### DELETE `/api/groups/{id}?cascade=true`
+
+Удаляет группу. Если у группы есть уроки в расписании, без `cascade=true` возвращается `409` с информацией о зависимостях; с `cascade=true` уроки удаляются вместе с группой. Ответ `204 No Content`.
 
 ### 3.2. Кабинеты
 
@@ -116,11 +191,15 @@
   {
     "id": 1,
     "numCab": "101",
+    "corpusId": 1,
     "corpusName": "Корпус 1",
+    "typeCabinetId": 2,
     "typeName": "Лаборатория"
   }
 ]
 ```
+
+Необязательный query-параметр `corpusId` ограничивает список кабинетами одного корпуса.
 
 #### POST `/api/cabinets`
 
@@ -128,11 +207,21 @@
 
 ```json
 {
-  "numCab": "101"
+  "numCab": "101",
+  "corpusId": 1,
+  "typeCabinetId": 2
 }
 ```
 
-**Ответ `200 OK`** — созданная сущность.
+**Ответ `200 OK`** — созданная сущность. `corpusId` и `typeCabinetId` могут быть `null` или `0`.
+
+#### PUT `/api/cabinets/{id}`
+
+Тело запроса совпадает с `POST`. Ответ `200 OK` — обновлённая сущность.
+
+#### DELETE `/api/cabinets/{id}?cascade=true`
+
+Удаляет кабинет. Без `cascade=true` при наличии уроков в расписании возвращается `409`; с каскадом уроки удаляются. Ответ `204 No Content`.
 
 ### 3.3. Дисциплины
 
@@ -161,50 +250,496 @@
 
 **Ответ `200 OK`** — созданная сущность.
 
-### 3.4. Lookup-данные
+#### PUT `/api/disciplines/{id}`
+
+Тело запроса совпадает с `POST`. Название должно быть уникальным. Ответ `200 OK` — обновлённая сущность.
+
+#### DELETE `/api/disciplines/{id}?cascade=true`
+
+Удаляет дисциплину. Если она используется в расписании или учебных планах, без `cascade=true` возвращается `409`; с каскадом связанные уроки, строки планов и семестровые нагрузки удаляются. Ответ `204 No Content`.
+
+### 3.4. Корпуса
+
+#### GET `/api/buildings`
+
+Публичный список корпусов с количеством связанных групп, кабинетов и звонков.
+
+#### GET `/api/buildings/{id}`
+
+Публичные данные одного корпуса.
+
+#### POST `/api/buildings`
+
+Требуется роль `Admin`.
+
+```json
+{
+  "nameCorpus": "Корпус 1",
+  "description": "Главный корпус"
+}
+```
+
+**Ответ `201 Created`** — созданный корпус.
+
+#### PUT `/api/buildings/{id}`
+
+Тело запроса совпадает с `POST`; ответ `200 OK`.
+
+#### DELETE `/api/buildings/{id}?cascade=true`
+
+Удаляет корпус. Без `cascade=true` при наличии групп, кабинетов, звонков или уроков расписания возвращается `409`; с каскадом все связанные записи удаляются. Ответ `204 No Content`.
+
+### 3.5. Lookup-данные
 
 | Метод | Endpoint | Ответ |
 |---|---|---|
 | GET | `/api/lookups/corpuses` | `[{ "id": 1, "nameCorpus": "Корпус 1" }]` |
 | GET | `/api/lookups/courses` | `[{ "id": 1, "nameCourse": "1 курс" }]` |
 | GET | `/api/lookups/specializations` | `[{ "id": 1, "codeSpecialization": "09.02.07", "nameSpecialization": "..." }]` |
+| GET | `/api/lookups/lessons?corpusId=1` | `[{ "id": 1, "number": "1", "timeStart": "09:00", "timeEnd": "09:45" }]` |
+| GET | `/api/lookups/teachers` | `[{ "id": 8, "fullName": "Е. А. Иванова" }]` |
+| GET | `/api/lookups/cabinets?corpusId=1` | `[{ "id": 3, "numCab": "101", "corpusId": 1, "corpusName": "...", "typeName": "..." }]` |
 
-## 4. Планируемые endpoints
+### 3.6. Проверка зависимостей и удаление
+
+Все удаляемые сущности административного раздела поддерживают единый контракт.
+
+#### GET `/api/{entity}/{id}/dependencies`
+
+Доступно только `Admin`. Параметр `entity`: `users`, `buildings`, `lessontimes`, `groups`, `cabinets`, `disciplines`, `curricula`.
+
+**Ответ `200 OK`**
+
+```json
+{
+  "count": 3,
+  "details": "уроков в расписании: 2, строк учебных планов: 1"
+}
+```
+
+Если зависимостей нет, `count` равен `0`, а `details` — пустая строка.
+
+#### DELETE `/api/{entity}/{id}?cascade=true`
+
+Без `cascade=true` при `count > 0` возвращается `409 Conflict` с тем же телом. Клиент показывает подтверждение, после чего повторяет запрос с `cascade=true`. При успехе — `204 No Content`.
+
+## 4. Расписание
+
+Модуль M2 хранит недельную сетку в таблице `schedule_entry`: день недели по ISO (1 — понедельник, 6 — суббота), звонок, группа, преподаватель, аудитория и дисциплина. Звонки берутся из таблицы `lessons` и привязаны к корпусу группы.
+
+Чтение расписания публичное: экран общего расписания доступен без входа. Создание и изменение уроков требуют роли `Methodologist` или `Admin`.
+
+Необязательный query-параметр `date` (`YYYY-MM-DD`) задаёт любую дату нужной недели. Если он не передан, используется текущая дата. Неделя всегда начинается с понедельника и содержит дни с понедельника по субботу.
+
+### 4.1. Расписание группы
+
+#### GET `/api/schedule/group/{groupId}?date=2026-12-02`
+
+**Ответ `200 OK`** (фрагмент: показан один день из шести)
+
+```json
+{
+  "groupId": 1,
+  "groupNumber": "101",
+  "corpusId": 1,
+  "weekStart": "2026-11-30",
+  "lessons": [
+    { "id": 1, "number": 1, "timeStart": "09:00", "timeEnd": "09:45" },
+    { "id": 2, "number": 2, "timeStart": "09:50", "timeEnd": "10:35" }
+  ],
+  "days": [
+    {
+      "dayOfWeek": 3,
+      "date": "2026-12-02",
+      "entries": [
+        {
+          "id": 10,
+          "dayOfWeek": 3,
+          "lessonId": 1,
+          "lessonNumber": 1,
+          "timeStart": "09:00",
+          "timeEnd": "09:45",
+          "disciplineId": 4,
+          "discipline": "Математика",
+          "teacherId": 8,
+          "teacher": "Е. А. Иванова",
+          "cabinetId": 3,
+          "cabinet": "101",
+          "groupId": 1,
+          "groupNumber": "101",
+          "corpusName": "Отделение Метрополитена",
+          "isReplacement": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+`days` всегда содержит шесть элементов (Пн–Сб), даже если занятий нет.
+
+**Ошибки**
+
+| Код | Причина |
+|---|---|
+| `404 Not Found` | Группа не найдена |
+
+### 4.2. Расписание преподавателя
+
+#### GET `/api/schedule/teacher/{teacherId}?date=2026-12-02`
+
+Возвращает ту же структуру дней и уроков, что и расписание группы, но выборка идёт по `teacherId`. В `lessons` попадают только звонки, которые реально встречаются в расписании преподавателя.
+
+```json
+{
+  "teacherId": 8,
+  "teacherName": "Е. А. Иванова",
+  "weekStart": "2026-11-30",
+  "lessons": [],
+  "days": []
+}
+```
+
+### 4.3. Расписание корпуса на день
+
+#### GET `/api/schedule/corpus/{corpusId}?date=2026-12-02`
+
+Используется дневной сеткой «группы × уроки» на экране общего расписания.
+
+```json
+{
+  "corpusId": 1,
+  "corpusName": "Отделение Метрополитена",
+  "date": "2026-12-02",
+  "dayOfWeek": 3,
+  "lessons": [],
+  "groups": [
+    {
+      "groupId": 1,
+      "numberGroup": "101",
+      "courseName": "1 курс",
+      "entries": []
+    }
+  ]
+}
+```
+
+`groups` содержит все группы корпуса, включая группы без занятий в этот день.
+
+### 4.4. Создание урока
+
+#### POST `/api/schedule`
+
+Требуется роль `Methodologist` или `Admin`.
+
+**Запрос**
+
+```json
+{
+  "dayOfWeek": 3,
+  "lessonId": 1,
+  "groupId": 1,
+  "teacherId": 8,
+  "cabinetId": 3,
+  "disciplineId": 4
+}
+```
+
+**Ответ `201 Created`**
+
+```json
+{ "id": 10 }
+```
+
+**Проверки**
+
+- `dayOfWeek` — от 1 до 7;
+- звонок, группа, преподаватель, аудитория и дисциплина должны существовать;
+- звонок должен относиться к корпусу группы;
+- аудитория либо не имеет корпуса (данные, созданные до M2), либо относится к корпусу группы;
+- в одном слоте не должно быть двух уроков у одной группы, одного преподавателя или одной аудитории.
+
+**Ошибки**
+
+| Код | Причина |
+|---|---|
+| `400 Bad Request` | Некорректные данные или звонок/аудитория другого корпуса |
+| `403 Forbidden` | Недостаточно прав |
+| `409 Conflict` | Накладка группы, преподавателя или аудитории |
+
+**Ответ `409 Conflict`**
+
+```json
+{
+  "message": "Конфликт расписания",
+  "conflicts": [
+    {
+      "type": "teacher",
+      "entryId": 10,
+      "message": "Преподаватель Е. А. Иванова уже занят в это время"
+    }
+  ]
+}
+```
+
+`type` принимает значения `group`, `teacher`, `cabinet`. Клиент показывает массив `conflicts` пользователю.
+
+### 4.5. Изменение урока
+
+#### PUT `/api/schedule/{id}`
+
+Тело запроса и правила те же, что у `POST`. Текущий урок исключается из проверки конфликтов, поэтому повторное сохранение без изменений не считается накладкой.
+
+**Ответ `200 OK`**
+
+```json
+{ "id": 10 }
+```
+
+**Ошибки**
+
+| Код | Причина |
+|---|---|
+| `400 Bad Request` | Некорректные данные |
+| `403 Forbidden` | Недостаточно прав |
+| `404 Not Found` | Урок не найден |
+| `409 Conflict` | Накладка группы, преподавателя или аудитории |
+
+## 5. Администрирование (M3)
+
+Все endpoints раздела требуют роль `Admin`; для остальных ролей возвращается `403 Forbidden`.
+
+### 5.1. Пользователи
+
+#### GET `/api/users`
+
+```json
+[
+  {
+    "id": 10,
+    "login": "ivanov",
+    "lastName": "Иванов",
+    "firstName": "Иван",
+    "patronymic": "Иванович",
+    "email": "ivanov@example.local",
+    "roleId": 3,
+    "role": "Student",
+    "createdAt": "2026-12-05T10:00:00Z",
+    "fullName": "Иванов Иван Иванович"
+  }
+]
+```
+
+#### GET `/api/users/roles`
+
+Список ролей: `{ "id", "nameRole", "description" }`. Используется формой создания пользователя.
+
+#### POST `/api/users`
+
+```json
+{
+  "login": "ivanov",
+  "password": "Passw0rd!",
+  "lastName": "Иванов",
+  "firstName": "Иван",
+  "patronymic": "Иванович",
+  "email": "ivanov@example.local",
+  "roleId": 3
+}
+```
+
+**Ответ `201 Created`** — созданный пользователь. Пароль хранится только как BCrypt-хэш.
+
+**Ошибки**
+
+| Код | Причина |
+|---|---|
+| `400 Bad Request` | Пустые обязательные поля, неизвестная роль или занятый логин (без учёта регистра) |
+
+#### PUT `/api/users/{id}`
+
+Тело совпадает с `POST`. Если `password` пустой или отсутствует, пароль не меняется. Ответ `200 OK`.
+
+#### DELETE `/api/users/{id}?cascade=true`
+
+Удаляет пользователя. Зависимости: refresh-сессии и уроки, где пользователь указан преподавателем. Без каскада при их наличии — `409`.
+
+### 5.2. Звонки
+
+#### GET `/api/lessontimes?corpusId=1`
+
+Возвращает звонки корпуса: `{ "id", "corpusId", "corpusName", "numberLesson", "timeStart", "timeEnd" }`.
+
+#### POST `/api/lessontimes`
+
+```json
+{
+  "corpusId": 1,
+  "numberLesson": "3",
+  "timeStart": "11:00",
+  "timeEnd": "11:45"
+}
+```
+
+**Ответ `201 Created`** — созданный звонок.
+
+**Проверки:** корпус существует, номер урока заполнен и уникален внутри корпуса, время в формате `HH:mm`, окончание позже начала.
+
+#### PUT `/api/lessontimes/{id}`
+
+Тело и правила совпадают с `POST`; ответ `200 OK`.
+
+#### DELETE `/api/lessontimes/{id}?cascade=true`
+
+Зависимость — уроки расписания. Без каскада при их наличии — `409`.
+
+### 5.3. Учебные планы
+
+План состоит из заголовка (`curriculum`), строк-дисциплин (`curriculum_item`) и часов по семестрам (`semester_load`).
+
+#### GET `/api/curricula`
+
+```json
+[
+  {
+    "id": 1,
+    "specializationId": 3,
+    "specializationName": "Информационные системы и программирование",
+    "year": 2026,
+    "name": "Базовый план",
+    "itemCount": 4,
+    "totalHours": 720
+  }
+]
+```
+
+#### GET `/api/curricula/{id}`
+
+Возвращает заголовок и массив `items`:
+
+```json
+{
+  "id": 1,
+  "specializationId": 3,
+  "specializationName": "Информационные системы и программирование",
+  "year": 2026,
+  "name": "Базовый план",
+  "itemCount": 1,
+  "totalHours": 180,
+  "items": [
+    {
+      "id": 5,
+      "index": 1,
+      "disciplineId": 2,
+      "disciplineName": "Математика",
+      "semesterLoads": [
+        { "id": 7, "semesterNumber": 1, "hours": 100 },
+        { "id": 8, "semesterNumber": 2, "hours": 80 }
+      ],
+      "totalHours": 180,
+      "loadsSummary": "1 сем.: 100 ч., 2 сем.: 80 ч."
+    }
+  ]
+}
+```
+
+#### POST `/api/curricula`
+
+```json
+{
+  "specializationId": 3,
+  "year": 2026,
+  "name": "Базовый план"
+}
+```
+
+Год набора — от 2000 до 2100. `name` необязателен. Ответ `201 Created` — детали плана.
+
+#### PUT `/api/curricula/{id}`
+
+Тело совпадает с `POST`; ответ `200 OK` — детали плана.
+
+#### POST `/api/curricula/{id}/items`
+
+```json
+{
+  "index": 1,
+  "disciplineId": 2,
+  "semesterLoads": [
+    { "semesterNumber": 1, "hours": 100 },
+    { "semesterNumber": 2, "hours": 80 }
+  ]
+}
+```
+
+**Ответ `201 Created`** — строка плана.
+
+**Проверки:** порядковый номер положителен и уникален в плане, дисциплина существует и ещё не добавлена, семестр — от 1 до 12, часы неотрицательны и не дублируются по семестру.
+
+#### PUT `/api/curricula/items/{itemId}`
+
+Тело совпадает с добавлением строки. Часы по семестрам заменяются целиком. Ответ `200 OK`.
+
+#### DELETE `/api/curricula/items/{itemId}`
+
+Удаляет строку и её семестровые нагрузки. Ответ `204 No Content`.
+
+#### DELETE `/api/curricula/{id}?cascade=true`
+
+Зависимости: строки плана и семестровые нагрузки. Без каскада при их наличии — `409`.
+
+## 6. Планируемые endpoints
 
 | Метод | Endpoint | Назначение |
 |---|---|---|
-| GET | `/api/schedule/group/{groupId}` | Расписание группы (уже вызывается клиентом) |
-| GET | `/api/schedule/teacher/{userId}` | Расписание преподавателя |
-| POST | `/api/schedule` | Создание пары |
-| PUT | `/api/schedule/{id}` | Редактирование пары |
 | DELETE | `/api/schedule/{id}` | Отмена пары |
+| GET | `/api/schedule/conflicts` | Массовая проверка конфликтов |
 | POST | `/api/schedule/versions` | Создание версии |
 | POST | `/api/schedule/versions/{id}/publish` | Публикация версии |
-| GET | `/api/schedule/conflicts` | Проверка конфликтов |
 | POST | `/api/replacements` | Оформление замены |
 | GET | `/api/reports/workload` | Отчёт по нагрузке |
 | GET | `/api/reports/cabinets` | Отчёт по занятости аудиторий |
 | GET | `/api/notifications` | Уведомления пользователя |
 
-## 5. Коды ошибок
+## 7. Коды ошибок
 
 | Код | Значение |
 |---|---|
 | `200 OK` | Успех |
-| `400 Bad Request` | Некорректные данные |
-| `401 Unauthorized` | Нет или неверный токен |
-| `403 Forbidden` | Недостаточно прав |
+| `201 Created` | Объект создан (урок, пользователь, звонок, учебный план, строка плана) |
+| `204 No Content` | Успех без тела (logout, удаление) |
+| `400 Bad Request` | Некорректные данные или дубликат |
+| `401 Unauthorized` | Нет, неверный или просроченный токен |
+| `403 Forbidden` | Недостаточно прав (роль не подходит) |
 | `404 Not Found` | Объект не найден |
+| `409 Conflict` | Накладка расписания или связанные записи при удалении |
 | `500 Internal Server Error` | Внутренняя ошибка |
 
-## 6. Пример запроса
+## 8. Пример запроса
 
 ```bash
-TOKEN=$(curl -k -s -X POST https://localhost:7015/api/auth/login \
+# 1. Вход
+LOGIN_RESPONSE=$(curl -k -s -X POST https://localhost:7015/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"login":"methodist","password":"Passw0rd!"}' \
-  | python -c "import sys,json; print(json.load(sys.stdin)['accessToken'])")
+  -d '{"login":"methodist","password":"Passw0rd!","rememberMe":true}')
 
+ACCESS_TOKEN=$(echo "$LOGIN_RESPONSE" | python -c "import sys,json; print(json.load(sys.stdin)['accessToken'])")
+REFRESH_TOKEN=$(echo "$LOGIN_RESPONSE" | python -c "import sys,json; print(json.load(sys.stdin)['refreshToken'])")
+
+# 2. Запрос с access-токеном
 curl -k https://localhost:7015/api/groups \
-  -H "Authorization: Bearer $TOKEN"
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+
+# 3. Обновление пары токенов (старый refresh становится недействительным)
+curl -k -X POST https://localhost:7015/api/auth/refresh \
+  -H "Content-Type: application/json" \
+  -d "{\"refreshToken\":\"$REFRESH_TOKEN\"}"
+
+# 4. Публичное расписание группы и создание урока
+curl -k "https://localhost:7015/api/schedule/group/1?date=2026-12-02"
+
+curl -k -X POST https://localhost:7015/api/schedule \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"dayOfWeek":3,"lessonId":1,"groupId":1,"teacherId":8,"cabinetId":3,"disciplineId":4}'
 ```

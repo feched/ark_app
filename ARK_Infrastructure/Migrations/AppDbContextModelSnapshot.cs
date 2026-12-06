@@ -95,6 +95,74 @@ namespace ARK_Infrastructure.Migrations
                     b.ToTable("course", (string)null);
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.Curriculum", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_curriculum");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("SpecializationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("specialization");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SpecializationId", "Year")
+                        .HasDatabaseName("idx_curriculum_specialization_year");
+
+                    b.ToTable("curriculum", (string)null);
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.CurriculumItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_curriculum_item");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CurriculumId")
+                        .HasColumnType("integer")
+                        .HasColumnName("curriculum");
+
+                    b.Property<int>("DisciplineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("discipline");
+
+                    b.Property<int>("Index")
+                        .HasColumnType("integer")
+                        .HasColumnName("idx");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DisciplineId");
+
+                    b.HasIndex("CurriculumId", "Index")
+                        .IsUnique()
+                        .HasDatabaseName("ux_curriculum_item_index");
+
+                    b.ToTable("curriculum_item", (string)null);
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.Discipline", b =>
                 {
                     b.Property<int>("Id")
@@ -155,6 +223,45 @@ namespace ARK_Infrastructure.Migrations
                     b.ToTable("group_", (string)null);
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.Lesson", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_lessons");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CorpusId")
+                        .HasColumnType("integer")
+                        .HasColumnName("corpus");
+
+                    b.Property<string>("NumberLesson")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("number_lessons");
+
+                    b.Property<TimeOnly>("TimeEnd")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("time_end");
+
+                    b.Property<TimeOnly>("TimeStart")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("time_start");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CorpusId")
+                        .HasDatabaseName("idx_lessons_corpus");
+
+                    b.HasIndex("CorpusId", "NumberLesson")
+                        .IsUnique()
+                        .HasDatabaseName("ux_lessons_corpus_number");
+
+                    b.ToTable("lessons", (string)null);
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -176,6 +283,104 @@ namespace ARK_Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("roles", (string)null);
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.ScheduleEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_entry");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CabinetId")
+                        .HasColumnType("integer")
+                        .HasColumnName("cabinet");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("integer")
+                        .HasColumnName("day_of_week");
+
+                    b.Property<int>("DisciplineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("discipline");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("group_");
+
+                    b.Property<int>("LessonId")
+                        .HasColumnType("integer")
+                        .HasColumnName("lesson");
+
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("integer")
+                        .HasColumnName("teacher");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CabinetId");
+
+                    b.HasIndex("DisciplineId");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("LessonId");
+
+                    b.HasIndex("TeacherId");
+
+                    b.HasIndex("DayOfWeek", "LessonId", "CabinetId")
+                        .HasDatabaseName("idx_schedule_entry_cabinet_slot");
+
+                    b.HasIndex("DayOfWeek", "LessonId", "GroupId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_schedule_entry_group_slot");
+
+                    b.HasIndex("DayOfWeek", "LessonId", "TeacherId")
+                        .HasDatabaseName("idx_schedule_entry_teacher_slot");
+
+                    b.ToTable("schedule_entry", (string)null);
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.SemesterLoad", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_semester_load");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CurriculumItemId")
+                        .HasColumnType("integer")
+                        .HasColumnName("curriculum_item");
+
+                    b.Property<int>("Hours")
+                        .HasColumnType("integer")
+                        .HasColumnName("hours");
+
+                    b.Property<int>("SemesterNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("semester_number");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurriculumItemId", "SemesterNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_semester_load_item_semester");
+
+                    b.ToTable("semester_load", (string)null);
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.Specialization", b =>
@@ -273,6 +478,65 @@ namespace ARK_Infrastructure.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.UserSession", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_session");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateTime>("ExpiryDate")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<bool>("IsRevoked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("revoked");
+
+                    b.Property<bool>("RememberMe")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("remember_me");
+
+                    b.Property<string>("ReplacedByTokenHash")
+                        .HasColumnType("text")
+                        .HasColumnName("replaced_by_token_hash");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("refresh_token_hash");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("user_session", (string)null);
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.Cabinet", b =>
                 {
                     b.HasOne("ARK_Domain.Entities.Corpus", "Corpus")
@@ -286,6 +550,36 @@ namespace ARK_Infrastructure.Migrations
                     b.Navigation("Corpus");
 
                     b.Navigation("TypeCabinet");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.Curriculum", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.Specialization", "Specialization")
+                        .WithMany()
+                        .HasForeignKey("SpecializationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Specialization");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.CurriculumItem", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.Curriculum", "Curriculum")
+                        .WithMany("Items")
+                        .HasForeignKey("CurriculumId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.Discipline", "Discipline")
+                        .WithMany()
+                        .HasForeignKey("DisciplineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Curriculum");
+
+                    b.Navigation("Discipline");
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.Group", b =>
@@ -315,6 +609,71 @@ namespace ARK_Infrastructure.Migrations
                     b.Navigation("Specialization");
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.Lesson", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.Corpus", "Corpus")
+                        .WithMany()
+                        .HasForeignKey("CorpusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Corpus");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.ScheduleEntry", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.Cabinet", "Cabinet")
+                        .WithMany()
+                        .HasForeignKey("CabinetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.Discipline", "Discipline")
+                        .WithMany()
+                        .HasForeignKey("DisciplineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.Lesson", "Lesson")
+                        .WithMany()
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.User", "Teacher")
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cabinet");
+
+                    b.Navigation("Discipline");
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Lesson");
+
+                    b.Navigation("Teacher");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.SemesterLoad", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.CurriculumItem", "CurriculumItem")
+                        .WithMany("SemesterLoads")
+                        .HasForeignKey("CurriculumItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CurriculumItem");
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.User", b =>
                 {
                     b.HasOne("ARK_Domain.Entities.Role", "Role")
@@ -326,9 +685,35 @@ namespace ARK_Infrastructure.Migrations
                     b.Navigation("Role");
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.UserSession", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.User", "User")
+                        .WithMany("Sessions")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.Curriculum", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.CurriculumItem", b =>
+                {
+                    b.Navigation("SemesterLoads");
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.Role", b =>
                 {
                     b.Navigation("Users");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.User", b =>
+                {
+                    b.Navigation("Sessions");
                 });
 #pragma warning restore 612, 618
         }

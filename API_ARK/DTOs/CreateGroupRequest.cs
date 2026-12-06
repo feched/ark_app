@@ -6,5 +6,6 @@
         public int CorpusId { get; set; }
         public int SpecializationId { get; set; }
         public int CourseId { get; set; }
+        public DateTime? YearAdmission { get; set; }
     }
 }

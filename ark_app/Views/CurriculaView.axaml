@@ -1,0 +1,217 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             xmlns:models="using:ark_app.Models"
+             xmlns:views="using:ark_app.Views"
+             x:Class="ark_app.Views.CurriculaView"
+             x:DataType="vm:CurriculaViewModel">
+
+    <Grid>
+        <Grid RowDefinitions="Auto,Auto,*">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="pageTitle" Text="Учебные планы" />
+                    <TextBlock Classes="muted" FontSize="12"
+                               Text="Планы по специальностям, дисциплины и часы по семестрам" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="secondary" Content="Обновить"
+                        Command="{Binding LoadCommand}" VerticalAlignment="Center" />
+            </Grid>
+
+            <Border Grid.Row="1" IsVisible="{Binding HasError}" Background="#FDECEC"
+                    CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="#B03A2E"
+                           FontSize="12" TextWrapping="Wrap" />
+            </Border>
+
+            <Grid Grid.Row="2" ColumnDefinitions="340,16,*">
+                <!-- Список планов -->
+                <Border Grid.Column="0" Classes="card" Padding="16">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                        <TextBlock Text="Планы" Classes="sectionTitle" />
+                        <Button Grid.Column="1" Classes="primary" Content="Добавить"
+                                Command="{Binding AddPlanCommand}" />
+                    </Grid>
+
+                    <ListBox Grid.Row="1" ItemsSource="{Binding Curricula}"
+                             SelectedItem="{Binding SelectedCurriculum, Mode=TwoWay}"
+                             Background="Transparent" BorderThickness="0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:CurriculumDto">
+                                <StackPanel Spacing="2" Margin="2">
+                                    <TextBlock Text="{Binding DisplayName}" FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource EduInkBrush}" />
+                                    <TextBlock Text="{Binding Summary}" Classes="muted"
+                                               FontSize="11" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+                        <Button Classes="secondary" Content="Изменить"
+                                Command="{Binding EditPlanCommand}" />
+                        <Button Classes="secondary" Content="Удалить"
+                                Command="{Binding DeletePlanCommand}" />
+                    </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Детали плана -->
+                <Border Grid.Column="2" Classes="card" Padding="18">
+                    <Grid>
+                        <StackPanel IsVisible="{Binding HasNoCurrentDetail}" Spacing="8"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    MaxWidth="360">
+                            <TextBlock Text="Выберите учебный план" Classes="sectionTitle"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="Слева перечислены планы по специальностям и годам набора."
+                                       Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                       TextAlignment="Center" />
+                        </StackPanel>
+
+                        <Grid IsVisible="{Binding HasCurrentDetail}" RowDefinitions="Auto,Auto,*">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding CurrentDetail.DisplayName}"
+                                               Classes="sectionTitle" />
+                                    <TextBlock Text="{Binding CurrentDetail.Summary}"
+                                               Classes="muted" FontSize="11" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="primary" Content="Добавить дисциплину"
+                                            Command="{Binding AddItemCommand}" />
+                                    <Button Classes="secondary" Content="Изменить"
+                                            Command="{Binding EditItemCommand}" />
+                                    <Button Classes="secondary" Content="Удалить"
+                                            Command="{Binding DeleteItemCommand}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Grid.Row="1" Background="#F4F8F7" CornerRadius="8"
+                                    Padding="12,8" Margin="0,12,0,10">
+                                <TextBlock Classes="muted" FontSize="11"
+                                           Text="Часы распределяются по семестрам. Итог по дисциплине считается автоматически." />
+                            </Border>
+
+                            <Border Grid.Row="2" ClipToBounds="True">
+                                <DataGrid ItemsSource="{Binding Items}"
+                                          SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                                          IsReadOnly="True" AutoGenerateColumns="False"
+                                          GridLinesVisibility="Horizontal">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="№"
+                                                            Binding="{Binding Index}" Width="50" />
+                                        <DataGridTextColumn Header="Дисциплина"
+                                                            Binding="{Binding DisciplineName}" Width="2*" />
+                                        <DataGridTextColumn Header="Нагрузка по семестрам"
+                                                            Binding="{Binding LoadsSummary}" Width="2*" />
+                                        <DataGridTextColumn Header="Всего, ч."
+                                                            Binding="{Binding TotalHours}" Width="90" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Редактор плана -->
+        <Grid IsVisible="{Binding IsPlanEditorOpen}" Background="#99000000">
+            <Border Classes="card" MaxWidth="460" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Учебный план" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" />
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Специальность" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Specializations}"
+                                  SelectedItem="{Binding PlanSpecialization}"
+                                  DisplayMemberBinding="{Binding DisplayName}"
+                                  HorizontalAlignment="Stretch" Height="40" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Год набора" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding PlanYear}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Название (необязательно)" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding PlanName}" />
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelPlanCommand}" />
+                        <Button Classes="primary" Content="Сохранить"
+                                Command="{Binding SavePlanCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Редактор строки плана -->
+        <Grid IsVisible="{Binding IsItemEditorOpen}" Background="#99000000">
+            <Border Classes="card" MaxWidth="620" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Дисциплина в плане" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" />
+
+                    <Grid ColumnDefinitions="120,*">
+                        <StackPanel Spacing="6" Margin="0,0,10,0">
+                            <TextBlock Text="Порядковый №" Classes="muted" FontSize="11" />
+                            <TextBox Classes="field" Text="{Binding ItemIndex}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock Text="Дисциплина" Classes="muted" FontSize="11" />
+                            <ComboBox ItemsSource="{Binding Disciplines}"
+                                      SelectedItem="{Binding ItemDiscipline}"
+                                      DisplayMemberBinding="{Binding NameDiscipline}"
+                                      HorizontalAlignment="Stretch" Height="40" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Часы по семестрам" Classes="muted" FontSize="11" />
+                        <ItemsControl ItemsSource="{Binding SemesterInputs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SemesterInput">
+                                    <StackPanel Width="68" Margin="0,0,8,8" Spacing="4">
+                                        <TextBlock Text="{Binding Header}" Classes="muted"
+                                                   FontSize="10" HorizontalAlignment="Center" />
+                                        <TextBox Text="{Binding Hours}" Height="34"
+                                                 HorizontalContentAlignment="Center" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelItemCommand}" />
+                        <Button Classes="primary" Content="Сохранить"
+                                Command="{Binding SaveItemCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <views:DeleteConfirmOverlay />
+    </Grid>
+</UserControl>
