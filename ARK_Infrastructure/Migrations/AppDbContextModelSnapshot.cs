@@ -320,6 +320,12 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("lesson");
 
+                    b.Property<int>("SemesterNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("semester_number");
+
                     b.Property<int>("TeacherId")
                         .HasColumnType("integer")
                         .HasColumnName("teacher");
@@ -334,8 +340,6 @@ namespace ARK_Infrastructure.Migrations
 
                     b.HasIndex("DisciplineId");
 
-                    b.HasIndex("GroupId");
-
                     b.HasIndex("LessonId");
 
                     b.HasIndex("TeacherId");
@@ -343,12 +347,15 @@ namespace ARK_Infrastructure.Migrations
                     b.HasIndex("DayOfWeek", "LessonId", "CabinetId")
                         .HasDatabaseName("idx_schedule_entry_cabinet_slot");
 
-                    b.HasIndex("DayOfWeek", "LessonId", "GroupId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_schedule_entry_group_slot");
-
                     b.HasIndex("DayOfWeek", "LessonId", "TeacherId")
                         .HasDatabaseName("idx_schedule_entry_teacher_slot");
+
+                    b.HasIndex("GroupId", "DisciplineId", "SemesterNumber")
+                        .HasDatabaseName("idx_schedule_entry_group_discipline_semester");
+
+                    b.HasIndex("DayOfWeek", "LessonId", "GroupId", "SemesterNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_schedule_entry_group_slot");
 
                     b.ToTable("schedule_entry", (string)null);
                 });

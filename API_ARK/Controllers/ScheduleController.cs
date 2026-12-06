@@ -15,6 +15,10 @@ public class ScheduleController : ControllerBase
 {
     private const int FirstStudyDay = 1; // понедельник
     private const int LastStudyDay = 6;  // суббота
+    private const int MinSemester = 1;
+    private const int MaxSemester = 12;
+    private const string HoursLimitMessage =
+        "Превышен лимит часов по дисциплине согласно учебному плану";
 
     private readonly AppDbContext _db;
 
@@ -27,7 +31,10 @@ public class ScheduleController : ControllerBase
 
     [AllowAnonymous]
     [HttpGet("group/{groupId:int}")]
-    public async Task<IActionResult> GetGroupSchedule(int groupId, [FromQuery] DateOnly? date)
+    public async Task<IActionResult> GetGroupSchedule(
+        int groupId,
+        [FromQuery] DateOnly? date,
+        [FromQuery] int? semester)
     {
         var group = await _db.Groups
             .AsNoTracking()
@@ -54,7 +61,8 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Discipline)
             .Where(e => e.GroupId == groupId &&
                         e.DayOfWeek >= FirstStudyDay &&
-                        e.DayOfWeek <= LastStudyDay)
+                        e.DayOfWeek <= LastStudyDay &&
+                        (!semester.HasValue || e.SemesterNumber == semester.Value))
             .OrderBy(e => e.DayOfWeek)
             .ThenBy(e => e.Lesson!.NumberLesson)
             .ToListAsync();
@@ -72,7 +80,10 @@ public class ScheduleController : ControllerBase
 
     [AllowAnonymous]
     [HttpGet("teacher/{teacherId:int}")]
-    public async Task<IActionResult> GetTeacherSchedule(int teacherId, [FromQuery] DateOnly? date)
+    public async Task<IActionResult> GetTeacherSchedule(
+        int teacherId,
+        [FromQuery] DateOnly? date,
+        [FromQuery] int? semester)
     {
         var teacher = await _db.Users
             .AsNoTracking()
@@ -92,7 +103,8 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Discipline)
             .Where(e => e.TeacherId == teacherId &&
                         e.DayOfWeek >= FirstStudyDay &&
-                        e.DayOfWeek <= LastStudyDay)
+                        e.DayOfWeek <= LastStudyDay &&
+                        (!semester.HasValue || e.SemesterNumber == semester.Value))
             .OrderBy(e => e.DayOfWeek)
             .ThenBy(e => e.Lesson!.NumberLesson)
             .ToListAsync();
@@ -117,7 +129,10 @@ public class ScheduleController : ControllerBase
 
     [AllowAnonymous]
     [HttpGet("corpus/{corpusId:int}")]
-    public async Task<IActionResult> GetCorpusSchedule(int corpusId, [FromQuery] DateOnly? date)
+    public async Task<IActionResult> GetCorpusSchedule(
+        int corpusId,
+        [FromQuery] DateOnly? date,
+        [FromQuery] int? semester)
     {
         var corpus = await _db.Corpus
             .AsNoTracking()
@@ -151,7 +166,9 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Teacher)
             .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
             .Include(e => e.Discipline)
-            .Where(e => groupIds.Contains(e.GroupId) && e.DayOfWeek == dayOfWeek)
+            .Where(e => groupIds.Contains(e.GroupId) &&
+                        e.DayOfWeek == dayOfWeek &&
+                        (!semester.HasValue || e.SemesterNumber == semester.Value))
             .OrderBy(e => e.Lesson!.NumberLesson)
             .ToListAsync();
 
@@ -176,6 +193,129 @@ public class ScheduleController : ControllerBase
         });
     }
 
+    // --- Часы учебного плана ---
+
+    [Authorize(Roles = "Methodologist,Admin")]
+    [HttpGet("remaining-hours")]
+    public async Task<IActionResult> GetRemainingHours(
+        [FromQuery] int groupId,
+        [FromQuery] int disciplineId,
+        [FromQuery] int semester)
+    {
+        if (semester is < MinSemester or > MaxSemester)
+            return BadRequest(new { message = "Некорректный номер семестра" });
+
+        var group = await _db.Groups.AsNoTracking()
+            .FirstOrDefaultAsync(g => g.Id == groupId);
+        if (group is null)
+            return NotFound(new { message = "Группа не найдена" });
+
+        if (!await _db.Disciplines.AsNoTracking().AnyAsync(d => d.Id == disciplineId))
+            return NotFound(new { message = "Дисциплина не найдена" });
+
+        var plan = await GetPlannedHoursAsync(group, disciplineId, semester);
+        var lessonsScheduled = await CountScheduledLessonsAsync(
+            groupId, disciplineId, semester, null);
+        var scheduledHours = CurriculumValidationService.CalculateScheduledHours(lessonsScheduled);
+
+        return Ok(new RemainingHoursDto
+        {
+            GroupId = groupId,
+            DisciplineId = disciplineId,
+            SemesterNumber = semester,
+            HasPlan = plan.DisciplineInPlan,
+            PlannedHours = plan.PlannedHours,
+            ScheduledHours = scheduledHours,
+            RemainingHours = CurriculumValidationService.CalculateRemainingHours(
+                plan.PlannedHours, lessonsScheduled),
+            LessonsScheduled = lessonsScheduled,
+            LessonsRemaining = CurriculumValidationService.CalculateRemainingLessons(
+                plan.PlannedHours, lessonsScheduled),
+            HoursPerLesson = CurriculumValidationService.AcademicHoursPerLesson
+        });
+    }
+
+    [Authorize(Roles = "Methodologist,Admin")]
+    [HttpGet("curriculum")]
+    public async Task<IActionResult> GetCurriculum(
+        [FromQuery] int groupId,
+        [FromQuery] int semester)
+    {
+        if (semester is < MinSemester or > MaxSemester)
+            return BadRequest(new { message = "Некорректный номер семестра" });
+
+        var group = await _db.Groups.AsNoTracking()
+            .FirstOrDefaultAsync(g => g.Id == groupId);
+        if (group is null)
+            return NotFound(new { message = "Группа не найдена" });
+
+        var curriculum = await FindGroupCurriculumAsync(group);
+        if (curriculum is null)
+        {
+            return Ok(new ScheduleCurriculumDto
+            {
+                HasPlan = false,
+                SemesterNumber = semester,
+                HoursPerLesson = CurriculumValidationService.AcademicHoursPerLesson
+            });
+        }
+
+        var items = await _db.CurriculumItems
+            .AsNoTracking()
+            .Include(i => i.Discipline)
+            .Include(i => i.SemesterLoads)
+            .Where(i => i.CurriculumId == curriculum.Id)
+            .OrderBy(i => i.Index)
+            .ToListAsync();
+
+        var scheduledDisciplineIds = await _db.ScheduleEntries
+            .AsNoTracking()
+            .Where(e => e.GroupId == groupId && e.SemesterNumber == semester)
+            .Select(e => e.DisciplineId)
+            .ToListAsync();
+
+        var scheduledCounts = scheduledDisciplineIds
+            .GroupBy(id => id)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var disciplines = items
+            .Select(item => new
+            {
+                Item = item,
+                Planned = item.SemesterLoads
+                    .Where(load => load.SemesterNumber == semester)
+                    .Sum(load => load.Hours)
+            })
+            .Where(x => x.Planned > 0)
+            .Select(x =>
+            {
+                var lessons = scheduledCounts.GetValueOrDefault(x.Item.DisciplineId);
+                return new ScheduleCurriculumDisciplineDto
+                {
+                    DisciplineId = x.Item.DisciplineId,
+                    DisciplineName = x.Item.Discipline?.NameDiscipline ?? string.Empty,
+                    PlannedHours = x.Planned,
+                    ScheduledHours = CurriculumValidationService.CalculateScheduledHours(lessons),
+                    RemainingHours = CurriculumValidationService.CalculateRemainingHours(
+                        x.Planned, lessons),
+                    LessonsScheduled = lessons,
+                    LessonsRemaining = CurriculumValidationService.CalculateRemainingLessons(
+                        x.Planned, lessons)
+                };
+            })
+            .ToList();
+
+        return Ok(new ScheduleCurriculumDto
+        {
+            HasPlan = true,
+            CurriculumId = curriculum.Id,
+            CurriculumName = curriculum.Name,
+            SemesterNumber = semester,
+            HoursPerLesson = CurriculumValidationService.AcademicHoursPerLesson,
+            Disciplines = disciplines
+        });
+    }
+
     // --- Редактирование расписания ---
 
     [Authorize(Roles = "Methodologist,Admin")]
@@ -185,6 +325,10 @@ public class ScheduleController : ControllerBase
         var error = await ValidateRequestAsync(request);
         if (error is not null)
             return BadRequest(new { message = error });
+
+        var hoursError = await ValidateHoursAsync(request, null);
+        if (hoursError is not null)
+            return BadRequest(new { message = hoursError });
 
         var conflict = await FindConflictsResponseAsync(null, request);
         if (conflict is not null)
@@ -198,6 +342,7 @@ public class ScheduleController : ControllerBase
             TeacherId = request.TeacherId,
             CabinetId = request.CabinetId,
             DisciplineId = request.DisciplineId,
+            SemesterNumber = request.SemesterNumber,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -238,6 +383,10 @@ public class ScheduleController : ControllerBase
         if (error is not null)
             return BadRequest(new { message = error });
 
+        var hoursError = await ValidateHoursAsync(request, id);
+        if (hoursError is not null)
+            return BadRequest(new { message = hoursError });
+
         var conflict = await FindConflictsResponseAsync(id, request);
         if (conflict is not null)
             return conflict;
@@ -248,6 +397,7 @@ public class ScheduleController : ControllerBase
         entry.TeacherId = request.TeacherId;
         entry.CabinetId = request.CabinetId;
         entry.DisciplineId = request.DisciplineId;
+        entry.SemesterNumber = request.SemesterNumber;
         entry.UpdatedAt = DateTime.UtcNow;
 
         try
@@ -279,6 +429,9 @@ public class ScheduleController : ControllerBase
     {
         if (request.DayOfWeek is < FirstStudyDay or > 7)
             return "Некорректный день недели";
+
+        if (request.SemesterNumber is < MinSemester or > MaxSemester)
+            return "Некорректный номер семестра";
 
         var lesson = await _db.Lessons.AsNoTracking()
             .FirstOrDefaultAsync(l => l.Id == request.LessonId);
@@ -315,6 +468,87 @@ public class ScheduleController : ControllerBase
         return null;
     }
 
+    /// <summary>
+    /// Проверяет лимит часов учебного плана для группы, дисциплины и семестра.
+    /// Если учебного плана для специальности и года набора нет, ограничение
+    /// не применяется — так сохраняется совместимость со старыми данными.
+    /// </summary>
+    private async Task<string?> ValidateHoursAsync(ScheduleEntryRequest request, int? currentEntryId)
+    {
+        var group = await _db.Groups.AsNoTracking()
+            .FirstOrDefaultAsync(g => g.Id == request.GroupId);
+        if (group is null)
+            return "Группа не найдена";
+
+        var plan = await GetPlannedHoursAsync(group, request.DisciplineId, request.SemesterNumber);
+        if (plan.Curriculum is null)
+            return null;
+
+        if (!plan.DisciplineInPlan)
+            return "Дисциплина не входит в учебный план группы";
+
+        var scheduledLessons = await CountScheduledLessonsAsync(
+            request.GroupId, request.DisciplineId, request.SemesterNumber, currentEntryId);
+
+        return CurriculumValidationService.ExceedsLimit(plan.PlannedHours, scheduledLessons)
+            ? HoursLimitMessage
+            : null;
+    }
+
+    private async Task<Curriculum?> FindGroupCurriculumAsync(Group group) =>
+        await _db.Curricula
+            .AsNoTracking()
+            .Where(c => c.SpecializationId == group.SpecializationId &&
+                        c.Year == group.YearAdmission.Year)
+            .OrderByDescending(c => c.Id)
+            .FirstOrDefaultAsync();
+
+    /// <summary>
+    /// Возвращает учебный план группы и часы дисциплины в семестре.
+    /// </summary>
+    private async Task<PlannedHoursInfo> GetPlannedHoursAsync(
+        Group group,
+        int disciplineId,
+        int semester)
+    {
+        var curriculum = await FindGroupCurriculumAsync(group);
+        if (curriculum is null)
+            return new PlannedHoursInfo(null, false, 0);
+
+        var item = await _db.CurriculumItems
+            .AsNoTracking()
+            .FirstOrDefaultAsync(i => i.CurriculumId == curriculum.Id &&
+                                      i.DisciplineId == disciplineId);
+
+        if (item is null)
+            return new PlannedHoursInfo(curriculum, false, 0);
+
+        var planned = await _db.SemesterLoads
+            .AsNoTracking()
+            .Where(load => load.CurriculumItemId == item.Id &&
+                           load.SemesterNumber == semester)
+            .SumAsync(load => (int?)load.Hours) ?? 0;
+
+        return new PlannedHoursInfo(curriculum, true, planned);
+    }
+
+    private Task<int> CountScheduledLessonsAsync(
+        int groupId,
+        int disciplineId,
+        int semester,
+        int? excludedEntryId) =>
+        _db.ScheduleEntries
+            .AsNoTracking()
+            .CountAsync(e => e.GroupId == groupId &&
+                             e.DisciplineId == disciplineId &&
+                             e.SemesterNumber == semester &&
+                             (!excludedEntryId.HasValue || e.Id != excludedEntryId.Value));
+
+    private sealed record PlannedHoursInfo(
+        Curriculum? Curriculum,
+        bool DisciplineInPlan,
+        int PlannedHours);
+
     private async Task<IActionResult?> FindConflictsResponseAsync(int? currentEntryId, ScheduleEntryRequest request)
     {
         var existing = await _db.ScheduleEntries
@@ -324,6 +558,7 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Cabinet)
             .Where(e => e.DayOfWeek == request.DayOfWeek &&
                         e.LessonId == request.LessonId &&
+                        e.SemesterNumber == request.SemesterNumber &&
                         (!currentEntryId.HasValue || e.Id != currentEntryId.Value))
             .ToListAsync();
 
@@ -417,6 +652,7 @@ public class ScheduleController : ControllerBase
         GroupId = entry.GroupId,
         GroupNumber = entry.Group?.NumberGroup ?? string.Empty,
         CorpusName = entry.Cabinet?.Corpus?.NameCorpus ?? entry.Group?.Corpus?.NameCorpus ?? string.Empty,
+        SemesterNumber = entry.SemesterNumber,
         IsReplacement = false
     };
 

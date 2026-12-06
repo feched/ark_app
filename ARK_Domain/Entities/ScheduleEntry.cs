@@ -28,6 +28,9 @@ namespace ARK_Domain.Entities
         public int DisciplineId { get; set; }
         public Discipline? Discipline { get; set; }
 
+        /// <summary>Номер семестра, к которому относится урок (1–12).</summary>
+        public int SemesterNumber { get; set; } = 1;
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
     }

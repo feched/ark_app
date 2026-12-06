@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace API_ARK.DTOs
 {
     public class ScheduleLessonDto
@@ -25,6 +27,7 @@ namespace API_ARK.DTOs
         public int GroupId { get; set; }
         public string GroupNumber { get; set; } = string.Empty;
         public string CorpusName { get; set; } = string.Empty;
+        public int SemesterNumber { get; set; }
         public bool IsReplacement { get; set; }
     }
 
@@ -80,6 +83,59 @@ namespace API_ARK.DTOs
         public int TeacherId { get; set; }
         public int CabinetId { get; set; }
         public int DisciplineId { get; set; }
+        public int SemesterNumber { get; set; } = 1;
+    }
+
+    /// <summary>Остаток часов по дисциплине учебного плана.</summary>
+    public class RemainingHoursDto
+    {
+        public int GroupId { get; set; }
+        public int DisciplineId { get; set; }
+        public int SemesterNumber { get; set; }
+        public bool HasPlan { get; set; }
+
+        [JsonPropertyName("planned")]
+        public int PlannedHours { get; set; }
+
+        [JsonPropertyName("scheduled")]
+        public int ScheduledHours { get; set; }
+
+        [JsonPropertyName("remaining")]
+        public int RemainingHours { get; set; }
+
+        public int LessonsScheduled { get; set; }
+        public int LessonsRemaining { get; set; }
+        public int HoursPerLesson { get; set; }
+    }
+
+    /// <summary>Дисциплина плана, доступная для выбранной группы и семестра.</summary>
+    public class ScheduleCurriculumDisciplineDto
+    {
+        public int DisciplineId { get; set; }
+        public string DisciplineName { get; set; } = string.Empty;
+
+        [JsonPropertyName("planned")]
+        public int PlannedHours { get; set; }
+
+        [JsonPropertyName("scheduled")]
+        public int ScheduledHours { get; set; }
+
+        [JsonPropertyName("remaining")]
+        public int RemainingHours { get; set; }
+
+        public int LessonsScheduled { get; set; }
+        public int LessonsRemaining { get; set; }
+    }
+
+    /// <summary>Учебный план группы на семестр для редактора расписания.</summary>
+    public class ScheduleCurriculumDto
+    {
+        public bool HasPlan { get; set; }
+        public int? CurriculumId { get; set; }
+        public string? CurriculumName { get; set; }
+        public int SemesterNumber { get; set; }
+        public int HoursPerLesson { get; set; }
+        public List<ScheduleCurriculumDisciplineDto> Disciplines { get; set; } = new();
     }
 
     public class ScheduleConflictDto
