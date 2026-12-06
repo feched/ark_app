@@ -17,6 +17,7 @@ namespace ARK_Infrastructure.Data
         public DbSet<User> Users => Set<User>();
         public DbSet<UserSession> UserSessions => Set<UserSession>();
         public DbSet<Group> Groups => Set<Group>();
+        public DbSet<Subgroup> Subgroups => Set<Subgroup>();
         public DbSet<Corpus> Corpus => Set<Corpus>();
         public DbSet<Course> Courses => Set<Course>();
         public DbSet<Specialization> Specializations => Set<Specialization>();
@@ -135,6 +136,27 @@ namespace ARK_Infrastructure.Data
                 entity.HasOne(d => d.Corpus).WithMany().HasForeignKey(d => d.CorpusId);
                 entity.HasOne(d => d.Specialization).WithMany().HasForeignKey(d => d.SpecializationId);
                 entity.HasOne(d => d.Course).WithMany().HasForeignKey(d => d.CourseId);
+            });
+
+            // Маппинг таблицы subgroup (подгруппы внутри группы).
+            modelBuilder.Entity<Subgroup>(entity =>
+            {
+                entity.ToTable("subgroup");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_subgroup");
+                entity.Property(e => e.GroupId).HasColumnName("group_");
+                entity.Property(e => e.NumberSubgroup)
+                      .HasColumnName("num_subgroup")
+                      .HasMaxLength(256);
+
+                entity.HasOne(e => e.Group)
+                      .WithMany()
+                      .HasForeignKey(e => e.GroupId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => new { e.GroupId, e.NumberSubgroup })
+                      .IsUnique()
+                      .HasDatabaseName("ux_subgroup_group_number");
             });
 
             // Маппинг таблицы corpus

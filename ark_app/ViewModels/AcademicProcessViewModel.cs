@@ -14,6 +14,7 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     private readonly IApiClient _api;
 
     [ObservableProperty] private ObservableCollection<GroupDto> _groups = new();
+    [ObservableProperty] private ObservableCollection<SubgroupDto> _subgroups = new();
     [ObservableProperty] private ObservableCollection<CorpusDto> _corpuses = new();
     [ObservableProperty] private ObservableCollection<CourseDto> _courses = new();
     [ObservableProperty] private ObservableCollection<SpecializationDto> _specializations = new();
@@ -27,6 +28,20 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [ObservableProperty] private CorpusDto? _groupCorpus;
     [ObservableProperty] private CourseDto? _groupCourse;
     [ObservableProperty] private SpecializationDto? _groupSpecialization;
+
+    // Подгруппы
+    [ObservableProperty] private SubgroupDto? _selectedSubgroup;
+    [ObservableProperty] private bool _isSubgroupEditorOpen;
+    [ObservableProperty] private int? _editingSubgroupId;
+    [ObservableProperty] private GroupDto? _subgroupGroup;
+    [ObservableProperty] private string _subgroupNumber = string.Empty;
+
+    // Специализации
+    [ObservableProperty] private SpecializationDto? _selectedSpecialization;
+    [ObservableProperty] private bool _isSpecializationEditorOpen;
+    [ObservableProperty] private int? _editingSpecializationId;
+    [ObservableProperty] private string _specializationCode = string.Empty;
+    [ObservableProperty] private string _specializationName = string.Empty;
 
     // Дисциплины
     [ObservableProperty] private DisciplineDto? _selectedDiscipline;
@@ -47,6 +62,7 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
         try
         {
             var groups = await _api.GetGroupsAsync() ?? new();
+            var subgroups = await _api.GetSubgroupsAsync() ?? new();
             var corpuses = await _api.GetCorpusesAsync() ?? new();
             var courses = await _api.GetCoursesAsync() ?? new();
             var specializations = await _api.GetSpecializationsAsync() ?? new();
@@ -55,6 +71,10 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
             Groups.Clear();
             foreach (var group in groups)
                 Groups.Add(group);
+
+            Subgroups.Clear();
+            foreach (var subgroup in subgroups)
+                Subgroups.Add(subgroup);
 
             Corpuses.Clear();
             foreach (var corpus in corpuses)
@@ -73,6 +93,8 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
                 Disciplines.Add(discipline);
 
             SelectedGroup = null;
+            SelectedSubgroup = null;
+            SelectedSpecialization = null;
             SelectedDiscipline = null;
         }
         finally
@@ -162,6 +184,170 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
             async () =>
             {
                 var result = await _api.DeleteAsync("groups", group.Id, cascade: true);
+                if (result.Success)
+                    await LoadAsync();
+                return result.Success;
+            });
+    }
+
+    // --- Подгруппы ---
+
+    [RelayCommand]
+    private void AddSubgroup()
+    {
+        ErrorMessage = null;
+        EditingSubgroupId = null;
+        SubgroupNumber = string.Empty;
+        SubgroupGroup = Groups.FirstOrDefault();
+        IsSubgroupEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void EditSubgroup()
+    {
+        if (SelectedSubgroup is null)
+            return;
+
+        ErrorMessage = null;
+        EditingSubgroupId = SelectedSubgroup.Id;
+        SubgroupNumber = SelectedSubgroup.NumberSubgroup;
+        SubgroupGroup = Groups.FirstOrDefault(g => g.Id == SelectedSubgroup.GroupId);
+        IsSubgroupEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelSubgroup() => IsSubgroupEditorOpen = false;
+
+    [RelayCommand]
+    private async Task SaveSubgroupAsync()
+    {
+        if (SubgroupGroup is null)
+        {
+            ErrorMessage = "Выберите группу";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(SubgroupNumber))
+        {
+            ErrorMessage = "Номер подгруппы обязателен";
+            return;
+        }
+
+        var request = new SubgroupRequest
+        {
+            GroupId = SubgroupGroup.Id,
+            NumberSubgroup = SubgroupNumber.Trim()
+        };
+
+        var result = EditingSubgroupId.HasValue
+            ? await _api.UpdateSubgroupAsync(EditingSubgroupId.Value, request)
+            : await _api.CreateSubgroupAsync(request);
+
+        if (!result.Success)
+        {
+            ErrorMessage = result.Error;
+            return;
+        }
+
+        IsSubgroupEditorOpen = false;
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteSubgroupAsync()
+    {
+        if (SelectedSubgroup is null)
+            return;
+
+        var subgroup = SelectedSubgroup;
+        await RequestDeleteAsync(
+            "Подгруппа",
+            subgroup.DisplayName,
+            () => _api.GetDependenciesAsync("subgroups", subgroup.Id),
+            async () =>
+            {
+                var result = await _api.DeleteAsync("subgroups", subgroup.Id, cascade: true);
+                if (result.Success)
+                    await LoadAsync();
+                return result.Success;
+            });
+    }
+
+    // --- Специализации ---
+
+    [RelayCommand]
+    private void AddSpecialization()
+    {
+        ErrorMessage = null;
+        EditingSpecializationId = null;
+        SpecializationCode = string.Empty;
+        SpecializationName = string.Empty;
+        IsSpecializationEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void EditSpecialization()
+    {
+        if (SelectedSpecialization is null)
+            return;
+
+        ErrorMessage = null;
+        EditingSpecializationId = SelectedSpecialization.Id;
+        SpecializationCode = SelectedSpecialization.CodeSpecialization;
+        SpecializationName = SelectedSpecialization.NameSpecialization;
+        IsSpecializationEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelSpecialization() => IsSpecializationEditorOpen = false;
+
+    [RelayCommand]
+    private async Task SaveSpecializationAsync()
+    {
+        if (string.IsNullOrWhiteSpace(SpecializationCode))
+        {
+            ErrorMessage = "Код специализации обязателен";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(SpecializationName))
+        {
+            ErrorMessage = "Название специализации обязательно";
+            return;
+        }
+
+        var request = new SpecializationRequest
+        {
+            CodeSpecialization = SpecializationCode.Trim(),
+            NameSpecialization = SpecializationName.Trim()
+        };
+
+        var result = EditingSpecializationId.HasValue
+            ? await _api.UpdateSpecializationAsync(EditingSpecializationId.Value, request)
+            : await _api.CreateSpecializationAsync(request);
+
+        if (!result.Success)
+        {
+            ErrorMessage = result.Error;
+            return;
+        }
+
+        IsSpecializationEditorOpen = false;
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteSpecializationAsync()
+    {
+        if (SelectedSpecialization is null)
+            return;
+
+        var specialization = SelectedSpecialization;
+        await RequestDeleteAsync(
+            "Специализация",
+            specialization.DisplayName,
+            () => _api.GetDependenciesAsync("specializations", specialization.Id),
+            async () =>
+            {
+                var result = await _api.DeleteAsync("specializations", specialization.Id, cascade: true);
                 if (result.Success)
                     await LoadAsync();
                 return result.Success;

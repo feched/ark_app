@@ -16,6 +16,7 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
     [ObservableProperty] private ObservableCollection<BuildingDto> _buildings = new();
     [ObservableProperty] private ObservableCollection<CabinetDto> _cabinets = new();
     [ObservableProperty] private ObservableCollection<LessonTimeDto> _lessons = new();
+    [ObservableProperty] private ObservableCollection<CabinetTypeDto> _cabinetTypes = new();
 
     // Корпуса
     [ObservableProperty] private BuildingDto? _selectedBuilding;
@@ -30,7 +31,7 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
     [ObservableProperty] private int? _editingCabinetId;
     [ObservableProperty] private string _cabinetNumber = string.Empty;
     [ObservableProperty] private BuildingDto? _cabinetBuilding;
-    [ObservableProperty] private int? _cabinetTypeId;
+    [ObservableProperty] private CabinetTypeDto? _cabinetType;
 
     // Звонки
     [ObservableProperty] private LessonTimeDto? _selectedLesson;
@@ -56,6 +57,7 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
             var buildings = await _api.GetBuildingsAsync() ?? new();
             var cabinets = await _api.GetCabinetsAsync() ?? new();
             var lessons = await _api.GetLessonTimesAsync() ?? new();
+            var cabinetTypes = await _api.GetCabinetTypesAsync() ?? new();
 
             Buildings.Clear();
             foreach (var building in buildings)
@@ -68,6 +70,10 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
             Lessons.Clear();
             foreach (var lesson in lessons)
                 Lessons.Add(lesson);
+
+            CabinetTypes.Clear();
+            foreach (var type in cabinetTypes)
+                CabinetTypes.Add(type);
 
             SelectedBuilding = null;
             SelectedCabinet = null;
@@ -165,7 +171,7 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
         EditingCabinetId = null;
         CabinetNumber = string.Empty;
         CabinetBuilding = Buildings.FirstOrDefault();
-        CabinetTypeId = null;
+        CabinetType = CabinetTypes.FirstOrDefault();
         IsCabinetEditorOpen = true;
     }
 
@@ -179,7 +185,7 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
         EditingCabinetId = SelectedCabinet.Id;
         CabinetNumber = SelectedCabinet.NumCab;
         CabinetBuilding = Buildings.FirstOrDefault(b => b.Id == SelectedCabinet.CorpusId);
-        CabinetTypeId = SelectedCabinet.TypeCabinetId;
+        CabinetType = CabinetTypes.FirstOrDefault(t => t.Id == SelectedCabinet.TypeCabinetId);
         IsCabinetEditorOpen = true;
     }
 
@@ -199,7 +205,7 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
         {
             NumCab = CabinetNumber.Trim(),
             CorpusId = CabinetBuilding?.Id,
-            TypeCabinetId = CabinetTypeId
+            TypeCabinetId = CabinetType?.Id
         };
 
         var result = EditingCabinetId.HasValue

@@ -72,6 +72,18 @@ namespace API_ARK.DTOs
         public string NameDiscipline { get; set; } = string.Empty;
     }
 
+    public class SpecializationRequest
+    {
+        public string CodeSpecialization { get; set; } = string.Empty;
+        public string NameSpecialization { get; set; } = string.Empty;
+    }
+
+    public class SubgroupRequest
+    {
+        public int GroupId { get; set; }
+        public string NumberSubgroup { get; set; } = string.Empty;
+    }
+
     public class LessonTimeRequest
     {
         public int CorpusId { get; set; }

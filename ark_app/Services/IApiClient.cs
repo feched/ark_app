@@ -52,6 +52,16 @@ public interface IApiClient
     Task<ApiResult> CreateDisciplineAdminAsync(DisciplineRequest request);
     Task<ApiResult> UpdateDisciplineAsync(int id, DisciplineRequest request);
 
+    // M4: специализации, подгруппы и типы кабинетов
+    Task<ApiResult> CreateSpecializationAsync(SpecializationRequest request);
+    Task<ApiResult> UpdateSpecializationAsync(int id, SpecializationRequest request);
+
+    Task<List<SubgroupDto>?> GetSubgroupsAsync(int? groupId = null);
+    Task<ApiResult> CreateSubgroupAsync(SubgroupRequest request);
+    Task<ApiResult> UpdateSubgroupAsync(int id, SubgroupRequest request);
+
+    Task<List<CabinetTypeDto>?> GetCabinetTypesAsync();
+
     Task<List<CurriculumDto>?> GetCurriculaAsync();
     Task<CurriculumDetailDto?> GetCurriculumAsync(int id);
     Task<ApiResult> CreateCurriculumAsync(CurriculumRequest request);

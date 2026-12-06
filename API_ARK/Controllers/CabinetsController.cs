@@ -44,6 +44,15 @@ namespace API_ARK.Controllers
             return Ok(cabinets);
         }
 
+        [AllowAnonymous]
+        [HttpGet("types")]
+        public async Task<IActionResult> GetTypes() =>
+            Ok(await _db.TypeCabinets
+                .AsNoTracking()
+                .OrderBy(t => t.NameTypeCabinet)
+                .Select(t => new { t.Id, t.NameTypeCabinet })
+                .ToListAsync());
+
         [Authorize(Roles = "Admin")]
         [HttpGet("{id:int}/dependencies")]
         public async Task<IActionResult> GetDependencies(int id)

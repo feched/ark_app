@@ -215,6 +215,118 @@ public class AdminApiTests
     }
 
     [Fact]
+    public async Task Schedule_Create_IsAllowedForAdmin()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+
+        using var client = ApiTestHelpers.CreateClient(factory);
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var response = await client.PostAsJsonAsync("api/schedule", new
+        {
+            DayOfWeek = 1,
+            LessonId = seed.Lesson1Id,
+            GroupId = seed.Group1Id,
+            TeacherId = seed.Teacher1Id,
+            CabinetId = seed.Cabinet1Id,
+            DisciplineId = seed.Discipline1Id
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.True(await db.ScheduleEntries.AnyAsync(e =>
+            e.GroupId == seed.Group1Id &&
+            e.LessonId == seed.Lesson1Id &&
+            e.DayOfWeek == 1));
+    }
+
+    [Fact]
+    public async Task Specializations_Crud_WorksForAdmin()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var created = await client.PostAsJsonAsync("api/specializations", new
+        {
+            CodeSpecialization = "23.02.06",
+            NameSpecialization = "Организация перевозок и управление на транспорте"
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var createdJson = await ApiTestHelpers.ReadJsonAsync(created);
+        var specializationId = createdJson.GetProperty("id").GetInt32();
+
+        var list = await client.GetFromJsonAsync<List<SpecializationRow>>("api/specializations");
+        Assert.NotNull(list);
+        Assert.Contains(list!, s => s.Id == specializationId && s.CodeSpecialization == "23.02.06");
+
+        var update = await client.PutAsJsonAsync($"api/specializations/{specializationId}", new
+        {
+            CodeSpecialization = "23.02.06",
+            NameSpecialization = "Организация перевозок"
+        });
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+
+        var dependencies = await client.GetFromJsonAsync<DependencyInfoDto>(
+            $"api/specializations/{specializationId}/dependencies");
+        Assert.NotNull(dependencies);
+        Assert.Equal(0, dependencies!.Count);
+
+        var deleted = await client.DeleteAsync($"api/specializations/{specializationId}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+    }
+
+    [Fact]
+    public async Task Subgroups_Crud_WorksForAdmin()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+
+        using var client = ApiTestHelpers.CreateClient(factory);
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var created = await client.PostAsJsonAsync("api/subgroups", new
+        {
+            GroupId = seed.Group1Id,
+            NumberSubgroup = "1"
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var createdJson = await ApiTestHelpers.ReadJsonAsync(created);
+        var subgroupId = createdJson.GetProperty("id").GetInt32();
+
+        var list = await client.GetFromJsonAsync<List<SubgroupRow>>(
+            $"api/subgroups?groupId={seed.Group1Id}");
+        Assert.NotNull(list);
+        Assert.Contains(list!, s =>
+            s.Id == subgroupId &&
+            s.GroupId == seed.Group1Id &&
+            s.NumberSubgroup == "1");
+
+        var update = await client.PutAsJsonAsync($"api/subgroups/{subgroupId}", new
+        {
+            GroupId = seed.Group1Id,
+            NumberSubgroup = "2"
+        });
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+
+        var deleted = await client.DeleteAsync($"api/subgroups/{subgroupId}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False(await db.Subgroups.AnyAsync(s => s.Id == subgroupId));
+    }
+
+    [Fact]
     public async Task Curricula_Create_AddItem_AndCascadeDelete()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
@@ -345,5 +457,19 @@ public class AdminApiTests
     {
         public int Id { get; set; }
         public string NameDiscipline { get; set; } = string.Empty;
+    }
+
+    private sealed class SpecializationRow
+    {
+        public int Id { get; set; }
+        public string CodeSpecialization { get; set; } = string.Empty;
+        public string NameSpecialization { get; set; } = string.Empty;
+    }
+
+    private sealed class SubgroupRow
+    {
+        public int Id { get; set; }
+        public int GroupId { get; set; }
+        public string NumberSubgroup { get; set; } = string.Empty;
     }
 }

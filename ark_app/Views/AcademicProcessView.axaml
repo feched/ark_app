@@ -11,7 +11,7 @@
                 <StackPanel Spacing="4">
                     <TextBlock Classes="pageTitle" Text="Учебный процесс" />
                     <TextBlock Classes="muted" FontSize="12"
-                               Text="Группы и учебные дисциплины" />
+                               Text="Группы, подгруппы, дисциплины и специализации" />
                 </StackPanel>
                 <Button Grid.Column="1" Classes="secondary" Content="Обновить"
                         Command="{Binding LoadCommand}" VerticalAlignment="Center" />
@@ -56,6 +56,34 @@
                     </Grid>
                 </TabItem>
 
+                <!-- Подгруппы -->
+                <TabItem Header="Подгруппы">
+                    <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                            <Button Classes="primary" Content="Добавить подгруппу"
+                                    Command="{Binding AddSubgroupCommand}" />
+                            <Button Classes="secondary" Content="Изменить"
+                                    Command="{Binding EditSubgroupCommand}" />
+                            <Button Classes="secondary" Content="Удалить"
+                                    Command="{Binding DeleteSubgroupCommand}" />
+                        </StackPanel>
+
+                        <Border Grid.Row="1" Classes="card" ClipToBounds="True">
+                            <DataGrid ItemsSource="{Binding Subgroups}"
+                                      SelectedItem="{Binding SelectedSubgroup, Mode=TwoWay}"
+                                      IsReadOnly="True" AutoGenerateColumns="False"
+                                      GridLinesVisibility="Horizontal">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Группа"
+                                                        Binding="{Binding GroupNumber}" Width="*" />
+                                    <DataGridTextColumn Header="Подгруппа"
+                                                        Binding="{Binding NumberSubgroup}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
                 <!-- Дисциплины -->
                 <TabItem Header="Дисциплины">
                     <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
@@ -76,6 +104,34 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Дисциплина"
                                                         Binding="{Binding NameDiscipline}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- Специализации -->
+                <TabItem Header="Специализации">
+                    <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                            <Button Classes="primary" Content="Добавить специальность"
+                                    Command="{Binding AddSpecializationCommand}" />
+                            <Button Classes="secondary" Content="Изменить"
+                                    Command="{Binding EditSpecializationCommand}" />
+                            <Button Classes="secondary" Content="Удалить"
+                                    Command="{Binding DeleteSpecializationCommand}" />
+                        </StackPanel>
+
+                        <Border Grid.Row="1" Classes="card" ClipToBounds="True">
+                            <DataGrid ItemsSource="{Binding Specializations}"
+                                      SelectedItem="{Binding SelectedSpecialization, Mode=TwoWay}"
+                                      IsReadOnly="True" AutoGenerateColumns="False"
+                                      GridLinesVisibility="Horizontal">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Код"
+                                                        Binding="{Binding CodeSpecialization}" Width="*" />
+                                    <DataGridTextColumn Header="Название"
+                                                        Binding="{Binding NameSpecialization}" Width="3*" />
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Border>
@@ -151,6 +207,63 @@
                                 Command="{Binding CancelDisciplineCommand}" />
                         <Button Classes="primary" Content="Сохранить"
                                 Command="{Binding SaveDisciplineCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Редактор подгруппы -->
+        <Grid IsVisible="{Binding IsSubgroupEditorOpen}" Background="#99000000">
+            <Border Classes="card" MaxWidth="440" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Подгруппа" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Группа" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Groups}"
+                                  SelectedItem="{Binding SubgroupGroup}"
+                                  DisplayMemberBinding="{Binding NumberGroup}"
+                                  HorizontalAlignment="Stretch" Height="40" />
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Номер подгруппы" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding SubgroupNumber}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelSubgroupCommand}" />
+                        <Button Classes="primary" Content="Сохранить"
+                                Command="{Binding SaveSubgroupCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Редактор специализации -->
+        <Grid IsVisible="{Binding IsSpecializationEditorOpen}" Background="#99000000">
+            <Border Classes="card" MaxWidth="480" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Специализация" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Код (например, 23.02.06)" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding SpecializationCode}" />
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Название" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding SpecializationName}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelSpecializationCommand}" />
+                        <Button Classes="primary" Content="Сохранить"
+                                Command="{Binding SaveSpecializationCommand}" />
                     </StackPanel>
                 </StackPanel>
             </Border>

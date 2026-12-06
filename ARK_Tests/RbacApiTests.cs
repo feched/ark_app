@@ -206,5 +206,19 @@ public class RbacApiTests
                 SpecializationId = 1,
                 Year = 2026
             })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync("api/specializations", new
+            {
+                CodeSpecialization = "23.02.06",
+                NameSpecialization = "Тестовая"
+            })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync("api/subgroups", new
+            {
+                GroupId = 1,
+                NumberSubgroup = "1"
+            })).StatusCode);
     }
 }
