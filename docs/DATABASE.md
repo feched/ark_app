@@ -10,7 +10,7 @@
 
 ## 2. Текущая схема
 
-На данный момент модель содержит двенадцать сущностей: справочники, пользователей и сессии, а также звонки (`lessons`) и недельную сетку расписания (`schedule_entry`).
+На данный момент модель содержит пятнадцать сущностей: справочники, пользователей и сессии, звонки (`lessons`) и недельную сетку расписания (`schedule_entry`), а также нормализованный учебный план (`curriculum`, `curriculum_item`, `semester_load`).
 
 ```mermaid
 erDiagram
@@ -27,6 +27,10 @@ erDiagram
     users ||--o{ schedule_entry : "teacher"
     cabinet ||--o{ schedule_entry : "cabinet"
     discipline ||--o{ schedule_entry : "discipline"
+    specialization ||--o{ curriculum : "specialization"
+    curriculum ||--o{ curriculum_item : "curriculum"
+    discipline ||--o{ curriculum_item : "discipline"
+    curriculum_item ||--o{ semester_load : "curriculum_item"
 
     roles {
         int id_role PK
@@ -109,6 +113,25 @@ erDiagram
         timestamp created_at
         timestamp updated_at
     }
+    curriculum {
+        int id_curriculum PK
+        int specialization FK
+        int year
+        varchar name
+        timestamp created_at
+    }
+    curriculum_item {
+        int id_curriculum_item PK
+        int curriculum FK
+        int discipline FK
+        int idx
+    }
+    semester_load {
+        int id_semester_load PK
+        int curriculum_item FK
+        int semester_number
+        int hours
+    }
 ```
 
 ### 2.1. Соответствие сущностей и таблиц
@@ -127,6 +150,9 @@ erDiagram
 | `Discipline` | `discipline` | `ARK_Domain` |
 | `Lesson` | `lessons` | `ARK_Domain` |
 | `ScheduleEntry` | `schedule_entry` | `ARK_Domain` |
+| `Curriculum` | `curriculum` | `ARK_Domain` |
+| `CurriculumItem` | `curriculum_item` | `ARK_Domain` |
+| `SemesterLoad` | `semester_load` | `ARK_Domain` |
 
 ### 2.2. Миграции
 
@@ -138,6 +164,7 @@ erDiagram
 | `AlignCabinetSchema` | Приводит `cabinet` к целевой схеме, создаёт `type_cabinet`, добавляет `corpus.description` |
 | `AddUserSessions` | Идемпотентно создаёт `users`, `roles`, `user_session`; добавляет `remember_me`, `revoked_at`, `replaced_by_token_hash`, индексы |
 | `AddScheduleModule` | Идемпотентно создаёт `schedule_entry`, приводит `lessons` к модели звонков, добавляет уникальный индекс слота |
+| `AddAdminArea` | Идемпотентно превращает legacy `curriculum` в заголовок плана, создаёт `curriculum_item` и `semester_load` |
 
 > **Важно:** миграция `AddUserSessions` рассчитана и на чистую базу, и на базу с уже существующими таблицами `users`/`roles` из исходной схемы. На чистой базе после `dotnet ef database update` таблицы аутентификации уже существуют, но пусты. Демонстрационные пользователи создаются скриптом `scripts/seed_demo_users.sql`.
 
@@ -153,6 +180,16 @@ erDiagram
 - Миграция идемпотентна: `lessons` уже существует в исходной БД, поэтому `Up` создаёт только недостающие объекты, а `Down` намеренно не удаляет `lessons`.
 
 Демонстрационные данные: `scripts/seed_bell_schedule.sql` (звонки по корпусам) и `scripts/seed_schedule_demo.sql` (преподаватели, аудитории, дисциплины и 175 пар).
+
+### 2.4. Учебные планы M3
+
+Исходная таблица `curriculum` была плоским списком «корпус + курс + специальность + дисциплина + семестр + часы» и на момент M3 была пуста. Миграция `AddAdminArea` переиспользует её как заголовок плана и выносит строки в две нормализованные таблицы.
+
+- `curriculum` — специальность (`specialization`), год набора (`year`), необязательное название (`name`), дата создания (`created_at`). Старые колонки `corpus`, `course`, `discipline`, `semester_number`, `quantity_hours` удаляются.
+- `curriculum_item` — строка плана: ссылка на `curriculum`, дисциплина и порядковый номер `idx`. Уникальный индекс `(curriculum, idx)` и проверка уникальности дисциплины в плане выполняются приложением.
+- `semester_load` — часы строки плана по семестру (1–12). Уникальный индекс `(curriculum_item, semester_number)`.
+- Внешние ключи: `curriculum → specialization`, `curriculum_item → curriculum/discipline`, `semester_load → curriculum_item`.
+- Миграция идемпотентна: на существующей БД она добавляет недостающие колонки/таблицы, на чистой — создаёт целевую схему. `Down` возвращает плоскую структуру `curriculum`, не удаляя таблицу.
 
 ## 3. Целевая схема
 
@@ -191,7 +228,7 @@ erDiagram
 
 | Таблица | Назначение |
 |---|---|
-| `curriculum` | Учебный план |
+| `curriculum` | Учебный план: заголовок (M3), строки `curriculum_item`, часы `semester_load` |
 | `workload` | Нагрузка преподавателя |
 | `schedule_version` | Версии расписания |
 | `schedule` | Занятия расписания (целевая таблица; M2 использует `schedule_entry`) |
@@ -199,7 +236,7 @@ erDiagram
 | `status_note` | Статусы уведомлений |
 | `note` | Уведомления |
 
-> Фактическая реализация M2 хранит недельную сетку в `schedule_entry`, а не в `schedule`. Таблицы `schedule`, `schedule_version`, `workload` и `replacement` пока не используются и зарезервированы под версионность и замены.
+> Фактическая реализация M2 хранит недельную сетку в `schedule_entry`, а не в `schedule`. Таблицы `schedule`, `schedule_version`, `workload` и `replacement` пока не используются и зарезервированы под версионность и замены. Учебный план реализован в нормализованном виде: `curriculum` → `curriculum_item` → `semester_load`.
 
 ### 3.4. Целевые индексы
 
@@ -274,8 +311,9 @@ users    1 ── N note (sender / recipient)
 
 ## 7. Известные ограничения
 
-- Реализована только недельная сетка M2 (`schedule_entry`); версии, публикация, замены, нагрузка и уведомления пока отсутствуют.
+- Реализована только недельная сетка M2 (`schedule_entry`); версии, публикация, замены и уведомления пока отсутствуют.
 - Накладки преподавателя и аудитории проверяются в коде, а не ограничениями БД. Уникальный индекс гарантирует только отсутствие двух пар у группы в одном слоте.
+- Учебный план хранит часы по семестрам, но не связан с `workload` и преподавателями.
 - Не все внешние ключи и уникальные ограничения целевой схемы реализованы.
 - `login` в EF-модели не помечен как уникальный (в SQL-скрипте и миграции уникальность добавлена).
 - `Group.YearAdmission` хранится как `timestamp`, в целевой схеме — `date`.

@@ -11,7 +11,7 @@
 | Swagger (Development) | `https://localhost:7015/swagger` |
 | Версия API | Пока без префикса; целевое соглашение — `/api/v1/...` |
 
-Публично доступны только чтение групп и lookup-справочники — они нужны экрану общего расписания. Остальные справочники требуют JWT с ролью `Methodologist` или `Admin`.
+Публично доступны чтение групп, список корпусов и lookup-справочники — они нужны экрану общего расписания. Чтение кабинетов и дисциплин требует JWT с ролью `Methodologist` или `Admin`. Все изменения справочных данных, управление пользователями и учебные планы доступны только роли `Admin`.
 
 ## 2. Аутентификация
 
@@ -98,9 +98,17 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | Метод | Endpoint | Доступ |
 |---|---|---|
 | GET | `/api/groups` | Анонимно |
-| POST | `/api/groups` | `Methodologist`, `Admin` |
-| GET/POST | `/api/cabinets` | `Methodologist`, `Admin` |
-| GET/POST | `/api/disciplines` | `Methodologist`, `Admin` |
+| POST/PUT/DELETE | `/api/groups` | `Admin` |
+| GET | `/api/buildings`, `/api/buildings/{id}` | Анонимно |
+| POST/PUT/DELETE | `/api/buildings` | `Admin` |
+| GET | `/api/cabinets`, `/api/disciplines` | `Methodologist`, `Admin` |
+| POST/PUT/DELETE | `/api/cabinets`, `/api/disciplines` | `Admin` |
+| GET | `/api/lessontimes` | `Methodologist`, `Admin` |
+| POST/PUT/DELETE | `/api/lessontimes` | `Admin` |
+| GET | `/api/users`, `/api/users/roles` | `Admin` |
+| POST/PUT/DELETE | `/api/users` | `Admin` |
+| GET/POST/PUT/DELETE | `/api/curricula` | `Admin` |
+| GET | `/api/{entity}/{id}/dependencies` | `Admin` |
 | GET | `/api/lookups/corpuses` | Анонимно |
 | GET | `/api/lookups/courses` | Анонимно |
 | GET | `/api/lookups/specializations` | Анонимно |
@@ -124,9 +132,12 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
     "id": 1,
     "numberGroup": "101",
     "corpusId": 1,
+    "corpusName": "Корпус 1",
     "courseId": 1,
     "courseName": "1 курс",
-    "specializationName": "Информационные системы и программирование"
+    "specializationId": 3,
+    "specializationName": "Информационные системы и программирование",
+    "yearAdmission": "2026-09-01T00:00:00Z"
   }
 ]
 ```
@@ -143,9 +154,12 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
   "numberGroup": "101",
   "corpusId": 1,
   "specializationId": 3,
-  "courseId": 1
+  "courseId": 1,
+  "yearAdmission": "2026-09-01T00:00:00Z"
 }
 ```
+
+`yearAdmission` необязателен: если не передан, используется текущая дата.
 
 **Ответ `200 OK`**
 
@@ -156,7 +170,15 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 }
 ```
 
-**Ошибка `400 Bad Request`** — ошибка валидации или БД.
+**Ошибка `400 Bad Request`** — ошибка валидации: пустой номер, несуществующий корпус/курс/специальность или дубликат номера группы.
+
+#### PUT `/api/groups/{id}`
+
+Тело запроса совпадает с `POST`. Ответ `200 OK` — `{ "id": 1 }`.
+
+#### DELETE `/api/groups/{id}?cascade=true`
+
+Удаляет группу. Если у группы есть уроки в расписании, без `cascade=true` возвращается `409` с информацией о зависимостях; с `cascade=true` уроки удаляются вместе с группой. Ответ `204 No Content`.
 
 ### 3.2. Кабинеты
 
@@ -169,11 +191,15 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
   {
     "id": 1,
     "numCab": "101",
+    "corpusId": 1,
     "corpusName": "Корпус 1",
+    "typeCabinetId": 2,
     "typeName": "Лаборатория"
   }
 ]
 ```
+
+Необязательный query-параметр `corpusId` ограничивает список кабинетами одного корпуса.
 
 #### POST `/api/cabinets`
 
@@ -181,11 +207,21 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 ```json
 {
-  "numCab": "101"
+  "numCab": "101",
+  "corpusId": 1,
+  "typeCabinetId": 2
 }
 ```
 
-**Ответ `200 OK`** — созданная сущность.
+**Ответ `200 OK`** — созданная сущность. `corpusId` и `typeCabinetId` могут быть `null` или `0`.
+
+#### PUT `/api/cabinets/{id}`
+
+Тело запроса совпадает с `POST`. Ответ `200 OK` — обновлённая сущность.
+
+#### DELETE `/api/cabinets/{id}?cascade=true`
+
+Удаляет кабинет. Без `cascade=true` при наличии уроков в расписании возвращается `409`; с каскадом уроки удаляются. Ответ `204 No Content`.
 
 ### 3.3. Дисциплины
 
@@ -214,7 +250,46 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 **Ответ `200 OK`** — созданная сущность.
 
-### 3.4. Lookup-данные
+#### PUT `/api/disciplines/{id}`
+
+Тело запроса совпадает с `POST`. Название должно быть уникальным. Ответ `200 OK` — обновлённая сущность.
+
+#### DELETE `/api/disciplines/{id}?cascade=true`
+
+Удаляет дисциплину. Если она используется в расписании или учебных планах, без `cascade=true` возвращается `409`; с каскадом связанные уроки, строки планов и семестровые нагрузки удаляются. Ответ `204 No Content`.
+
+### 3.4. Корпуса
+
+#### GET `/api/buildings`
+
+Публичный список корпусов с количеством связанных групп, кабинетов и звонков.
+
+#### GET `/api/buildings/{id}`
+
+Публичные данные одного корпуса.
+
+#### POST `/api/buildings`
+
+Требуется роль `Admin`.
+
+```json
+{
+  "nameCorpus": "Корпус 1",
+  "description": "Главный корпус"
+}
+```
+
+**Ответ `201 Created`** — созданный корпус.
+
+#### PUT `/api/buildings/{id}`
+
+Тело запроса совпадает с `POST`; ответ `200 OK`.
+
+#### DELETE `/api/buildings/{id}?cascade=true`
+
+Удаляет корпус. Без `cascade=true` при наличии групп, кабинетов, звонков или уроков расписания возвращается `409`; с каскадом все связанные записи удаляются. Ответ `204 No Content`.
+
+### 3.5. Lookup-данные
 
 | Метод | Endpoint | Ответ |
 |---|---|---|
@@ -224,6 +299,29 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | GET | `/api/lookups/lessons?corpusId=1` | `[{ "id": 1, "number": "1", "timeStart": "09:00", "timeEnd": "09:45" }]` |
 | GET | `/api/lookups/teachers` | `[{ "id": 8, "fullName": "Е. А. Иванова" }]` |
 | GET | `/api/lookups/cabinets?corpusId=1` | `[{ "id": 3, "numCab": "101", "corpusId": 1, "corpusName": "...", "typeName": "..." }]` |
+
+### 3.6. Проверка зависимостей и удаление
+
+Все удаляемые сущности административного раздела поддерживают единый контракт.
+
+#### GET `/api/{entity}/{id}/dependencies`
+
+Доступно только `Admin`. Параметр `entity`: `users`, `buildings`, `lessontimes`, `groups`, `cabinets`, `disciplines`, `curricula`.
+
+**Ответ `200 OK`**
+
+```json
+{
+  "count": 3,
+  "details": "уроков в расписании: 2, строк учебных планов: 1"
+}
+```
+
+Если зависимостей нет, `count` равен `0`, а `details` — пустая строка.
+
+#### DELETE `/api/{entity}/{id}?cascade=true`
+
+Без `cascade=true` при `count > 0` возвращается `409 Conflict` с тем же телом. Клиент показывает подтверждение, после чего повторяет запрос с `cascade=true`. При успехе — `204 No Content`.
 
 ## 4. Расписание
 
@@ -407,7 +505,190 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | `404 Not Found` | Урок не найден |
 | `409 Conflict` | Накладка группы, преподавателя или аудитории |
 
-## 5. Планируемые endpoints
+## 5. Администрирование (M3)
+
+Все endpoints раздела требуют роль `Admin`; для остальных ролей возвращается `403 Forbidden`.
+
+### 5.1. Пользователи
+
+#### GET `/api/users`
+
+```json
+[
+  {
+    "id": 10,
+    "login": "ivanov",
+    "lastName": "Иванов",
+    "firstName": "Иван",
+    "patronymic": "Иванович",
+    "email": "ivanov@example.local",
+    "roleId": 3,
+    "role": "Student",
+    "createdAt": "2026-12-05T10:00:00Z",
+    "fullName": "Иванов Иван Иванович"
+  }
+]
+```
+
+#### GET `/api/users/roles`
+
+Список ролей: `{ "id", "nameRole", "description" }`. Используется формой создания пользователя.
+
+#### POST `/api/users`
+
+```json
+{
+  "login": "ivanov",
+  "password": "Passw0rd!",
+  "lastName": "Иванов",
+  "firstName": "Иван",
+  "patronymic": "Иванович",
+  "email": "ivanov@example.local",
+  "roleId": 3
+}
+```
+
+**Ответ `201 Created`** — созданный пользователь. Пароль хранится только как BCrypt-хэш.
+
+**Ошибки**
+
+| Код | Причина |
+|---|---|
+| `400 Bad Request` | Пустые обязательные поля, неизвестная роль или занятый логин (без учёта регистра) |
+
+#### PUT `/api/users/{id}`
+
+Тело совпадает с `POST`. Если `password` пустой или отсутствует, пароль не меняется. Ответ `200 OK`.
+
+#### DELETE `/api/users/{id}?cascade=true`
+
+Удаляет пользователя. Зависимости: refresh-сессии и уроки, где пользователь указан преподавателем. Без каскада при их наличии — `409`.
+
+### 5.2. Звонки
+
+#### GET `/api/lessontimes?corpusId=1`
+
+Возвращает звонки корпуса: `{ "id", "corpusId", "corpusName", "numberLesson", "timeStart", "timeEnd" }`.
+
+#### POST `/api/lessontimes`
+
+```json
+{
+  "corpusId": 1,
+  "numberLesson": "3",
+  "timeStart": "11:00",
+  "timeEnd": "11:45"
+}
+```
+
+**Ответ `201 Created`** — созданный звонок.
+
+**Проверки:** корпус существует, номер урока заполнен и уникален внутри корпуса, время в формате `HH:mm`, окончание позже начала.
+
+#### PUT `/api/lessontimes/{id}`
+
+Тело и правила совпадают с `POST`; ответ `200 OK`.
+
+#### DELETE `/api/lessontimes/{id}?cascade=true`
+
+Зависимость — уроки расписания. Без каскада при их наличии — `409`.
+
+### 5.3. Учебные планы
+
+План состоит из заголовка (`curriculum`), строк-дисциплин (`curriculum_item`) и часов по семестрам (`semester_load`).
+
+#### GET `/api/curricula`
+
+```json
+[
+  {
+    "id": 1,
+    "specializationId": 3,
+    "specializationName": "Информационные системы и программирование",
+    "year": 2026,
+    "name": "Базовый план",
+    "itemCount": 4,
+    "totalHours": 720
+  }
+]
+```
+
+#### GET `/api/curricula/{id}`
+
+Возвращает заголовок и массив `items`:
+
+```json
+{
+  "id": 1,
+  "specializationId": 3,
+  "specializationName": "Информационные системы и программирование",
+  "year": 2026,
+  "name": "Базовый план",
+  "itemCount": 1,
+  "totalHours": 180,
+  "items": [
+    {
+      "id": 5,
+      "index": 1,
+      "disciplineId": 2,
+      "disciplineName": "Математика",
+      "semesterLoads": [
+        { "id": 7, "semesterNumber": 1, "hours": 100 },
+        { "id": 8, "semesterNumber": 2, "hours": 80 }
+      ],
+      "totalHours": 180,
+      "loadsSummary": "1 сем.: 100 ч., 2 сем.: 80 ч."
+    }
+  ]
+}
+```
+
+#### POST `/api/curricula`
+
+```json
+{
+  "specializationId": 3,
+  "year": 2026,
+  "name": "Базовый план"
+}
+```
+
+Год набора — от 2000 до 2100. `name` необязателен. Ответ `201 Created` — детали плана.
+
+#### PUT `/api/curricula/{id}`
+
+Тело совпадает с `POST`; ответ `200 OK` — детали плана.
+
+#### POST `/api/curricula/{id}/items`
+
+```json
+{
+  "index": 1,
+  "disciplineId": 2,
+  "semesterLoads": [
+    { "semesterNumber": 1, "hours": 100 },
+    { "semesterNumber": 2, "hours": 80 }
+  ]
+}
+```
+
+**Ответ `201 Created`** — строка плана.
+
+**Проверки:** порядковый номер положителен и уникален в плане, дисциплина существует и ещё не добавлена, семестр — от 1 до 12, часы неотрицательны и не дублируются по семестру.
+
+#### PUT `/api/curricula/items/{itemId}`
+
+Тело совпадает с добавлением строки. Часы по семестрам заменяются целиком. Ответ `200 OK`.
+
+#### DELETE `/api/curricula/items/{itemId}`
+
+Удаляет строку и её семестровые нагрузки. Ответ `204 No Content`.
+
+#### DELETE `/api/curricula/{id}?cascade=true`
+
+Зависимости: строки плана и семестровые нагрузки. Без каскада при их наличии — `409`.
+
+## 6. Планируемые endpoints
 
 | Метод | Endpoint | Назначение |
 |---|---|---|
@@ -420,21 +701,21 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | GET | `/api/reports/cabinets` | Отчёт по занятости аудиторий |
 | GET | `/api/notifications` | Уведомления пользователя |
 
-## 6. Коды ошибок
+## 7. Коды ошибок
 
 | Код | Значение |
 |---|---|
 | `200 OK` | Успех |
-| `201 Created` | Объект создан (новый урок) |
-| `204 No Content` | Успех без тела (logout) |
-| `400 Bad Request` | Некорректные данные |
+| `201 Created` | Объект создан (урок, пользователь, звонок, учебный план, строка плана) |
+| `204 No Content` | Успех без тела (logout, удаление) |
+| `400 Bad Request` | Некорректные данные или дубликат |
 | `401 Unauthorized` | Нет, неверный или просроченный токен |
 | `403 Forbidden` | Недостаточно прав (роль не подходит) |
 | `404 Not Found` | Объект не найден |
-| `409 Conflict` | Накладка расписания (группа, преподаватель или аудитория) |
+| `409 Conflict` | Накладка расписания или связанные записи при удалении |
 | `500 Internal Server Error` | Внутренняя ошибка |
 
-## 7. Пример запроса
+## 8. Пример запроса
 
 ```bash
 # 1. Вход
