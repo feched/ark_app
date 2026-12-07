@@ -31,9 +31,11 @@
                             <Button Classes="primary" Content="Добавить группу"
                                     Command="{Binding AddGroupCommand}" />
                             <Button Classes="secondary" Content="Изменить"
-                                    Command="{Binding EditGroupCommand}" />
+                                    Command="{Binding EditGroupCommand}"
+                                    IsEnabled="{Binding HasSelectedGroup}" />
                             <Button Classes="secondary" Content="Удалить"
-                                    Command="{Binding DeleteGroupCommand}" />
+                                    Command="{Binding DeleteGroupCommand}"
+                                    IsEnabled="{Binding HasSelectedGroup}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
@@ -63,9 +65,11 @@
                             <Button Classes="primary" Content="Добавить подгруппу"
                                     Command="{Binding AddSubgroupCommand}" />
                             <Button Classes="secondary" Content="Изменить"
-                                    Command="{Binding EditSubgroupCommand}" />
+                                    Command="{Binding EditSubgroupCommand}"
+                                    IsEnabled="{Binding HasSelectedSubgroup}" />
                             <Button Classes="secondary" Content="Удалить"
-                                    Command="{Binding DeleteSubgroupCommand}" />
+                                    Command="{Binding DeleteSubgroupCommand}"
+                                    IsEnabled="{Binding HasSelectedSubgroup}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
@@ -91,9 +95,11 @@
                             <Button Classes="primary" Content="Добавить дисциплину"
                                     Command="{Binding AddDisciplineCommand}" />
                             <Button Classes="secondary" Content="Изменить"
-                                    Command="{Binding EditDisciplineCommand}" />
+                                    Command="{Binding EditDisciplineCommand}"
+                                    IsEnabled="{Binding HasSelectedDiscipline}" />
                             <Button Classes="secondary" Content="Удалить"
-                                    Command="{Binding DeleteDisciplineCommand}" />
+                                    Command="{Binding DeleteDisciplineCommand}"
+                                    IsEnabled="{Binding HasSelectedDiscipline}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
@@ -117,9 +123,11 @@
                             <Button Classes="primary" Content="Добавить специальность"
                                     Command="{Binding AddSpecializationCommand}" />
                             <Button Classes="secondary" Content="Изменить"
-                                    Command="{Binding EditSpecializationCommand}" />
+                                    Command="{Binding EditSpecializationCommand}"
+                                    IsEnabled="{Binding HasSelectedSpecialization}" />
                             <Button Classes="secondary" Content="Удалить"
-                                    Command="{Binding DeleteSpecializationCommand}" />
+                                    Command="{Binding DeleteSpecializationCommand}"
+                                    IsEnabled="{Binding HasSelectedSpecialization}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">

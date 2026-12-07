@@ -19,13 +19,19 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [ObservableProperty] private ObservableCollection<SpecializationDto> _specializations = new();
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
 
-    [ObservableProperty] private CurriculumDto? _selectedCurriculum;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedCurriculum))]
+    private CurriculumDto? _selectedCurriculum;
     [ObservableProperty] private CurriculumDetailDto? _currentDetail;
     [ObservableProperty] private ObservableCollection<CurriculumItemDto> _items = new();
-    [ObservableProperty] private CurriculumItemDto? _selectedItem;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedItem))]
+    private CurriculumItemDto? _selectedItem;
 
     public bool HasCurrentDetail => CurrentDetail is not null;
     public bool HasNoCurrentDetail => CurrentDetail is null;
+    public bool HasSelectedCurriculum => SelectedCurriculum is not null;
+    public bool HasSelectedItem => SelectedItem is not null;
 
     partial void OnCurrentDetailChanged(CurriculumDetailDto? value)
     {
