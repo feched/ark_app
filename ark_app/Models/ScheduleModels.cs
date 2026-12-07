@@ -79,6 +79,21 @@ public class TeacherDto
     public string FullName { get; set; } = string.Empty;
 }
 
+/// <summary>Личное расписание преподавателя, полученное по JWT.</summary>
+public class TeacherScheduleDto
+{
+    public int TeacherId { get; set; }
+    public string TeacherName { get; set; } = string.Empty;
+    public string TeacherFullName { get; set; } = string.Empty;
+    public List<string> Disciplines { get; set; } = new();
+    public int SemesterNumber { get; set; }
+    public string WeekStart { get; set; } = string.Empty;
+    public List<ScheduleLessonDto> Lessons { get; set; } = new();
+    public List<ScheduleDayDto> Days { get; set; } = new();
+
+    public string DisciplinesLine => string.Join(", ", Disciplines);
+}
+
 public class ScheduleEntryRequest
 {
     public int DayOfWeek { get; set; }

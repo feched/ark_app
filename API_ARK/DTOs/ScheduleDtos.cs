@@ -52,6 +52,12 @@ namespace API_ARK.DTOs
     {
         public int TeacherId { get; set; }
         public string TeacherName { get; set; } = string.Empty;
+        public string TeacherFullName { get; set; } = string.Empty;
+
+        /// <summary>Дисциплины преподавателя в выбранном семестре.</summary>
+        public List<string> Disciplines { get; set; } = new();
+
+        public int SemesterNumber { get; set; }
         public string WeekStart { get; set; } = string.Empty;
         public List<ScheduleLessonDto> Lessons { get; set; } = new();
         public List<ScheduleDayDto> Days { get; set; } = new();

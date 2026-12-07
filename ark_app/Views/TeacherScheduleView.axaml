@@ -1,0 +1,308 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="ark_app.Views.TeacherScheduleView"
+             x:DataType="vm:TeacherViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="ListBox.dayPicker">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="ListBox.dayPicker ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="#E2ECE9" />
+            <Setter Property="Background" Value="White" />
+        </Style>
+        <Style Selector="ListBox.dayPicker ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="#E4F3EF" />
+            <Setter Property="BorderBrush" Value="#0F7A6C" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style Selector="Button.weekArrow">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="#E2ECE9" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
+        </Style>
+        <Style Selector="Button.today">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#E2ECE9" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="13,0" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="14" Background="#F7FAF9">
+        <!-- Заголовок -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="4">
+                <TextBlock Text="ЛИЧНОЕ ПРОСТРАНСТВО / ПРЕПОДАВАТЕЛЬ"
+                           FontSize="9" FontWeight="SemiBold" Foreground="#7C8D89" />
+                <TextBlock Text="Моё расписание" FontSize="27" FontWeight="Bold"
+                           Foreground="{StaticResource EduInkBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{Binding TeacherFullName}" FontSize="12"
+                               Foreground="{StaticResource EduMutedBrush}" />
+                    <TextBlock Text="·" FontSize="12"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               IsVisible="{Binding HasDisciplines}" />
+                    <TextBlock Text="{Binding TeacherDisciplineLine}" FontSize="12"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               IsVisible="{Binding HasDisciplines}" />
+                </StackPanel>
+            </StackPanel>
+
+            <Button Grid.Column="1" Classes="secondary" Content="⇩  Скачать PDF"
+                    IsEnabled="False" VerticalAlignment="Top" Height="38"
+                    Padding="14,0" FontSize="11" />
+        </Grid>
+
+        <!-- Неделя и семестр -->
+        <Border Grid.Row="1" Classes="card" Padding="12,9">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding WeekLabel}" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{StaticResource EduInkBrush}" VerticalAlignment="Center"
+                           Margin="4,0,8,0" />
+                <Button Grid.Column="1" Classes="weekArrow" Content="‹"
+                        Command="{Binding PreviousWeekCommand}" />
+                <Button Grid.Column="2" Classes="weekArrow" Content="›"
+                        Command="{Binding NextWeekCommand}" />
+                <Button Grid.Column="3" Classes="today" Content="Сегодня"
+                        Command="{Binding TodayCommand}" />
+
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="Семестр" FontSize="10"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding SemesterOptions}"
+                              SelectedItem="{Binding SelectedSemester}"
+                              Width="66" Height="30" FontSize="11" />
+                    <TextBlock Text="{Binding WeekModeLabel}" FontSize="10"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Карточки дней -->
+        <ListBox Grid.Row="2" Classes="dayPicker"
+                 ItemsSource="{Binding Days}"
+                 SelectedItem="{Binding SelectedDay}">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="6" />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:TeacherDayTabViewModel">
+                    <Grid ColumnDefinitions="*,Auto" Margin="12,10">
+                        <StackPanel Spacing="5">
+                            <TextBlock Text="{Binding ShortTitle}" FontSize="10"
+                                       Foreground="{StaticResource EduMutedBrush}" />
+                            <TextBlock Text="{Binding DateText}" FontSize="21" FontWeight="SemiBold"
+                                       Foreground="{StaticResource EduInkBrush}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding CountLabel}" FontSize="9"
+                                   Foreground="{StaticResource EduMutedBrush}"
+                                   VerticalAlignment="Bottom" HorizontalAlignment="Right" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- Уроки дня и статистика -->
+        <Grid Grid.Row="3" ColumnDefinitions="*,286" ColumnSpacing="16">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding SelectedDayTitle}" FontSize="17"
+                               FontWeight="SemiBold" Foreground="{StaticResource EduInkBrush}" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedDaySummary}" FontSize="11"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               VerticalAlignment="Center" />
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="10">
+                        <ProgressBar IsIndeterminate="True" Height="3"
+                                     IsVisible="{Binding IsLoading}" />
+
+                        <Border IsVisible="{Binding HasError}" Background="#FDECEC"
+                                CornerRadius="8" Padding="12,9" BorderBrush="#F5C2BE"
+                                BorderThickness="1">
+                            <TextBlock Text="{Binding ErrorMessage}" FontSize="11"
+                                       Foreground="#B42318" TextWrapping="Wrap" />
+                        </Border>
+
+                        <Border IsVisible="{Binding IsScheduleEmpty}" Classes="card"
+                                Padding="20,26">
+                            <StackPanel Spacing="6" HorizontalAlignment="Center">
+                                <mi:MaterialIcon Kind="CalendarBlank" Width="26" Height="26"
+                                                 Foreground="#A8B8B4" />
+                                <TextBlock Text="На этот день занятий нет" FontSize="12"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding Lessons}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TeacherLessonCardViewModel">
+                                    <Border Background="{Binding Background}"
+                                            BorderBrush="{Binding BorderBrush}"
+                                            BorderThickness="1" CornerRadius="10"
+                                            Margin="0,0,0,2">
+                                        <Grid ColumnDefinitions="5,Auto,*,Auto">
+                                            <Border Background="{Binding AccentBrush}"
+                                                    CornerRadius="10,0,0,10" Width="5" />
+
+                                            <StackPanel Grid.Column="1" Margin="18,14,20,14"
+                                                        Width="66" Spacing="1">
+                                                <TextBlock Text="{Binding TimeStart}" FontSize="15"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource EduInkBrush}" />
+                                                <TextBlock Text="{Binding TimeEnd}" FontSize="11"
+                                                           Foreground="{StaticResource EduMutedBrush}" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2" Spacing="6"
+                                                        VerticalAlignment="Center"
+                                                        Margin="0,12,12,12">
+                                                <TextBlock Text="{Binding Discipline}" FontSize="14"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource EduInkBrush}"
+                                                           TextWrapping="Wrap" />
+                                                <StackPanel Orientation="Horizontal" Spacing="16">
+                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                        <mi:MaterialIcon Kind="AccountGroupOutline"
+                                                                         Width="13" Height="13"
+                                                                         Foreground="#8A9A96" />
+                                                        <TextBlock Text="{Binding GroupLabel}" FontSize="10"
+                                                                   Foreground="{StaticResource EduMutedBrush}" />
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                        <mi:MaterialIcon Kind="Door" Width="13" Height="13"
+                                                                         Foreground="#8A9A96" />
+                                                        <TextBlock Text="{Binding LocationText}" FontSize="10"
+                                                                   Foreground="{StaticResource EduMutedBrush}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="3" Spacing="8" Margin="0,12,16,12"
+                                                        HorizontalAlignment="Right">
+                                                <Border IsVisible="{Binding HasStatus}"
+                                                        Background="{Binding StatusBackground}"
+                                                        CornerRadius="6" Padding="9,4"
+                                                        HorizontalAlignment="Right">
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="9"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{Binding StatusForeground}" />
+                                                </Border>
+                                                <TextBlock Text="{Binding PairLabel}" FontSize="9"
+                                                           Foreground="{StaticResource EduMutedBrush}"
+                                                           HorizontalAlignment="Right" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border Background="#F1F6F5" CornerRadius="9" Padding="14,11"
+                                BorderBrush="#E2ECE9" BorderThickness="1">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <mi:MaterialIcon Kind="CheckCircleOutline" Width="15" Height="15"
+                                                 Foreground="{StaticResource EduTealBrush}" />
+                                <TextBlock Text="Расписание обновляется методистом. Изменения и замены появятся в следующих версиях."
+                                           FontSize="10" Foreground="{StaticResource EduMutedBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+
+            <StackPanel Grid.Column="1" Spacing="14">
+                <Border Classes="card" Padding="16">
+                    <StackPanel Spacing="13">
+                        <TextBlock Text="На этой неделе" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource EduInkBrush}" />
+
+                        <Grid ColumnDefinitions="*,*">
+                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                        VerticalAlignment="Bottom">
+                                <TextBlock Text="{Binding LessonsThisWeek}" FontSize="30"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource EduInkBrush}" />
+                                <TextBlock Text="пар" FontSize="11"
+                                           Foreground="{StaticResource EduMutedBrush}"
+                                           VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                        VerticalAlignment="Bottom">
+                                <TextBlock Text="{Binding HoursThisWeekText}" FontSize="30"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource EduInkBrush}" />
+                                <TextBlock Text="часов" FontSize="11"
+                                           Foreground="{StaticResource EduMutedBrush}"
+                                           VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                            </StackPanel>
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding DayLoads}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TeacherDayLoadViewModel">
+                                    <StackPanel Spacing="5" HorizontalAlignment="Center"
+                                                VerticalAlignment="Bottom">
+                                        <Border Height="{Binding BarHeight}" Width="24"
+                                                CornerRadius="3"
+                                                Background="{Binding Background}"
+                                                VerticalAlignment="Bottom" />
+                                        <TextBlock Text="{Binding ShortTitle}" FontSize="9"
+                                                   Foreground="{StaticResource EduMutedBrush}"
+                                                   HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="card" Padding="16">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Ближайшее занятие" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource EduInkBrush}" />
+                        <TextBlock Text="{Binding SelectedDayTitle}" FontSize="11"
+                                   Foreground="{StaticResource EduInkBrush}" />
+                        <TextBlock Text="{Binding SelectedDaySummary}" FontSize="10"
+                                   Foreground="{StaticResource EduMutedBrush}" />
+                        <ProgressBar IsVisible="{Binding IsLoading}" IsIndeterminate="True"
+                                     Height="3" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

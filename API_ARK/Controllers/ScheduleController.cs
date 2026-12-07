@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using API_ARK.DTOs;
 using ARK_Domain.Entities;
 using ARK_Domain.Services;
@@ -78,7 +79,11 @@ public class ScheduleController : ControllerBase
         });
     }
 
-    [AllowAnonymous]
+    /// <summary>
+    /// Расписание преподавателя по явному идентификатору. Доступно методисту
+    /// и администратору; сам преподаватель пользуется <c>teacher/me</c>.
+    /// </summary>
+    [Authorize(Roles = "Methodologist,Admin")]
     [HttpGet("teacher/{teacherId:int}")]
     public async Task<IActionResult> GetTeacherSchedule(
         int teacherId,
@@ -92,39 +97,32 @@ public class ScheduleController : ControllerBase
         if (teacher is null)
             return NotFound(new { message = "Преподаватель не найден" });
 
-        var weekStart = GetWeekStart(date ?? DateOnly.FromDateTime(DateTime.UtcNow));
+        return Ok(await BuildTeacherScheduleAsync(teacher, date, semester));
+    }
 
-        var entries = await _db.ScheduleEntries
+    /// <summary>
+    /// Личное расписание преподавателя. Идентификатор берётся из JWT
+    /// (<see cref="ClaimTypes.NameIdentifier"/>), поэтому подставить чужой
+    /// идентификатор в URL нельзя.
+    /// </summary>
+    [Authorize(Roles = "Teacher")]
+    [HttpGet("teacher/me")]
+    public async Task<IActionResult> GetMyTeacherSchedule(
+        [FromQuery] DateOnly? date,
+        [FromQuery] int? semester)
+    {
+        var rawId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!int.TryParse(rawId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var teacherId))
+            return Unauthorized(new { message = "Не удалось определить пользователя" });
+
+        var teacher = await _db.Users
             .AsNoTracking()
-            .Include(e => e.Lesson)
-            .Include(e => e.Group)
-            .Include(e => e.Teacher)
-            .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
-            .Include(e => e.Discipline)
-            .Where(e => e.TeacherId == teacherId &&
-                        e.DayOfWeek >= FirstStudyDay &&
-                        e.DayOfWeek <= LastStudyDay &&
-                        (!semester.HasValue || e.SemesterNumber == semester.Value))
-            .OrderBy(e => e.DayOfWeek)
-            .ThenBy(e => e.Lesson!.NumberLesson)
-            .ToListAsync();
+            .FirstOrDefaultAsync(u => u.Id == teacherId);
 
-        var lessons = entries
-            .Select(e => e.Lesson!)
-            .GroupBy(l => l.Id)
-            .Select(g => g.First())
-            .OrderBy(l => l.NumberLesson)
-            .Select(MapLesson)
-            .ToList();
+        if (teacher is null)
+            return NotFound(new { message = "Преподаватель не найден" });
 
-        return Ok(new TeacherScheduleDto
-        {
-            TeacherId = teacher.Id,
-            TeacherName = FormatTeacherName(teacher),
-            WeekStart = FormatDate(weekStart),
-            Lessons = lessons,
-            Days = BuildDays(entries, weekStart)
-        });
+        return Ok(await BuildTeacherScheduleAsync(teacher, date, semester));
     }
 
     [AllowAnonymous]
@@ -1018,6 +1016,56 @@ public class ScheduleController : ControllerBase
         });
     }
 
+    private async Task<TeacherScheduleDto> BuildTeacherScheduleAsync(
+        User teacher,
+        DateOnly? date,
+        int? semester)
+    {
+        var weekStart = GetWeekStart(date ?? DateOnly.FromDateTime(DateTime.UtcNow));
+
+        var entries = await _db.ScheduleEntries
+            .AsNoTracking()
+            .Include(e => e.Lesson)
+            .Include(e => e.Group)
+            .Include(e => e.Teacher)
+            .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
+            .Include(e => e.Discipline)
+            .Where(e => e.TeacherId == teacher.Id &&
+                        e.DayOfWeek >= FirstStudyDay &&
+                        e.DayOfWeek <= LastStudyDay &&
+                        (!semester.HasValue || e.SemesterNumber == semester.Value))
+            .OrderBy(e => e.DayOfWeek)
+            .ThenBy(e => e.Lesson!.NumberLesson)
+            .ToListAsync();
+
+        var lessons = entries
+            .Select(e => e.Lesson!)
+            .GroupBy(l => l.Id)
+            .Select(g => g.First())
+            .OrderBy(l => l.NumberLesson)
+            .Select(MapLesson)
+            .ToList();
+
+        var disciplines = entries
+            .Select(e => e.Discipline?.NameDiscipline ?? string.Empty)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct()
+            .OrderBy(name => name)
+            .ToList();
+
+        return new TeacherScheduleDto
+        {
+            TeacherId = teacher.Id,
+            TeacherName = FormatTeacherName(teacher),
+            TeacherFullName = FormatTeacherFullName(teacher),
+            Disciplines = disciplines,
+            SemesterNumber = semester ?? 0,
+            WeekStart = FormatDate(weekStart),
+            Lessons = lessons,
+            Days = BuildDays(entries, weekStart)
+        };
+    }
+
     private static List<ScheduleDayDto> BuildDays(IEnumerable<ScheduleEntry> entries, DateOnly weekStart)
     {
         var byDay = entries
@@ -1095,6 +1143,14 @@ public class ScheduleController : ControllerBase
             .Select(part => $"{char.ToUpperInvariant(part![0])}."));
 
         var name = $"{initials} {user.LastName}".Trim();
+        return string.IsNullOrWhiteSpace(name) ? user.Login : name;
+    }
+
+    private static string FormatTeacherFullName(User user)
+    {
+        var name = string.Join(" ", new[] { user.FirstName, user.Patronymic, user.LastName }
+            .Where(part => !string.IsNullOrWhiteSpace(part)));
+
         return string.IsNullOrWhiteSpace(name) ? user.Login : name;
     }
 }

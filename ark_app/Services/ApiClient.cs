@@ -254,6 +254,20 @@ public sealed class ApiClient : IApiClient, IDisposable
         return await _http.GetFromJsonAsync<GroupScheduleDto>($"api/schedule/group/{groupId}{suffix}");
     }
 
+    public async Task<TeacherScheduleDto?> GetMyTeacherScheduleAsync(
+        DateTime? date = null,
+        int? semester = null)
+    {
+        var query = new List<string>();
+        if (date.HasValue)
+            query.Add($"date={date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+        if (semester.HasValue)
+            query.Add($"semester={semester.Value}");
+
+        var suffix = query.Count > 0 ? $"?{string.Join("&", query)}" : string.Empty;
+        return await _http.GetFromJsonAsync<TeacherScheduleDto>($"api/schedule/teacher/me{suffix}");
+    }
+
     public async Task<ScheduleCurriculumDto?> GetScheduleCurriculumAsync(int groupId, int semester) =>
         await _http.GetFromJsonAsync<ScheduleCurriculumDto>(
             $"api/schedule/curriculum?groupId={groupId}&semester={semester}");
