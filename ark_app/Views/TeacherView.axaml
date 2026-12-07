@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ark_app.ViewModels"
+             xmlns:views="using:ark_app.Views"
              xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="ark_app.Views.TeacherView"
              x:DataType="vm:TeacherViewModel">
@@ -57,9 +58,10 @@
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding RoleTitle}" Foreground="White"
+                            <TextBlock Text="{Binding TeacherFullName}" Foreground="White"
                                        FontSize="12" FontWeight="SemiBold" />
-                            <TextBlock Text="Онлайн" Foreground="#9BB8B2" FontSize="9" />
+                            <TextBlock Text="{Binding TeacherDisciplineLine}" Foreground="#9BB8B2"
+                                       FontSize="9" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -95,7 +97,12 @@
                 </Grid>
             </Border>
 
-            <ContentControl Grid.Row="1" Content="{Binding CurrentPage}" Margin="24" />
+            <Grid Grid.Row="1" Margin="24">
+                <views:TeacherScheduleView DataContext="{Binding}"
+                                          IsVisible="{Binding IsScheduleVisible}" />
+                <ContentControl Content="{Binding CurrentPage}"
+                                IsVisible="{Binding !IsScheduleVisible}" />
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>
