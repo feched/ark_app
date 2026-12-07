@@ -6,35 +6,14 @@
              x:DataType="vm:TeacherViewModel">
 
     <UserControl.Styles>
-        <Style Selector="ListBox.dayPicker">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="0" />
-        </Style>
-        <Style Selector="ListBox.dayPicker ListBoxItem">
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0,0,10,0" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="BorderBrush" Value="#E2ECE9" />
-            <Setter Property="Background" Value="White" />
-        </Style>
-        <Style Selector="ListBox.dayPicker ListBoxItem:selected /template/ ContentPresenter">
-            <Setter Property="Background" Value="#E4F3EF" />
-            <Setter Property="BorderBrush" Value="#0F7A6C" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
-        </Style>
-        <Style Selector="Button.weekArrow">
+        <Style Selector="Button.dayArrow">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="#E2ECE9" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="7" />
-            <Setter Property="Width" Value="30" />
-            <Setter Property="Height" Value="30" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="FontSize" Value="16" />
             <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
         </Style>
         <Style Selector="Button.today">
@@ -43,13 +22,13 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="13,0" />
-            <Setter Property="Height" Value="30" />
+            <Setter Property="Height" Value="32" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="14" Background="#F7FAF9">
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="14" Background="#F7FAF9">
         <!-- Заголовок -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
             <StackPanel Spacing="4">
@@ -69,21 +48,29 @@
                 </StackPanel>
             </StackPanel>
 
-            <Button Grid.Column="1" Classes="secondary" Content="⇩  Скачать PDF"
-                    IsEnabled="False" VerticalAlignment="Top" Height="38"
-                    Padding="14,0" FontSize="11" />
+            <Button Grid.Column="1" Classes="secondary" IsEnabled="False"
+                    VerticalAlignment="Top" Height="38" Padding="14,0" FontSize="11">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <mi:MaterialIcon Kind="FilePdfBox" Width="15" Height="15" />
+                    <TextBlock Text="Скачать PDF" />
+                </StackPanel>
+            </Button>
         </Grid>
 
-        <!-- Неделя и семестр -->
+        <!-- День и семестр -->
         <Border Grid.Row="1" Classes="card" Padding="12,9">
             <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
-                <TextBlock Text="{Binding WeekLabel}" FontSize="12" FontWeight="SemiBold"
+                <TextBlock Text="{Binding DateHeader}" FontSize="13" FontWeight="SemiBold"
                            Foreground="{StaticResource EduInkBrush}" VerticalAlignment="Center"
                            Margin="4,0,8,0" />
-                <Button Grid.Column="1" Classes="weekArrow" Content="‹"
-                        Command="{Binding PreviousWeekCommand}" />
-                <Button Grid.Column="2" Classes="weekArrow" Content="›"
-                        Command="{Binding NextWeekCommand}" />
+                <Button Grid.Column="1" Classes="dayArrow"
+                        Command="{Binding PreviousDayCommand}" ToolTip.Tip="Предыдущий день">
+                    <mi:MaterialIcon Kind="ChevronLeft" Width="18" Height="18" />
+                </Button>
+                <Button Grid.Column="2" Classes="dayArrow"
+                        Command="{Binding NextDayCommand}" ToolTip.Tip="Следующий день">
+                    <mi:MaterialIcon Kind="ChevronRight" Width="18" Height="18" />
+                </Button>
                 <Button Grid.Column="3" Classes="today" Content="Сегодня"
                         Command="{Binding TodayCommand}" />
 
@@ -102,34 +89,8 @@
             </Grid>
         </Border>
 
-        <!-- Карточки дней -->
-        <ListBox Grid.Row="2" Classes="dayPicker"
-                 ItemsSource="{Binding Days}"
-                 SelectedItem="{Binding SelectedDay}">
-            <ListBox.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <UniformGrid Columns="6" />
-                </ItemsPanelTemplate>
-            </ListBox.ItemsPanel>
-            <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:TeacherDayTabViewModel">
-                    <Grid ColumnDefinitions="*,Auto" Margin="12,10">
-                        <StackPanel Spacing="5">
-                            <TextBlock Text="{Binding ShortTitle}" FontSize="10"
-                                       Foreground="{StaticResource EduMutedBrush}" />
-                            <TextBlock Text="{Binding DateText}" FontSize="21" FontWeight="SemiBold"
-                                       Foreground="{StaticResource EduInkBrush}" />
-                        </StackPanel>
-                        <TextBlock Grid.Column="1" Text="{Binding CountLabel}" FontSize="9"
-                                   Foreground="{StaticResource EduMutedBrush}"
-                                   VerticalAlignment="Bottom" HorizontalAlignment="Right" />
-                    </Grid>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
-
         <!-- Уроки дня и статистика -->
-        <Grid Grid.Row="3" ColumnDefinitions="*,286" ColumnSpacing="16">
+        <Grid Grid.Row="2" ColumnDefinitions="*,286" ColumnSpacing="16">
             <Grid RowDefinitions="Auto,*" RowSpacing="10">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="{Binding SelectedDayTitle}" FontSize="17"
@@ -172,12 +133,13 @@
                                             <Border Background="{Binding AccentBrush}"
                                                     CornerRadius="10,0,0,10" Width="5" />
 
-                                            <StackPanel Grid.Column="1" Margin="18,14,20,14"
-                                                        Width="66" Spacing="1">
-                                                <TextBlock Text="{Binding TimeStart}" FontSize="15"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{StaticResource EduInkBrush}" />
-                                                <TextBlock Text="{Binding TimeEnd}" FontSize="11"
+                                            <StackPanel Grid.Column="1" Margin="18,12,20,12"
+                                                        Width="86" Spacing="2"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding NumberText}" FontSize="20"
+                                                           FontWeight="Bold"
+                                                           Foreground="{StaticResource EduTealBrush}" />
+                                                <TextBlock Text="{Binding TimeRange}" FontSize="10"
                                                            Foreground="{StaticResource EduMutedBrush}" />
                                             </StackPanel>
 

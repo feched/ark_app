@@ -279,9 +279,18 @@ public sealed class ApiClient : IApiClient, IDisposable
         await _http.GetFromJsonAsync<RemainingHoursDto>(
             $"api/schedule/remaining-hours?groupId={groupId}&disciplineId={disciplineId}&semester={semester}");
 
-    public async Task<CorpusScheduleDto?> GetCorpusScheduleAsync(int corpusId, DateTime date) =>
-        await _http.GetFromJsonAsync<CorpusScheduleDto>(
-            $"api/schedule/corpus/{corpusId}?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+    public async Task<CorpusScheduleDto?> GetCorpusScheduleAsync(
+        int corpusId,
+        DateTime date,
+        int? semester = null)
+    {
+        var suffix = semester.HasValue ? $"&semester={semester.Value}" : string.Empty;
+        return await _http.GetFromJsonAsync<CorpusScheduleDto>(
+            $"api/schedule/corpus/{corpusId}?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}{suffix}");
+    }
+
+    public async Task<TeacherDisciplinesDto?> GetTeacherDisciplinesAsync(int teacherId) =>
+        await _http.GetFromJsonAsync<TeacherDisciplinesDto>($"api/teacher/{teacherId}/disciplines");
 
     public async Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId) =>
         await _http.GetFromJsonAsync<List<ScheduleLessonDto>>($"api/lookups/lessons?corpusId={corpusId}");
