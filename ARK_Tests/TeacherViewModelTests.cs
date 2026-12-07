@@ -60,7 +60,7 @@ public class TeacherViewModelTests
     }
 
     [Fact]
-    public async Task WeekCommands_MoveDates_AndKeepSelectedWeekday()
+    public async Task DayCommands_MoveSelectedDateByOneDay()
     {
         var api = Substitute.For<IApiClient>();
         api.GetMyTeacherScheduleAsync(Arg.Any<DateTime?>(), Arg.Any<int?>())
@@ -68,17 +68,15 @@ public class TeacherViewModelTests
 
         var vm = NewViewModel(api);
         await vm.InitializeAsync();
-        vm.SelectedDay = vm.Days.Single(d => d.DayOfWeek == 2);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 8));
 
-        vm.PreviousWeekCommand.Execute(null);
+        vm.NextDayCommand.Execute(null);
 
-        Assert.Equal(2, vm.SelectedDay!.DayOfWeek);
-        Assert.Contains("30 ноября", vm.WeekLabel);
+        Assert.Equal(new DateTime(2026, 12, 9), vm.SelectedDate!.Value.Date);
 
-        vm.NextWeekCommand.Execute(null);
+        vm.PreviousDayCommand.Execute(null);
 
-        Assert.Equal(2, vm.SelectedDay!.DayOfWeek);
-        Assert.Contains("7 декабря", vm.WeekLabel);
+        Assert.Equal(new DateTime(2026, 12, 8), vm.SelectedDate!.Value.Date);
     }
 
     [Fact]
@@ -141,21 +139,48 @@ public class TeacherViewModelTests
     }
 
     [Fact]
-    public void ShowDisciplines_HidesSchedule_AndShowsPlaceholder()
+    public async Task ShowDisciplines_LoadsTeacherDisciplinesInSection()
     {
-        var vm = NewViewModel(Substitute.For<IApiClient>());
+        var api = Substitute.For<IApiClient>();
+        api.GetTeacherDisciplinesAsync(7).Returns(new TeacherDisciplinesDto
+        {
+            TeacherId = 7,
+            TeacherName = "Иванова Елена Александровна",
+            Disciplines = new List<TeacherDisciplineItemDto>
+            {
+                new() { DisciplineId = 1, Discipline = "Математика", Groups = new List<string> { "207", "208" } }
+            }
+        });
 
-        vm.ShowDisciplinesCommand.Execute(null);
+        var vm = NewViewModel(api);
+        vm.TeacherId = 7;
+
+        await vm.ShowDisciplinesCommand.ExecuteAsync(null);
 
         Assert.False(vm.IsScheduleVisible);
-        Assert.NotNull(vm.CurrentPage);
-        Assert.Equal("Дисциплины", vm.CurrentSection);
+        Assert.True(vm.IsDisciplinesVisible);
+        Assert.False(vm.IsProfileVisible);
+        Assert.Equal("Мои дисциплины", vm.CurrentSection);
+        Assert.Single(vm.DisciplineItems);
 
         vm.ShowScheduleCommand.Execute(null);
 
         Assert.True(vm.IsScheduleVisible);
-        Assert.Null(vm.CurrentPage);
+        Assert.False(vm.IsDisciplinesVisible);
         Assert.Equal("Моё расписание", vm.CurrentSection);
+    }
+
+    [Fact]
+    public void ShowProfile_OpensProfileSection()
+    {
+        var vm = NewViewModel(Substitute.For<IApiClient>());
+
+        vm.ShowProfileCommand.Execute(null);
+
+        Assert.True(vm.IsProfileVisible);
+        Assert.False(vm.IsScheduleVisible);
+        Assert.False(vm.IsDisciplinesVisible);
+        Assert.Equal("Профиль", vm.CurrentSection);
     }
 
     private static TeacherViewModel NewViewModel(IApiClient api) =>

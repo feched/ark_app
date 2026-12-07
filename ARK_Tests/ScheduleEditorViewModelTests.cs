@@ -43,7 +43,7 @@ public class ScheduleEditorViewModelTests
     }
 
     [Fact]
-    public async Task Save_WhenServerSucceeds_ClosesEditorAndReloadsWeek()
+    public async Task Save_WhenServerSucceeds_ClosesEditor()
     {
         var api = Substitute.For<IApiClient>();
         var vm = NewViewModel(api);
@@ -58,8 +58,6 @@ public class ScheduleEditorViewModelTests
         Assert.Equal("Урок сохранён.", vm.StatusMessage);
         Assert.False(vm.HasConflict);
         Assert.False(vm.IsSaving);
-        await api.Received().GetGroupScheduleAsync(
-            Arg.Any<int>(), Arg.Any<DateTime?>(), Arg.Any<int?>());
     }
 
     [Fact]
@@ -162,7 +160,7 @@ public class ScheduleEditorViewModelTests
     }
 
     [Fact]
-    public async Task SaveDraft_WhenSucceeds_ClosesGeneratorAndReloadsWeek()
+    public async Task SaveDraft_WhenSucceeds_ClosesGenerator()
     {
         var api = Substitute.For<IApiClient>();
         var vm = NewViewModel(api);
@@ -188,20 +186,18 @@ public class ScheduleEditorViewModelTests
         Assert.False(vm.IsGeneratorOpen);
         Assert.False(vm.IsSavingDraft);
         Assert.Contains("Черновик сохранён", vm.StatusMessage ?? string.Empty);
-        await api.Received().GetGroupScheduleAsync(
-            Arg.Any<int>(), Arg.Any<DateTime?>(), Arg.Any<int?>());
     }
 
     [Fact]
-    public void WeekCommands_ShiftSelectedDateBySevenDays()
+    public void DayCommands_ShiftSelectedDateByOneDay()
     {
         var vm = NewViewModel();
         vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 2));
 
-        vm.NextWeekCommand.Execute(null);
-        Assert.Equal(new DateTime(2026, 12, 9), vm.SelectedDate!.Value.Date);
+        vm.NextDayCommand.Execute(null);
+        Assert.Equal(new DateTime(2026, 12, 3), vm.SelectedDate!.Value.Date);
 
-        vm.PreviousWeekCommand.Execute(null);
+        vm.PreviousDayCommand.Execute(null);
         Assert.Equal(new DateTime(2026, 12, 2), vm.SelectedDate!.Value.Date);
     }
 
@@ -215,6 +211,5 @@ public class ScheduleEditorViewModelTests
         vm.SelectedDiscipline = new DisciplineDto { Id = 1, NameDiscipline = "Математика" };
         vm.SelectedTeacher = new TeacherDto { Id = 1, FullName = "Иванова Е. А." };
         vm.SelectedCabinet = new CabinetDto { Id = 1, NumCab = "101" };
-        vm.SelectedDay = vm.DayOptions.First();
     }
 }
