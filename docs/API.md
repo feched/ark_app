@@ -113,7 +113,8 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | GET | `/api/lookups/courses` | Анонимно |
 | GET | `/api/lookups/specializations` | Анонимно |
 | GET | `/api/schedule/group/{id}` | Анонимно |
-| GET | `/api/schedule/teacher/{id}` | Анонимно |
+| GET | `/api/schedule/teacher/me` | `Teacher` |
+| GET | `/api/schedule/teacher/{id}` | `Methodologist`, `Admin` |
 | GET | `/api/schedule/corpus/{id}` | Анонимно |
 | GET | `/api/schedule/remaining-hours` | `Methodologist`, `Admin` |
 | GET | `/api/schedule/curriculum` | `Methodologist`, `Admin` |
@@ -331,7 +332,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 Модуль M2 хранит недельную сетку в таблице `schedule_entry`: день недели по ISO (1 — понедельник, 6 — суббота), звонок, группа, преподаватель, аудитория, дисциплина и семестр. Звонки берутся из таблицы `lessons` и привязаны к корпусу группы. Начиная с M5 урок проверяется по часам учебного плана: один урок считается за два академических часа.
 
-Чтение расписания публичное: экран общего расписания доступен без входа. Создание и изменение уроков требуют роли `Methodologist` или `Admin`.
+Расписание группы и корпуса доступно без входа. Личное расписание преподавателя (`teacher/me`) защищено ролью `Teacher` и берёт идентификатор из JWT, а выборка по произвольному `teacherId` доступна только `Methodologist` и `Admin`. Создание и изменение уроков требуют роли `Methodologist` или `Admin`.
 
 Необязательный query-параметр `date` (`YYYY-MM-DD`) задаёт любую дату нужной недели. Если он не передан, используется текущая дата. Неделя всегда начинается с понедельника и содержит дни с понедельника по субботу.
 
@@ -391,21 +392,64 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 |---|---|
 | `404 Not Found` | Группа не найдена |
 
-### 4.2. Расписание преподавателя
+### 4.2. Личное расписание преподавателя
 
-#### GET `/api/schedule/teacher/{teacherId}?date=2026-12-02`
+#### GET `/api/schedule/teacher/me?date=2026-12-02&semester=1`
 
-Возвращает ту же структуру дней и уроков, что и расписание группы, но выборка идёт по `teacherId`. В `lessons` попадают только звонки, которые реально встречаются в расписании преподавателя.
+Требуется роль `Teacher`. Идентификатор пользователя берётся из claim `nameid` access-токена, поэтому передать чужой `teacherId` через URL нельзя. Возвращает ту же структуру дней и уроков, что и расписание группы, плюс ФИО и список дисциплин преподавателя в выбранном семестре.
 
 ```json
 {
-  "teacherId": 8,
-  "teacherName": "Е. А. Иванова",
-  "weekStart": "2026-11-30",
-  "lessons": [],
-  "days": []
+  "teacherId": 25,
+  "teacherName": "А. В. Ситало",
+  "teacherFullName": "Алексей Валерьевич Ситало",
+  "disciplines": ["Информатика", "Математика"],
+  "semesterNumber": 1,
+  "weekStart": "2026-12-07",
+  "lessons": [
+    { "id": 1, "number": 1, "timeStart": "09:00", "timeEnd": "10:30" }
+  ],
+  "days": [
+    {
+      "dayOfWeek": 2,
+      "date": "2026-12-08",
+      "entries": [
+        {
+          "id": 177,
+          "dayOfWeek": 2,
+          "lessonId": 1,
+          "lessonNumber": 1,
+          "timeStart": "09:00",
+          "timeEnd": "10:30",
+          "disciplineId": 1,
+          "discipline": "Математика",
+          "teacherId": 25,
+          "teacher": "А. В. Ситало",
+          "cabinetId": 3,
+          "cabinet": "214",
+          "groupId": 1,
+          "groupNumber": "102",
+          "corpusName": "Корпус 1",
+          "semesterNumber": 1,
+          "isReplacement": false
+        }
+      ]
+    }
+  ]
 }
 ```
+
+**Ошибки**
+
+| Код | Причина |
+|---|---|
+| `401 Unauthorized` | Нет или истёк access-токен |
+| `403 Forbidden` | Роль не `Teacher` |
+| `404 Not Found` | Пользователь из токена не найден |
+
+#### GET `/api/schedule/teacher/{teacherId}?date=2026-12-02&semester=1`
+
+Служебная выборка по явному идентификатору для `Methodologist` и `Admin`. Структура ответа совпадает с `teacher/me`. Обычный преподаватель получает `403` и должен пользоваться личным маршрутом.
 
 ### 4.3. Расписание корпуса на день
 
