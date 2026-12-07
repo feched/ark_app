@@ -68,7 +68,7 @@ public class ScheduleApiTests
         await ScheduleTestData.AddEntryAsync(
             factory, 4, seed.Lesson2Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline2Id);
 
-        using var client = ApiTestHelpers.CreateClient(factory);
+        using var client = await MethodistClientAsync(factory);
         var response = await client.GetAsync(
             $"api/schedule/teacher/{seed.Teacher1Id}?date=2026-12-03");
 
