@@ -12,8 +12,8 @@ using CommunityToolkit.Mvvm.Input;
 namespace ark_app.ViewModels;
 
 /// <summary>
-/// Экран общего расписания. Дневной режим показывает сетку «группы × уроки»
-/// (как на макете), недельный — «дни × уроки» выбранной группы.
+/// Экран общего расписания. Показывает один день в виде сетки
+/// «группы × уроки» с номерами уроков и звонками слева.
 /// </summary>
 public partial class StudentViewModel : ObservableObject
 {
@@ -21,7 +21,6 @@ public partial class StudentViewModel : ObservableObject
     private readonly Func<Task>? _onExit;
 
     private CorpusScheduleDto? _dayData;
-    private GroupScheduleDto? _weekData;
     private bool _suppressReload;
 
     [ObservableProperty] private ObservableCollection<CorpusDto> _corpuses = new();
@@ -38,7 +37,6 @@ public partial class StudentViewModel : ObservableObject
     [ObservableProperty] private string _updatedText = string.Empty;
 
     [ObservableProperty] private string _searchText = string.Empty;
-    [ObservableProperty] private bool _isWeekView;
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _isScheduleEmpty;
     [ObservableProperty] private string? _errorMessage;
@@ -46,10 +44,6 @@ public partial class StudentViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<GroupHeaderViewModel> _groupHeaders = new();
     [ObservableProperty] private ObservableCollection<ScheduleRowViewModel> _dayRows = new();
     [ObservableProperty] private int _groupColumnCount;
-
-    [ObservableProperty] private ObservableCollection<WeekDayHeaderViewModel> _weekDayHeaders = new();
-    [ObservableProperty] private ObservableCollection<WeekRowViewModel> _weekRows = new();
-    [ObservableProperty] private bool _isWeekEmpty;
 
     [ObservableProperty] private bool _isGuest;
     [ObservableProperty] private string _accountTitle = string.Empty;
@@ -60,6 +54,8 @@ public partial class StudentViewModel : ObservableObject
     public string WorkspaceTitle => "КМЖТ";
     public string AcademicYear => "2026 / 27 учебный год";
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
+    public bool CanGoBack => IsGuest && _onExit is not null;
+    public bool IsConnected => !HasError;
     public int GroupColumnCountSafe => Math.Max(1, GroupColumnCount);
     public string FilterDateText =>
         (SelectedDate?.Date ?? DateTime.Today).ToString("d MMMM yyyy", RuCulture);
@@ -82,25 +78,38 @@ public partial class StudentViewModel : ObservableObject
 
     private async Task InitializeAsync()
     {
-        try
+        // API и клиент могут стартовать одновременно: первые запросы иногда
+        // приходят раньше, чем сервер готов. Делаем несколько попыток, чтобы
+        // не показывать ложную ошибку подключения.
+        for (var attempt = 1; attempt <= 3; attempt++)
         {
-            var corpuses = await _api.GetCorpusesAsync();
-            Corpuses = new ObservableCollection<CorpusDto>(corpuses ?? new List<CorpusDto>());
-
-            _suppressReload = true;
-            SelectedCorpus = Corpuses.FirstOrDefault();
-            _suppressReload = false;
-
-            if (SelectedCorpus is not null)
+            try
             {
-                await LoadGroupsAsync(SelectedCorpus.Id);
-                await LoadDayAsync();
+                var corpuses = await _api.GetCorpusesAsync();
+                Corpuses = new ObservableCollection<CorpusDto>(corpuses ?? new List<CorpusDto>());
+
+                _suppressReload = true;
+                SelectedCorpus = Corpuses.FirstOrDefault();
+                _suppressReload = false;
+
+                if (SelectedCorpus is not null)
+                {
+                    await LoadGroupsAsync(SelectedCorpus.Id);
+                    await LoadDayAsync();
+                }
+
+                return;
             }
-        }
-        catch
-        {
-            SetError("Не удалось загрузить расписание. Проверьте подключение к API.");
-            IsScheduleEmpty = true;
+            catch when (attempt < 3)
+            {
+                await Task.Delay(400 * attempt);
+            }
+            catch
+            {
+                SetError("Не удалось загрузить расписание. Проверьте подключение к API.");
+                IsScheduleEmpty = true;
+                return;
+            }
         }
     }
 
@@ -108,15 +117,17 @@ public partial class StudentViewModel : ObservableObject
     {
         await LoadGroupsAsync(corpusId);
         await LoadDayAsync();
-
-        if (IsWeekView)
-            await LoadWeekAsync();
     }
 
     private async Task LoadGroupsAsync(int corpusId)
     {
         var groups = await _api.GetGroupsAsync(corpusId);
-        Groups = new ObservableCollection<GroupDto>(groups ?? new List<GroupDto>());
+        var available = groups ?? new List<GroupDto>();
+
+        // Нулевая группа — режим «Все группы»: сетка показывает все
+        // подразделения выбранного корпуса.
+        var all = new GroupDto { Id = 0, NumberGroup = "Все группы" };
+        Groups = new ObservableCollection<GroupDto>(new[] { all }.Concat(available));
 
         _suppressReload = true;
         SelectedGroup = Groups.FirstOrDefault();
@@ -154,44 +165,16 @@ public partial class StudentViewModel : ObservableObject
         }
     }
 
-    private async Task LoadWeekAsync()
-    {
-        if (SelectedGroup is null)
-        {
-            WeekRows = new ObservableCollection<WeekRowViewModel>();
-            WeekDayHeaders = new ObservableCollection<WeekDayHeaderViewModel>();
-            IsWeekEmpty = true;
-            return;
-        }
-
-        IsLoading = true;
-        SetError(null);
-
-        try
-        {
-            var date = SelectedDate?.Date ?? DateTime.Today;
-            _weekData = await _api.GetGroupScheduleAsync(SelectedGroup.Id, date);
-            RebuildWeekRows();
-        }
-        catch
-        {
-            _weekData = null;
-            WeekRows = new ObservableCollection<WeekRowViewModel>();
-            WeekDayHeaders = new ObservableCollection<WeekDayHeaderViewModel>();
-            IsWeekEmpty = true;
-            SetError("Не удалось загрузить неделю.");
-        }
-        finally
-        {
-            IsLoading = false;
-        }
-    }
-
     private void RebuildDayRows()
     {
         var allGroups = _dayData?.Groups ?? new List<CorpusScheduleGroupDto>();
 
         var filtered = allGroups.AsEnumerable();
+
+        // Фильтр по выбранной группе (0 = все группы).
+        if (SelectedGroup is { Id: > 0 })
+            filtered = filtered.Where(g => g.GroupId == SelectedGroup.Id);
+
         if (!string.IsNullOrWhiteSpace(SearchText))
         {
             filtered = filtered.Where(g =>
@@ -209,15 +192,9 @@ public partial class StudentViewModel : ObservableObject
         GroupHeaders = new ObservableCollection<GroupHeaderViewModel>(headers);
         GroupColumnCount = headers.Count;
 
-        var maxLesson = groups
-            .SelectMany(g => g.Entries)
-            .Select(e => e.LessonNumber)
-            .DefaultIfEmpty(0)
-            .Max();
-
         var rows = new List<ScheduleRowViewModel>();
         foreach (var lesson in (_dayData?.Lessons ?? new List<ScheduleLessonDto>())
-                     .Where(l => maxLesson > 0 && l.Number <= maxLesson)
+                     .Where(l => l.Number is >= 1 and <= 8)
                      .OrderBy(l => l.Number))
         {
             var cells = groups.Select(g =>
@@ -253,53 +230,6 @@ public partial class StudentViewModel : ObservableObject
         SummaryText = $"{activeGroups} групп · {lessonCount} уроков";
     }
 
-    private void RebuildWeekRows()
-    {
-        if (_weekData is null)
-            return;
-
-        WeekDayHeaders = new ObservableCollection<WeekDayHeaderViewModel>(
-            _weekData.Days.Select(d => new WeekDayHeaderViewModel
-            {
-                DayOfWeek = d.DayOfWeek,
-                Title = ShortDayName(d.DayOfWeek),
-                DateText = FormatShortDate(d.Date)
-            }));
-
-        var maxLesson = _weekData.Days
-            .SelectMany(d => d.Entries)
-            .Select(e => e.LessonNumber)
-            .DefaultIfEmpty(0)
-            .Max();
-
-        var rows = new List<WeekRowViewModel>();
-        foreach (var lesson in _weekData.Lessons
-                     .Where(l => maxLesson > 0 && l.Number <= maxLesson)
-                     .OrderBy(l => l.Number))
-        {
-            var cells = _weekData.Days.Select(day =>
-            {
-                var entry = day.Entries.FirstOrDefault(e => e.LessonNumber == lesson.Number);
-                return new WeekCellViewModel
-                {
-                    Entry = entry,
-                    Background = IsCurrentEntry(entry) ? "#E7F4F0" : "#FFFFFF",
-                    BorderBrush = IsCurrentEntry(entry) ? "#B9DED5" : "#E2ECE9"
-                };
-            }).ToList();
-
-            rows.Add(new WeekRowViewModel
-            {
-                LessonNumber = lesson.Number,
-                TimeRange = lesson.TimeRange,
-                Cells = cells
-            });
-        }
-
-        WeekRows = new ObservableCollection<WeekRowViewModel>(rows);
-        IsWeekEmpty = rows.Count == 0;
-    }
-
     private bool IsCurrentEntry(ScheduleEntryDto? entry)
     {
         if (entry is null)
@@ -327,23 +257,7 @@ public partial class StudentViewModel : ObservableObject
         DateHeader = char.ToUpper(text[0], culture) + text[1..];
     }
 
-    private static string ShortDayName(int dayOfWeek) => dayOfWeek switch
-    {
-        1 => "Пн",
-        2 => "Вт",
-        3 => "Ср",
-        4 => "Чт",
-        5 => "Пт",
-        6 => "Сб",
-        _ => "Вс"
-    };
-
     private static int IsoDayOfWeek(DateTime date) => ((int)date.DayOfWeek + 6) % 7 + 1;
-
-    private static string FormatShortDate(string date) =>
-        DateTime.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
-            ? parsed.ToString("dd.MM", CultureInfo.InvariantCulture)
-            : date;
 
     partial void OnSelectedCorpusChanged(CorpusDto? value)
     {
@@ -355,10 +269,10 @@ public partial class StudentViewModel : ObservableObject
 
     partial void OnSelectedGroupChanged(GroupDto? value)
     {
-        if (_suppressReload || !IsWeekView)
+        if (_suppressReload)
             return;
 
-        _ = LoadWeekAsync();
+        RebuildDayRows();
     }
 
     partial void OnGroupColumnCountChanged(int value) =>
@@ -373,25 +287,16 @@ public partial class StudentViewModel : ObservableObject
         if (_suppressReload)
             return;
 
-        if (IsWeekView)
-            _ = LoadWeekAsync();
-        else
-            _ = LoadDayAsync();
+        _ = LoadDayAsync();
     }
 
-    partial void OnSearchTextChanged(string value)
-    {
-        if (!IsWeekView)
-            RebuildDayRows();
-    }
+    partial void OnSearchTextChanged(string value) => RebuildDayRows();
 
-    partial void OnIsWeekViewChanged(bool value)
-    {
-        if (value)
-            _ = LoadWeekAsync();
-        else
-            RebuildDayRows();
-    }
+    partial void OnIsScheduleEmptyChanged(bool value) =>
+        OnPropertyChanged(nameof(IsConnected));
+
+    partial void OnErrorMessageChanged(string? value) =>
+        OnPropertyChanged(nameof(IsConnected));
 
     [RelayCommand]
     private void PreviousDay() => SelectedDate = (SelectedDate ?? DateTimeOffset.Now).AddDays(-1);
@@ -403,22 +308,17 @@ public partial class StudentViewModel : ObservableObject
     private void Today() => SelectedDate = DateTimeOffset.Now.Date;
 
     [RelayCommand]
-    private void ShowDay() => IsWeekView = false;
-
-    [RelayCommand]
-    private void ShowWeek() => IsWeekView = true;
-
-    [RelayCommand]
-    private async Task RefreshAsync()
-    {
-        if (IsWeekView)
-            await LoadWeekAsync();
-        else
-            await LoadDayAsync();
-    }
+    private async Task RefreshAsync() => await LoadDayAsync();
 
     [RelayCommand]
     private async Task AccountActionAsync()
+    {
+        if (_onExit is not null)
+            await _onExit();
+    }
+
+    [RelayCommand]
+    private async Task BackAsync()
     {
         if (_onExit is not null)
             await _onExit();
@@ -428,6 +328,7 @@ public partial class StudentViewModel : ObservableObject
     {
         ErrorMessage = message;
         OnPropertyChanged(nameof(HasError));
+        OnPropertyChanged(nameof(IsConnected));
     }
 }
 
