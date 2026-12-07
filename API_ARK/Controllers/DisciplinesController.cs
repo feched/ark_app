@@ -43,7 +43,10 @@ namespace API_ARK.Controllers
                 return BadRequest(new { message = "Название дисциплины обязательно" });
 
             var name = request.NameDiscipline.Trim();
-            if (await _db.Disciplines.AnyAsync(d => d.NameDiscipline == name))
+            var normalized = name.ToLower();
+            // Название сравниваем без учёта регистра и внешних пробелов.
+            if (await _db.Disciplines.AnyAsync(d =>
+                    d.NameDiscipline.Trim().ToLower() == normalized))
                 return BadRequest(new { message = "Дисциплина с таким названием уже существует" });
 
             var discipline = new Discipline { NameDiscipline = name };
@@ -64,7 +67,9 @@ namespace API_ARK.Controllers
                 return BadRequest(new { message = "Название дисциплины обязательно" });
 
             var name = request.NameDiscipline.Trim();
-            if (await _db.Disciplines.AnyAsync(d => d.NameDiscipline == name && d.Id != id))
+            var normalized = name.ToLower();
+            if (await _db.Disciplines.AnyAsync(d =>
+                    d.NameDiscipline.Trim().ToLower() == normalized && d.Id != id))
                 return BadRequest(new { message = "Дисциплина с таким названием уже существует" });
 
             discipline.NameDiscipline = name;
