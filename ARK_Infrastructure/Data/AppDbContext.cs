@@ -342,6 +342,9 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.CurriculumId).HasColumnName("curriculum");
                 entity.Property(e => e.DisciplineId).HasColumnName("discipline");
                 entity.Property(e => e.Index).HasColumnName("idx");
+                entity.Property(e => e.Code)
+                      .HasColumnName("code")
+                      .HasMaxLength(32);
 
                 entity.HasOne(e => e.Curriculum)
                       .WithMany(c => c.Items)

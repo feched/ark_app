@@ -2,6 +2,7 @@ using API_ARK.DTOs;
 using API_ARK.Services;
 using ARK_Domain.Entities;
 using ARK_Infrastructure.Data;
+using ARK_Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -21,10 +22,12 @@ public class CurriculaController : ControllerBase
     private const int MaxSemester = 12;
 
     private readonly AppDbContext _db;
+    private readonly CurriculumExcelParser _excelParser;
 
-    public CurriculaController(AppDbContext db)
+    public CurriculaController(AppDbContext db, CurriculumExcelParser excelParser)
     {
         _db = db;
+        _excelParser = excelParser;
     }
 
     [HttpGet]
@@ -59,6 +62,218 @@ public class CurriculaController : ControllerBase
             return NotFound(new { message = "Учебный план не найден" });
 
         return Ok(await CountDependenciesAsync(id));
+    }
+
+    [HttpPost("import")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    public async Task<IActionResult> Import([FromForm] IFormFile? file, [FromQuery] int? curriculumId)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest(new { message = "Выберите файл Excel (.xlsx)" });
+
+        if (!string.Equals(Path.GetExtension(file.FileName), ".xlsx", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "Поддерживаются только файлы .xlsx" });
+
+        if (curriculumId.HasValue &&
+            !await _db.Curricula.AnyAsync(c => c.Id == curriculumId.Value))
+        {
+            return NotFound(new { message = "Учебный план не найден" });
+        }
+
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var preview = _excelParser.Parse(stream, file.FileName, curriculumId);
+            return Ok(preview);
+        }
+        catch (CurriculumExcelParseException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (Exception)
+        {
+            return BadRequest(new { message = "Не удалось разобрать файл Excel." });
+        }
+    }
+
+    [HttpPost("import/confirm")]
+    public async Task<IActionResult> ConfirmImport([FromBody] CurriculumImportConfirmRequest request)
+    {
+        if (request.CurriculumId <= 0)
+            return BadRequest(new { message = "Выберите учебный план для импорта" });
+
+        if (!await _db.Curricula.AnyAsync(c => c.Id == request.CurriculumId))
+            return NotFound(new { message = "Учебный план не найден" });
+
+        if (request.Items.Count == 0)
+            return BadRequest(new { message = "Нет распознанных строк для сохранения" });
+
+        var existingItems = await _db.CurriculumItems
+            .Where(item => item.CurriculumId == request.CurriculumId)
+            .ToListAsync();
+
+        if (!request.ReplaceExisting && existingItems.Count > 0)
+        {
+            return BadRequest(new
+            {
+                message = "В плане уже есть строки. Включите замену существующих строк или выберите другой план."
+            });
+        }
+
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in request.Items)
+        {
+            var name = Normalize(item.Name);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return BadRequest(new
+                {
+                    message = $"Строка {item.RowNumber}: не указано наименование дисциплины"
+                });
+            }
+
+            if (!names.Add(name))
+            {
+                return BadRequest(new
+                {
+                    message = $"Строка {item.RowNumber}: дисциплина «{name}» встречается в импорте дважды"
+                });
+            }
+
+            var code = Normalize(item.Code);
+            if (code is not null && !codes.Add(code))
+            {
+                return BadRequest(new
+                {
+                    message = $"Строка {item.RowNumber}: индекс «{code}» встречается в импорте дважды"
+                });
+            }
+
+            var semesters = new HashSet<int>();
+            foreach (var load in item.SemesterLoads)
+            {
+                if (load.SemesterNumber is < MinSemester or > MaxSemester)
+                {
+                    return BadRequest(new
+                    {
+                        message = $"Строка {item.RowNumber}: номер семестра должен быть от {MinSemester} до {MaxSemester}"
+                    });
+                }
+
+                if (load.Hours < 0)
+                {
+                    return BadRequest(new
+                    {
+                        message = $"Строка {item.RowNumber}: количество часов не может быть отрицательным"
+                    });
+                }
+
+                if (load.Hours > 0 && !semesters.Add(load.SemesterNumber))
+                {
+                    return BadRequest(new
+                    {
+                        message = $"Строка {item.RowNumber}: часы за один семестр указаны дважды"
+                    });
+                }
+            }
+
+            if (semesters.Count == 0)
+            {
+                return BadRequest(new
+                {
+                    message = $"Строка {item.RowNumber}: не указаны часы по семестрам"
+                });
+            }
+        }
+
+        var transaction = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync()
+            : null;
+
+        try
+        {
+            if (existingItems.Count > 0)
+            {
+                var itemIds = existingItems.Select(item => item.Id).ToList();
+                var existingLoads = await _db.SemesterLoads
+                    .Where(load => itemIds.Contains(load.CurriculumItemId))
+                    .ToListAsync();
+
+                _db.SemesterLoads.RemoveRange(existingLoads);
+                _db.CurriculumItems.RemoveRange(existingItems);
+                await _db.SaveChangesAsync();
+            }
+
+            var disciplines = await _db.Disciplines.ToListAsync();
+            var disciplinesByName = disciplines
+                .GroupBy(discipline =>
+                    (Normalize(discipline.NameDiscipline) ?? string.Empty).ToLowerInvariant())
+                .ToDictionary(group => group.Key, group => group.First());
+
+            var createdDisciplines = 0;
+            var totalHours = 0;
+            var index = 0;
+
+            foreach (var item in request.Items)
+            {
+                var name = Normalize(item.Name)!;
+                var normalizedName = name.ToLowerInvariant();
+                if (!disciplinesByName.TryGetValue(normalizedName, out var discipline))
+                {
+                    discipline = new Discipline { NameDiscipline = name };
+                    _db.Disciplines.Add(discipline);
+                    disciplinesByName[normalizedName] = discipline;
+                    createdDisciplines++;
+                }
+
+                var curriculumItem = new CurriculumItem
+                {
+                    CurriculumId = request.CurriculumId,
+                    Discipline = discipline,
+                    Index = ++index,
+                    Code = Normalize(item.Code)
+                };
+
+                foreach (var load in item.SemesterLoads.Where(load => load.Hours > 0))
+                {
+                    curriculumItem.SemesterLoads.Add(new SemesterLoad
+                    {
+                        SemesterNumber = load.SemesterNumber,
+                        Hours = load.Hours
+                    });
+                    totalHours += load.Hours;
+                }
+
+                _db.CurriculumItems.Add(curriculumItem);
+            }
+
+            await _db.SaveChangesAsync();
+
+            if (transaction is not null)
+                await transaction.CommitAsync();
+
+            return Ok(new CurriculumImportConfirmResultDto
+            {
+                CurriculumId = request.CurriculumId,
+                ItemCount = request.Items.Count,
+                CreatedDisciplines = createdDisciplines,
+                TotalHours = totalHours
+            });
+        }
+        catch
+        {
+            if (transaction is not null)
+                await transaction.RollbackAsync();
+            throw;
+        }
+        finally
+        {
+            if (transaction is not null)
+                await transaction.DisposeAsync();
+        }
     }
 
     [HttpPost]
@@ -144,7 +359,8 @@ public class CurriculaController : ControllerBase
         {
             CurriculumId = id,
             DisciplineId = request.DisciplineId,
-            Index = request.Index
+            Index = request.Index,
+            Code = Normalize(request.Code)
         };
 
         _db.CurriculumItems.Add(item);
@@ -170,6 +386,7 @@ public class CurriculaController : ControllerBase
 
         item.DisciplineId = request.DisciplineId;
         item.Index = request.Index;
+        item.Code = Normalize(request.Code);
 
         var existingLoads = await _db.SemesterLoads
             .Where(load => load.CurriculumItemId == itemId)
@@ -326,6 +543,7 @@ public class CurriculaController : ControllerBase
     {
         Id = item.Id,
         Index = item.Index,
+        Code = item.Code,
         DisciplineId = item.DisciplineId,
         DisciplineName = item.Discipline?.NameDiscipline ?? string.Empty,
         SemesterLoads = item.SemesterLoads
