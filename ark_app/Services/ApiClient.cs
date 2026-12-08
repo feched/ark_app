@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ark_app.Models;
@@ -515,6 +516,48 @@ public sealed class ApiClient : IApiClient, IDisposable
 
     public Task<ApiResult> DeleteCurriculumItemAsync(int itemId) =>
         SendAsync(HttpMethod.Delete, $"api/curricula/items/{itemId}", null);
+
+    public async Task<CurriculumImportPreviewResult> ImportCurriculumPreviewAsync(
+        int curriculumId,
+        string fileName,
+        byte[] fileBytes)
+    {
+        try
+        {
+            using var form = new MultipartFormDataContent();
+            using var fileContent = new ByteArrayContent(fileBytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            form.Add(fileContent, "file", fileName);
+
+            var response = await _http.PostAsync(
+                $"api/curricula/import?curriculumId={curriculumId}",
+                form);
+
+            if (!response.IsSuccessStatusCode)
+                return CurriculumImportPreviewResult.Fail(await ReadErrorAsync(response));
+
+            var preview = await response.Content
+                .ReadFromJsonAsync<CurriculumImportPreviewDto>(JsonOptions);
+
+            return preview is null
+                ? CurriculumImportPreviewResult.Fail("Сервер вернул пустой ответ импорта")
+                : CurriculumImportPreviewResult.Ok(preview);
+        }
+        catch (HttpRequestException)
+        {
+            return CurriculumImportPreviewResult.Fail(
+                "Не удалось подключиться к API для импорта файла.");
+        }
+        catch (TaskCanceledException)
+        {
+            return CurriculumImportPreviewResult.Fail(
+                "Импорт занял слишком много времени. Попробуйте ещё раз.");
+        }
+    }
+
+    public Task<ApiResult> ConfirmCurriculumImportAsync(CurriculumImportConfirmRequest request) =>
+        SendAsync(HttpMethod.Post, "api/curricula/import/confirm", request);
 
     public async Task<DependencyInfo?> GetDependenciesAsync(string resource, int id)
     {

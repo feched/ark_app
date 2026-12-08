@@ -53,6 +53,44 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [ObservableProperty] private DisciplineDto? _itemDiscipline;
     [ObservableProperty] private ObservableCollection<SemesterInput> _semesterInputs = new();
 
+    // Импорт из Excel (M9)
+    [ObservableProperty] private bool _isImportPreviewOpen;
+    [ObservableProperty] private bool _isImporting;
+    [ObservableProperty] private string _importFileName = string.Empty;
+    [ObservableProperty] private string _importSheetName = string.Empty;
+    [ObservableProperty] private ObservableCollection<CurriculumImportRowDto> _importRows = new();
+    [ObservableProperty] private ObservableCollection<string> _importWarnings = new();
+    [ObservableProperty] private bool _replaceExistingOnImport = true;
+
+    public bool HasImportRows => ImportRows.Count > 0;
+    public bool HasImportWarnings => ImportWarnings.Count > 0;
+    public string ImportSheetCaption =>
+        string.IsNullOrWhiteSpace(ImportSheetName) ? string.Empty : $"Лист: {ImportSheetName}";
+    public int ImportRecognizedCount => ImportRows.Count(row => row.IsRecognized);
+    public int ImportSkippedCount => ImportRows.Count(row => !row.IsRecognized);
+    public bool CanConfirmImport => ImportRecognizedCount > 0 && !IsImporting;
+    public string ImportSummary =>
+        $"Распознано строк: {ImportRecognizedCount} из {ImportRows.Count}" +
+        (ImportSkippedCount > 0 ? $" · пропущено: {ImportSkippedCount}" : string.Empty);
+
+    partial void OnImportRowsChanged(ObservableCollection<CurriculumImportRowDto> value)
+    {
+        OnPropertyChanged(nameof(HasImportRows));
+        OnPropertyChanged(nameof(ImportRecognizedCount));
+        OnPropertyChanged(nameof(ImportSkippedCount));
+        OnPropertyChanged(nameof(ImportSummary));
+        OnPropertyChanged(nameof(CanConfirmImport));
+    }
+
+    partial void OnImportWarningsChanged(ObservableCollection<string> value) =>
+        OnPropertyChanged(nameof(HasImportWarnings));
+
+    partial void OnImportSheetNameChanged(string value) =>
+        OnPropertyChanged(nameof(ImportSheetCaption));
+
+    partial void OnIsImportingChanged(bool value) =>
+        OnPropertyChanged(nameof(CanConfirmImport));
+
     public CurriculaViewModel(IApiClient api)
     {
         _api = api;
@@ -120,6 +158,114 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         await LoadAsync();
         if (selectedId.HasValue)
             SelectedCurriculum = Curricula.FirstOrDefault(c => c.Id == selectedId.Value);
+    }
+
+    // --- Импорт из Excel ---
+
+    /// <summary>
+    /// Загружает .xlsx в API и открывает предпросмотр. Сохранение выполняется отдельно,
+    /// после подтверждения администратором.
+    /// </summary>
+    public async Task ImportFromExcelAsync(string fileName, byte[] fileBytes)
+    {
+        ErrorMessage = null;
+
+        if (SelectedCurriculum is null)
+        {
+            ErrorMessage = "Сначала выберите учебный план для импорта";
+            return;
+        }
+
+        IsImporting = true;
+        try
+        {
+            var result = await _api.ImportCurriculumPreviewAsync(
+                SelectedCurriculum.Id,
+                fileName,
+                fileBytes);
+
+            if (!result.Success || result.Preview is null)
+            {
+                ErrorMessage = result.Error ?? "Не удалось разобрать файл Excel";
+                return;
+            }
+
+            ImportFileName = result.Preview.FileName;
+            ImportSheetName = result.Preview.SheetName;
+            ImportRows = new ObservableCollection<CurriculumImportRowDto>(
+                result.Preview.Rows.OrderBy(row => row.RowNumber));
+            ImportWarnings = new ObservableCollection<string>(result.Preview.Warnings);
+            ReplaceExistingOnImport = SelectedCurriculum.ItemCount > 0;
+            IsImportPreviewOpen = true;
+        }
+        finally
+        {
+            IsImporting = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelImport()
+    {
+        IsImportPreviewOpen = false;
+        ErrorMessage = null;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmImportAsync()
+    {
+        if (SelectedCurriculum is null)
+        {
+            ErrorMessage = "Сначала выберите учебный план для импорта";
+            return;
+        }
+
+        var recognized = ImportRows.Where(row => row.IsRecognized).ToList();
+        if (recognized.Count == 0)
+        {
+            ErrorMessage = "В файле нет распознанных строк для сохранения";
+            return;
+        }
+
+        var request = new CurriculumImportConfirmRequest
+        {
+            CurriculumId = SelectedCurriculum.Id,
+            ReplaceExisting = ReplaceExistingOnImport,
+            Items = recognized.Select(row => new CurriculumImportConfirmItem
+            {
+                RowNumber = row.RowNumber,
+                Code = row.Index,
+                Name = row.Name,
+                SemesterLoads = row.SemesterHours
+                    .OrderBy(load => load.SemesterNumber)
+                    .Select(load => new SemesterLoadRequest
+                    {
+                        SemesterNumber = load.SemesterNumber,
+                        Hours = load.Hours
+                    })
+                    .ToList()
+            }).ToList()
+        };
+
+        IsImporting = true;
+        try
+        {
+            var result = await _api.ConfirmCurriculumImportAsync(request);
+            if (!result.Success)
+            {
+                ErrorMessage = result.Error;
+                return;
+            }
+
+            var planId = SelectedCurriculum.Id;
+            IsImportPreviewOpen = false;
+            ErrorMessage = null;
+            await ReloadWithSelectionAsync(planId);
+        }
+        finally
+        {
+            IsImporting = false;
+        }
     }
 
     // --- План ---
@@ -287,6 +433,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         var request = new CurriculumItemRequest
         {
             Index = index,
+            Code = EditingItemId.HasValue ? SelectedItem?.Code : null,
             DisciplineId = ItemDiscipline.Id,
             SemesterLoads = loads
         };

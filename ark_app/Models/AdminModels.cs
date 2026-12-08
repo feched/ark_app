@@ -151,6 +151,7 @@ public class SemesterLoadRequest
 public class CurriculumItemRequest
 {
     public int Index { get; set; }
+    public string? Code { get; set; }
     public int DisciplineId { get; set; }
     public List<SemesterLoadRequest> SemesterLoads { get; set; } = new();
 }
@@ -166,9 +167,11 @@ public class CurriculumItemDto
 {
     public int Id { get; set; }
     public int Index { get; set; }
+    public string? Code { get; set; }
     public int DisciplineId { get; set; }
     public string DisciplineName { get; set; } = string.Empty;
     public List<SemesterLoadDto> SemesterLoads { get; set; } = new();
+    public string DisplayIndex => string.IsNullOrWhiteSpace(Code) ? Index.ToString() : Code;
     public int TotalHours => SemesterLoads.Sum(load => load.Hours);
     public string LoadsSummary => string.Join(", ",
         SemesterLoads.OrderBy(load => load.SemesterNumber)
@@ -194,4 +197,81 @@ public class CurriculumDto
 public class CurriculumDetailDto : CurriculumDto
 {
     public List<CurriculumItemDto> Items { get; set; } = new();
+}
+
+// --- Импорт учебного плана из Excel (M9) ---
+
+public sealed class CurriculumImportPreviewResult
+{
+    public bool Success { get; init; }
+    public string? Error { get; init; }
+    public CurriculumImportPreviewDto? Preview { get; init; }
+
+    public static CurriculumImportPreviewResult Ok(CurriculumImportPreviewDto preview) =>
+        new() { Success = true, Preview = preview };
+
+    public static CurriculumImportPreviewResult Fail(string? error) =>
+        new() { Success = false, Error = error };
+}
+
+public class CurriculumImportPreviewDto
+{
+    public string FileName { get; set; } = string.Empty;
+    public string SheetName { get; set; } = string.Empty;
+    public int? CurriculumId { get; set; }
+    public List<CurriculumImportRowDto> Rows { get; set; } = new();
+    public List<string> Warnings { get; set; } = new();
+    public int RecognizedCount { get; set; }
+    public int SkippedCount { get; set; }
+}
+
+public class CurriculumImportRowDto
+{
+    public int RowNumber { get; set; }
+    public string Index { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public List<SemesterLoadDto> SemesterHours { get; set; } = new();
+    public bool IsRecognized { get; set; }
+    public string? Message { get; set; }
+    public int TotalHours => SemesterHours.Sum(load => load.Hours);
+    public string LoadsSummary => string.Join(", ",
+        SemesterHours.OrderBy(load => load.SemesterNumber)
+                     .Select(load => $"{load.SemesterNumber} сем.: {load.Hours} ч."));
+
+    public int Semester1 => HoursFor(1);
+    public int Semester2 => HoursFor(2);
+    public int Semester3 => HoursFor(3);
+    public int Semester4 => HoursFor(4);
+    public int Semester5 => HoursFor(5);
+    public int Semester6 => HoursFor(6);
+    public int Semester7 => HoursFor(7);
+    public int Semester8 => HoursFor(8);
+    public string Status => IsRecognized ? "Готово" : "Не распознано";
+    public string Detail => IsRecognized ? LoadsSummary : Message ?? "Не распознано";
+
+    private int HoursFor(int semester) =>
+        SemesterHours.FirstOrDefault(load => load.SemesterNumber == semester)?.Hours ?? 0;
+}
+
+public class CurriculumImportConfirmRequest
+{
+    public int CurriculumId { get; set; }
+    public bool ReplaceExisting { get; set; } = true;
+    public List<CurriculumImportConfirmItem> Items { get; set; } = new();
+}
+
+public class CurriculumImportConfirmItem
+{
+    public int RowNumber { get; set; }
+    public string? Code { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List<SemesterLoadRequest> SemesterLoads { get; set; } = new();
+}
+
+public class CurriculumImportConfirmResultDto
+{
+    public int CurriculumId { get; set; }
+    public int ItemCount { get; set; }
+    public int CreatedDisciplines { get; set; }
+    public int TotalHours { get; set; }
 }

@@ -75,6 +75,8 @@ public interface IApiClient
     Task<ApiResult> AddCurriculumItemAsync(int curriculumId, CurriculumItemRequest request);
     Task<ApiResult> UpdateCurriculumItemAsync(int itemId, CurriculumItemRequest request);
     Task<ApiResult> DeleteCurriculumItemAsync(int itemId);
+    Task<CurriculumImportPreviewResult> ImportCurriculumPreviewAsync(int curriculumId, string fileName, byte[] content);
+    Task<ApiResult> ConfirmCurriculumImportAsync(CurriculumImportConfirmRequest request);
 
     // Общие операции удаления с предварительной проверкой зависимостей.
     Task<DependencyInfo?> GetDependenciesAsync(string resource, int id);
