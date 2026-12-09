@@ -12,7 +12,7 @@ public interface IApiClient
     Task LogoutAsync();
 
     // Справочники и расписание
-    Task<List<GroupDto>?> GetGroupsAsync(int? corpusId = null);
+    Task<List<GroupDto>?> GetGroupsAsync(int? corpusId = null, DateTime? date = null);
     Task<List<CorpusDto>?> GetCorpusesAsync();
     Task<List<CourseDto>?> GetCoursesAsync();
     Task<List<SpecializationDto>?> GetSpecializationsAsync();

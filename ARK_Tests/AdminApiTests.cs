@@ -256,23 +256,32 @@ public class AdminApiTests
         var created = await client.PostAsJsonAsync("api/specializations", new
         {
             CodeSpecialization = "23.02.06",
-            NameSpecialization = "Организация перевозок и управление на транспорте"
+            NameSpecialization = "Организация перевозок и управление на транспорте",
+            ShortName = "ОПУТ"
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
         var createdJson = await ApiTestHelpers.ReadJsonAsync(created);
         var specializationId = createdJson.GetProperty("id").GetInt32();
+        Assert.Equal("ОПУТ", createdJson.GetProperty("shortName").GetString());
 
         var list = await client.GetFromJsonAsync<List<SpecializationRow>>("api/specializations");
         Assert.NotNull(list);
-        Assert.Contains(list!, s => s.Id == specializationId && s.CodeSpecialization == "23.02.06");
+        Assert.Contains(list!, s =>
+            s.Id == specializationId &&
+            s.CodeSpecialization == "23.02.06" &&
+            s.ShortName == "ОПУТ");
 
         var update = await client.PutAsJsonAsync($"api/specializations/{specializationId}", new
         {
             CodeSpecialization = "23.02.06",
-            NameSpecialization = "Организация перевозок"
+            NameSpecialization = "Организация перевозок",
+            ShortName = "ОП"
         });
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+
+        list = await client.GetFromJsonAsync<List<SpecializationRow>>("api/specializations");
+        Assert.Contains(list!, s => s.Id == specializationId && s.ShortName == "ОП");
 
         var dependencies = await client.GetFromJsonAsync<DependencyInfoDto>(
             $"api/specializations/{specializationId}/dependencies");
@@ -571,6 +580,69 @@ public class AdminApiTests
     }
 
     [Fact]
+    public async Task Groups_SameNumber_AllowedInDifferentAcademicYears()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var lookups = await ApiTestHelpers.GetLookupIdsAsync(client);
+
+        var current = await client.PostAsJsonAsync("api/groups", new
+        {
+            NumberGroup = "205",
+            CorpusId = seed.CorpusId,
+            SpecializationId = seed.SpecializationId,
+            CourseId = lookups.CourseId,
+            YearAdmission = new DateTime(2026, 9, 1)
+        });
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+
+        // В следующем учебном году тот же номер — уже другая группа.
+        var next = await client.PostAsJsonAsync("api/groups", new
+        {
+            NumberGroup = "205",
+            CorpusId = seed.CorpusId,
+            SpecializationId = seed.SpecializationId,
+            CourseId = lookups.CourseId,
+            YearAdmission = new DateTime(2027, 9, 1)
+        });
+        Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var years = await db.Groups
+            .Where(g => g.NumberGroup == "205")
+            .Select(g => g.YearAdmission.Year)
+            .OrderBy(year => year)
+            .ToListAsync();
+
+        Assert.Equal(new[] { 2026, 2027 }, years);
+
+        // Справочник групп для расписания фильтруется по выбранному периоду.
+        var currentGroups = await client.GetFromJsonAsync<List<GroupRow>>(
+            $"api/groups?corpusId={seed.CorpusId}&date=2026-12-02");
+
+        Assert.NotNull(currentGroups);
+        Assert.Contains(currentGroups!, g =>
+            g.NumberGroup == "205" &&
+            g.ShortName == "РУПО" &&
+            g.YearAdmission.Year == 2026);
+        Assert.DoesNotContain(currentGroups!, g => g.YearAdmission.Year == 2027);
+
+        var nextGroups = await client.GetFromJsonAsync<List<GroupRow>>(
+            $"api/groups?corpusId={seed.CorpusId}&date=2027-10-01");
+
+        Assert.NotNull(nextGroups);
+        Assert.Contains(nextGroups!, g =>
+            g.NumberGroup == "205" && g.YearAdmission.Year == 2027);
+        Assert.DoesNotContain(nextGroups!, g => g.YearAdmission.Year == 2026);
+    }
+
+    [Fact]
     public async Task Cabinets_Create_NormalizesNumber_AndRejectsDuplicate()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
@@ -621,11 +693,20 @@ public class AdminApiTests
         public string NameDiscipline { get; set; } = string.Empty;
     }
 
+    private sealed class GroupRow
+    {
+        public int Id { get; set; }
+        public string NumberGroup { get; set; } = string.Empty;
+        public string ShortName { get; set; } = string.Empty;
+        public DateTime YearAdmission { get; set; }
+    }
+
     private sealed class SpecializationRow
     {
         public int Id { get; set; }
         public string CodeSpecialization { get; set; } = string.Empty;
         public string NameSpecialization { get; set; } = string.Empty;
+        public string ShortName { get; set; } = string.Empty;
     }
 
     private sealed class SubgroupRow

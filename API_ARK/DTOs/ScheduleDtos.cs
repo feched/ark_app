@@ -67,6 +67,8 @@ namespace API_ARK.DTOs
     {
         public int GroupId { get; set; }
         public string NumberGroup { get; set; } = string.Empty;
+        public string ShortName { get; set; } = string.Empty;
+        public DateTime YearAdmission { get; set; }
         public string CourseName { get; set; } = string.Empty;
         public List<ScheduleEntryDto> Entries { get; set; } = new();
     }

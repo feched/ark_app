@@ -37,8 +37,13 @@ public static class ScheduleTestData
         var specialization = new Specialization
         {
             CodeSpecialization = "09.02.07",
-            NameSpecialization = "Информационные системы и программирование"
+            NameSpecialization = "Информационные системы и программирование",
+            ShortName = "РУПО"
         };
+
+        // Фиксированный учебный год, чтобы тесты расписания не зависели
+        // от текущей даты.
+        var admission = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc);
 
         var group1 = new Group
         {
@@ -46,7 +51,7 @@ public static class ScheduleTestData
             Corpus = corpus,
             Course = course,
             Specialization = specialization,
-            YearAdmission = DateTime.UtcNow
+            YearAdmission = admission
         };
         var group2 = new Group
         {
@@ -54,7 +59,7 @@ public static class ScheduleTestData
             Corpus = corpus,
             Course = course,
             Specialization = specialization,
-            YearAdmission = DateTime.UtcNow
+            YearAdmission = admission
         };
 
         var lesson1 = new Lesson

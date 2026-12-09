@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using API_ARK.DTOs;
+using ARK_Domain.Entities;
+using ARK_Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ARK_Tests;
 
@@ -426,6 +430,55 @@ public class ScheduleApiTests
         Assert.NotNull(body);
         Assert.Equal(0, body!.ScheduledHours);
         Assert.Equal(2, body.RemainingHours);
+    }
+
+    [Fact]
+    public async Task CorpusSchedule_ShowsOnlyGroupsOfRequestedAcademicYear()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+
+        int nextYearGroupId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var source = await db.Groups.AsNoTracking()
+                .FirstAsync(g => g.Id == seed.Group1Id);
+
+            var nextYearGroup = new Group
+            {
+                NumberGroup = source.NumberGroup,
+                CorpusId = source.CorpusId,
+                SpecializationId = source.SpecializationId,
+                CourseId = source.CourseId,
+                YearAdmission = new DateTime(2027, 9, 1, 0, 0, 0, DateTimeKind.Utc)
+            };
+
+            db.Groups.Add(nextYearGroup);
+            await db.SaveChangesAsync();
+            nextYearGroupId = nextYearGroup.Id;
+        }
+
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var current = await client.GetFromJsonAsync<CorpusScheduleDto>(
+            $"api/schedule/corpus/{seed.CorpusId}?date={Wednesday}");
+
+        Assert.NotNull(current);
+        Assert.Equal(new[] { seed.Group1Id, seed.Group2Id },
+            current!.Groups.Select(g => g.GroupId).OrderBy(id => id));
+        Assert.DoesNotContain(current.Groups, g => g.GroupId == nextYearGroupId);
+
+        var group = current.Groups.Single(g => g.GroupId == seed.Group1Id);
+        Assert.Equal("РУПО", group.ShortName);
+        Assert.Equal(2026, group.YearAdmission.Year);
+
+        var nextYear = await client.GetFromJsonAsync<CorpusScheduleDto>(
+            $"api/schedule/corpus/{seed.CorpusId}?date=2027-12-01");
+
+        Assert.NotNull(nextYear);
+        var nextGroup = Assert.Single(nextYear!.Groups);
+        Assert.Equal(nextYearGroupId, nextGroup.GroupId);
     }
 
     private static async Task<HttpClient> MethodistClientAsync(ApiFactory factory)

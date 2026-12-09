@@ -148,10 +148,14 @@ public class ScheduleController : ControllerBase
             .OrderBy(l => l.NumberLesson)
             .ToListAsync();
 
+        // В расписание периода попадают только группы этого учебного года.
+        var academicYear = AcademicYear.StartYear(day);
+
         var groups = await _db.Groups
             .AsNoTracking()
             .Include(g => g.Course)
-            .Where(g => g.CorpusId == corpusId)
+            .Include(g => g.Specialization)
+            .Where(g => g.CorpusId == corpusId && g.YearAdmission.Year == academicYear)
             .OrderBy(g => g.NumberGroup)
             .ToListAsync();
 
@@ -185,6 +189,8 @@ public class ScheduleController : ControllerBase
             {
                 GroupId = g.Id,
                 NumberGroup = g.NumberGroup,
+                ShortName = g.Specialization?.ShortName ?? string.Empty,
+                YearAdmission = g.YearAdmission,
                 CourseName = g.Course?.NameCourse ?? string.Empty,
                 Entries = entriesByGroup.GetValueOrDefault(g.Id) ?? new List<ScheduleEntryDto>()
             }).ToList()

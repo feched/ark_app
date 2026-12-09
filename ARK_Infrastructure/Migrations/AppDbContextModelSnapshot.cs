@@ -225,6 +225,10 @@ namespace ARK_Infrastructure.Migrations
 
                     b.HasIndex("SpecializationId");
 
+                    b.HasIndex("NumberGroup", "YearAdmission")
+                        .IsUnique()
+                        .HasDatabaseName("ux_group_number_year");
+
                     b.ToTable("group_", (string)null);
                 });
 
@@ -413,6 +417,14 @@ namespace ARK_Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("name_specialization");
+
+                    b.Property<string>("ShortName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("")
+                        .HasColumnName("short_name");
 
                     b.HasKey("Id");
 

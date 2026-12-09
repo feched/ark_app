@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using ark_app.Models;
 using ark_app.Services;
+using ARK_Domain.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -24,6 +25,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private List<DisciplineDto> _allDisciplines = new();
     private bool _suppressReload;
     private int? _editingEntryId;
+    private int? _groupsAcademicYear;
 
     [ObservableProperty] private ObservableCollection<CorpusDto> _corpuses = new();
     [ObservableProperty] private CorpusDto? _selectedCorpus;
@@ -136,7 +138,10 @@ public partial class ScheduleEditorViewModel : ObservableObject
         IsLoading = true;
         try
         {
-            var groupsTask = _api.GetGroupsAsync(corpusId);
+            var date = SelectedDate?.Date ?? DateTime.Today;
+            _groupsAcademicYear = AcademicYear.StartYear(date);
+
+            var groupsTask = _api.GetGroupsAsync(corpusId, date);
             var lessonsTask = _api.GetLessonsAsync(corpusId);
             var cabinetsTask = _api.GetLookupCabinetsAsync(corpusId);
             await Task.WhenAll(groupsTask, lessonsTask, cabinetsTask);
@@ -226,6 +231,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             {
                 GroupId = g.GroupId,
                 NumberGroup = g.NumberGroup,
+                DisplayName = g.DisplayName,
                 CourseName = g.CourseName
             }));
 
@@ -611,7 +617,14 @@ public partial class ScheduleEditorViewModel : ObservableObject
         if (_suppressReload)
             return;
 
-        _ = LoadDayAsync();
+        var date = value?.Date ?? DateTime.Today;
+        var year = AcademicYear.StartYear(date);
+
+        // При смене учебного года список групп корпуса тоже меняется.
+        if (_groupsAcademicYear != year && SelectedCorpus is not null)
+            _ = LoadCorpusAsync(SelectedCorpus.Id);
+        else
+            _ = LoadDayAsync();
     }
 
     partial void OnSelectedSemesterChanged(int value)
@@ -675,6 +688,7 @@ public sealed class ScheduleEditorGroupViewModel
 {
     public int GroupId { get; init; }
     public string NumberGroup { get; init; } = string.Empty;
+    public string DisplayName { get; init; } = string.Empty;
     public string CourseName { get; init; } = string.Empty;
 }
 

@@ -45,7 +45,7 @@
                                       GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Группа"
-                                                        Binding="{Binding NumberGroup}" Width="*" />
+                                                        Binding="{Binding DisplayName}" Width="*" />
                                     <DataGridTextColumn Header="Корпус"
                                                         Binding="{Binding CorpusName}" Width="*" />
                                     <DataGridTextColumn Header="Курс"
@@ -140,6 +140,8 @@
                                                         Binding="{Binding CodeSpecialization}" Width="*" />
                                     <DataGridTextColumn Header="Название"
                                                         Binding="{Binding NameSpecialization}" Width="3*" />
+                                    <DataGridTextColumn Header="Сокращение"
+                                                        Binding="{Binding ShortName}" Width="*" />
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Border>
@@ -264,6 +266,10 @@
                     <StackPanel Spacing="6">
                         <TextBlock Text="Название" Classes="muted" FontSize="11" />
                         <TextBox Classes="field" Text="{Binding SpecializationName}" />
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Сокращение (например, РУПО)" Classes="muted" FontSize="11" />
+                        <TextBox Classes="field" Text="{Binding SpecializationShortName}" MaxLength="32" />
                     </StackPanel>
                     <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
                                Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />

@@ -76,6 +76,7 @@ namespace API_ARK.DTOs
     {
         public string CodeSpecialization { get; set; } = string.Empty;
         public string NameSpecialization { get; set; } = string.Empty;
+        public string ShortName { get; set; } = string.Empty;
     }
 
     public class SubgroupRequest

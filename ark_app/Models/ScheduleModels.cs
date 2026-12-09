@@ -59,8 +59,28 @@ public class CorpusScheduleGroupDto
 {
     public int GroupId { get; set; }
     public string NumberGroup { get; set; } = string.Empty;
+    public string ShortName { get; set; } = string.Empty;
+    public DateTime YearAdmission { get; set; }
     public string CourseName { get; set; } = string.Empty;
     public List<ScheduleEntryDto> Entries { get; set; } = new();
+
+    /// <summary>Короткое обозначение для общего расписания: «102».</summary>
+    public string ShortDisplayName => NumberGroup;
+
+    /// <summary>Полное обозначение для методиста: «102 РУПО-26».</summary>
+    public string DisplayName
+    {
+        get
+        {
+            if (YearAdmission == default)
+                return NumberGroup;
+
+            var year = (YearAdmission.Year % 100).ToString("00");
+            return string.IsNullOrWhiteSpace(ShortName)
+                ? $"{NumberGroup}-{year}"
+                : $"{NumberGroup} {ShortName}-{year}";
+        }
+    }
 }
 
 public class CorpusScheduleDto

@@ -11,6 +11,7 @@ public class SpecializationDto
     public int Id { get; set; }
     public string CodeSpecialization { get; set; } = "";
     public string NameSpecialization { get; set; } = "";
+    public string ShortName { get; set; } = "";
     // Удобное свойство для отображения в ComboBox
     public string DisplayName => $"{CodeSpecialization} - {NameSpecialization}";
 }

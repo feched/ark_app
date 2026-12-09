@@ -48,6 +48,7 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [ObservableProperty] private int? _editingSpecializationId;
     [ObservableProperty] private string _specializationCode = string.Empty;
     [ObservableProperty] private string _specializationName = string.Empty;
+    [ObservableProperty] private string _specializationShortName = string.Empty;
 
     // Дисциплины
     [ObservableProperty]
@@ -294,6 +295,7 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
         EditingSpecializationId = null;
         SpecializationCode = string.Empty;
         SpecializationName = string.Empty;
+        SpecializationShortName = string.Empty;
         IsSpecializationEditorOpen = true;
     }
 
@@ -307,6 +309,7 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
         EditingSpecializationId = SelectedSpecialization.Id;
         SpecializationCode = SelectedSpecialization.CodeSpecialization;
         SpecializationName = SelectedSpecialization.NameSpecialization;
+        SpecializationShortName = SelectedSpecialization.ShortName;
         IsSpecializationEditorOpen = true;
     }
 
@@ -330,7 +333,8 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
         var request = new SpecializationRequest
         {
             CodeSpecialization = SpecializationCode.Trim(),
-            NameSpecialization = SpecializationName.Trim()
+            NameSpecialization = SpecializationName.Trim(),
+            ShortName = SpecializationShortName.Trim()
         };
 
         var result = EditingSpecializationId.HasValue

@@ -75,7 +75,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         var specialization = new Specialization
         {
             CodeSpecialization = "09.02.07",
-            NameSpecialization = "Информационные системы и программирование"
+            NameSpecialization = "Информационные системы и программирование",
+            ShortName = "РУПО"
         };
         var discipline = new Discipline { NameDiscipline = "Математика" };
         var cabinetType = new TypeCabinet { NameTypeCabinet = "Лекционная" };

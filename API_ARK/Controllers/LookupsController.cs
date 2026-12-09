@@ -25,7 +25,13 @@ public class LookupsController : ControllerBase
 
     [HttpGet("specializations")]
     public async Task<IActionResult> GetSpecializations() =>
-        Ok(await _db.Specializations.Select(s => new { s.Id, s.CodeSpecialization, s.NameSpecialization }).ToListAsync());
+        Ok(await _db.Specializations.Select(s => new
+        {
+            s.Id,
+            s.CodeSpecialization,
+            s.NameSpecialization,
+            s.ShortName
+        }).ToListAsync());
 
     /// <summary>Звонки выбранного корпуса для сетки расписания.</summary>
     [HttpGet("lessons")]

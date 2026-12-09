@@ -136,6 +136,12 @@ namespace ARK_Infrastructure.Data
                 entity.HasOne(d => d.Corpus).WithMany().HasForeignKey(d => d.CorpusId);
                 entity.HasOne(d => d.Specialization).WithMany().HasForeignKey(d => d.SpecializationId);
                 entity.HasOne(d => d.Course).WithMany().HasForeignKey(d => d.CourseId);
+
+                // Номер группы уникален в пределах учебного года: «102-26»
+                // и «102-27» — разные записи.
+                entity.HasIndex(e => new { e.NumberGroup, e.YearAdmission })
+                      .IsUnique()
+                      .HasDatabaseName("ux_group_number_year");
             });
 
             // Маппинг таблицы subgroup (подгруппы внутри группы).
@@ -187,6 +193,10 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.Id).HasColumnName("id_specialization");
                 entity.Property(e => e.CodeSpecialization).HasColumnName("code_specialization");
                 entity.Property(e => e.NameSpecialization).HasColumnName("name_specialization");
+                entity.Property(e => e.ShortName)
+                      .HasColumnName("short_name")
+                      .HasMaxLength(32)
+                      .HasDefaultValue(string.Empty);
             });
 
             // Маппинг таблицы discipline

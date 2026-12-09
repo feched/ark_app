@@ -9,5 +9,8 @@ namespace ARK_Domain.Entities
         public int Id { get; set; }
         public string CodeSpecialization { get; set; } = string.Empty;
         public string NameSpecialization { get; set; } = string.Empty;
+
+        /// <summary>Короткое обозначение для группы, например «РУПО».</summary>
+        public string ShortName { get; set; } = string.Empty;
     }
 }

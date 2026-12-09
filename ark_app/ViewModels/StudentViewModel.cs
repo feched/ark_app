@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using ark_app.Models;
 using ark_app.Services;
+using AcademicYearHelper = ARK_Domain.Services.AcademicYear;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -22,6 +23,7 @@ public partial class StudentViewModel : ObservableObject
 
     private CorpusScheduleDto? _dayData;
     private bool _suppressReload;
+    private int? _groupsAcademicYear;
 
     [ObservableProperty] private ObservableCollection<CorpusDto> _corpuses = new();
     [ObservableProperty] private CorpusDto? _selectedCorpus;
@@ -121,7 +123,10 @@ public partial class StudentViewModel : ObservableObject
 
     private async Task LoadGroupsAsync(int corpusId)
     {
-        var groups = await _api.GetGroupsAsync(corpusId);
+        var date = SelectedDate?.Date ?? DateTime.Today;
+        _groupsAcademicYear = AcademicYearHelper.StartYear(date);
+
+        var groups = await _api.GetGroupsAsync(corpusId, date);
         var available = groups ?? new List<GroupDto>();
 
         // Нулевая группа — режим «Все группы»: сетка показывает все
@@ -287,7 +292,14 @@ public partial class StudentViewModel : ObservableObject
         if (_suppressReload)
             return;
 
-        _ = LoadDayAsync();
+        var date = value?.Date ?? DateTime.Today;
+        var year = AcademicYearHelper.StartYear(date);
+
+        // При переходе на другой учебный год меняется и список групп.
+        if (_groupsAcademicYear != year && SelectedCorpus is not null)
+            _ = LoadCorpusAsync(SelectedCorpus.Id);
+        else
+            _ = LoadDayAsync();
     }
 
     partial void OnSearchTextChanged(string value) => RebuildDayRows();

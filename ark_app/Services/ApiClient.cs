@@ -220,9 +220,17 @@ public sealed class ApiClient : IApiClient, IDisposable
 
     // --- Справочники и группы ---
 
-    public async Task<List<GroupDto>?> GetGroupsAsync(int? corpusId = null)
+    public async Task<List<GroupDto>?> GetGroupsAsync(int? corpusId = null, DateTime? date = null)
     {
-        var url = corpusId.HasValue ? $"api/groups?corpusId={corpusId.Value}" : "api/groups";
+        var filters = new List<string>();
+        if (corpusId.HasValue)
+            filters.Add($"corpusId={corpusId.Value}");
+        if (date.HasValue)
+            filters.Add($"date={date.Value:yyyy-MM-dd}");
+
+        var url = filters.Count == 0
+            ? "api/groups"
+            : $"api/groups?{string.Join("&", filters)}";
         var response = await _http.GetAsync(url);
         if (!response.IsSuccessStatusCode)
             return null;

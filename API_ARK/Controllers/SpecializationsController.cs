@@ -34,7 +34,8 @@ public class SpecializationsController : ControllerBase
             {
                 s.Id,
                 s.CodeSpecialization,
-                s.NameSpecialization
+                s.NameSpecialization,
+                s.ShortName
             })
             .ToListAsync());
 
@@ -52,7 +53,8 @@ public class SpecializationsController : ControllerBase
             {
                 specialization.Id,
                 specialization.CodeSpecialization,
-                specialization.NameSpecialization
+                specialization.NameSpecialization,
+                specialization.ShortName
             });
     }
 
@@ -81,7 +83,8 @@ public class SpecializationsController : ControllerBase
         var specialization = new Specialization
         {
             CodeSpecialization = request.CodeSpecialization.Trim(),
-            NameSpecialization = request.NameSpecialization.Trim()
+            NameSpecialization = request.NameSpecialization.Trim(),
+            ShortName = (request.ShortName ?? string.Empty).Trim()
         };
 
         _db.Specializations.Add(specialization);
@@ -91,7 +94,8 @@ public class SpecializationsController : ControllerBase
         {
             specialization.Id,
             specialization.CodeSpecialization,
-            specialization.NameSpecialization
+            specialization.NameSpecialization,
+            specialization.ShortName
         });
     }
 
@@ -109,13 +113,15 @@ public class SpecializationsController : ControllerBase
 
         specialization.CodeSpecialization = request.CodeSpecialization.Trim();
         specialization.NameSpecialization = request.NameSpecialization.Trim();
+        specialization.ShortName = (request.ShortName ?? string.Empty).Trim();
         await _db.SaveChangesAsync();
 
         return Ok(new
         {
             specialization.Id,
             specialization.CodeSpecialization,
-            specialization.NameSpecialization
+            specialization.NameSpecialization,
+            specialization.ShortName
         });
     }
 
@@ -144,6 +150,8 @@ public class SpecializationsController : ControllerBase
             return "Код специализации обязателен";
         if (string.IsNullOrWhiteSpace(request.NameSpecialization))
             return "Название специализации обязательно";
+        if ((request.ShortName ?? string.Empty).Trim().Length > 32)
+            return "Сокращение специальности не должно превышать 32 символа";
 
         var code = request.CodeSpecialization.Trim();
         var duplicate = await _db.Specializations.AnyAsync(s =>

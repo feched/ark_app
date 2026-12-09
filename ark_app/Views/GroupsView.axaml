@@ -34,7 +34,7 @@
         <!-- Таблица -->
         <DataGrid Grid.Row="2" ItemsSource="{Binding Groups}" IsReadOnly="True" AutoGenerateColumns="False">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Номер группы" Binding="{Binding NumberGroup}" Width="*"/>
+                <DataGridTextColumn Header="Группа" Binding="{Binding DisplayName}" Width="*"/>
                 <DataGridTextColumn Header="Курс" Binding="{Binding CourseName}" Width="*"/>
                 <DataGridTextColumn Header="Специальность" Binding="{Binding SpecializationName}" Width="2*"/>
             </DataGrid.Columns>

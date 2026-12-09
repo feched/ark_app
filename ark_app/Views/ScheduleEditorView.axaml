@@ -133,7 +133,7 @@
                                         <Border BorderBrush="{StaticResource EduLineBrush}"
                                                 BorderThickness="0,0,1,1" Padding="9,8">
                                             <StackPanel>
-                                                <TextBlock Text="{Binding NumberGroup}" FontSize="12"
+                                                <TextBlock Text="{Binding DisplayName}" FontSize="12"
                                                            FontWeight="Bold"
                                                            Foreground="{StaticResource EduInkBrush}" />
                                                 <TextBlock Text="{Binding CourseName}" FontSize="8"
@@ -381,7 +381,7 @@
                                                Foreground="{StaticResource EduMutedBrush}" />
                                     <ComboBox ItemsSource="{Binding Groups}"
                                               SelectedItem="{Binding GeneratorGroup}"
-                                              DisplayMemberBinding="{Binding NumberGroup}"
+                                              DisplayMemberBinding="{Binding DisplayName}"
                                               HorizontalAlignment="Stretch" Height="34" FontSize="12" />
                                 </StackPanel>
 

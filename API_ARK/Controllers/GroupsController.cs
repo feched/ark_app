@@ -1,6 +1,7 @@
 ﻿using API_ARK.DTOs;
 using API_ARK.Services;
 using ARK_Domain.Entities;
+using ARK_Domain.Services;
 using ARK_Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -22,12 +23,22 @@ public class GroupsController : ControllerBase
     // Список групп нужен и публичному расписанию, поэтому чтение открыто.
     [AllowAnonymous]
     [HttpGet]
-    public async Task<IActionResult> GetGroups([FromQuery] int? corpusId)
+    public async Task<IActionResult> GetGroups(
+        [FromQuery] int? corpusId,
+        [FromQuery] DateOnly? date)
     {
         var query = _db.Groups.AsNoTracking().AsQueryable();
 
         if (corpusId.HasValue)
             query = query.Where(g => g.CorpusId == corpusId.Value);
+
+        // Расписание показывает только группы текущего учебного года:
+        // «102-26» и «102-27» — разные записи, вместе они не смешиваются.
+        if (date.HasValue)
+        {
+            var academicYear = AcademicYear.StartYear(date.Value);
+            query = query.Where(g => g.YearAdmission.Year == academicYear);
+        }
 
         var groups = await query
             .OrderBy(g => g.NumberGroup)
@@ -35,6 +46,7 @@ public class GroupsController : ControllerBase
             {
                 Id = g.Id,
                 NumberGroup = g.NumberGroup,
+                ShortName = g.Specialization != null ? g.Specialization.ShortName : string.Empty,
                 CorpusId = g.CorpusId,
                 CorpusName = g.Corpus != null ? g.Corpus.NameCorpus : string.Empty,
                 CourseId = g.CourseId,
@@ -65,6 +77,7 @@ public class GroupsController : ControllerBase
             {
                 Id = group.Id,
                 NumberGroup = group.NumberGroup,
+                ShortName = group.Specialization?.ShortName ?? string.Empty,
                 CorpusId = group.CorpusId,
                 CorpusName = group.Corpus?.NameCorpus ?? string.Empty,
                 CourseId = group.CourseId,
@@ -104,7 +117,9 @@ public class GroupsController : ControllerBase
             CorpusId = request.CorpusId,
             SpecializationId = request.SpecializationId,
             CourseId = request.CourseId,
-            YearAdmission = request.YearAdmission ?? DateTime.UtcNow
+            // Храним 1 сентября учебного года набора — по нему группа
+            // попадает в расписание соответствующего периода.
+            YearAdmission = AcademicYear.Start(request.YearAdmission ?? DateTime.UtcNow)
         };
 
         _db.Groups.Add(newGroup);
@@ -121,7 +136,7 @@ public class GroupsController : ControllerBase
         if (group is null)
             return NotFound(new { message = "Группа не найдена" });
 
-        var error = await ValidateAsync(request, id);
+        var error = await ValidateAsync(request, id, group.YearAdmission);
         if (error is not null)
             return BadRequest(new { message = error });
 
@@ -130,7 +145,7 @@ public class GroupsController : ControllerBase
         group.SpecializationId = request.SpecializationId;
         group.CourseId = request.CourseId;
         if (request.YearAdmission.HasValue)
-            group.YearAdmission = request.YearAdmission.Value;
+            group.YearAdmission = AcademicYear.Start(request.YearAdmission.Value);
 
         await _db.SaveChangesAsync();
         return Ok(new { id = group.Id });
@@ -168,7 +183,10 @@ public class GroupsController : ControllerBase
         return NoContent();
     }
 
-    private async Task<string?> ValidateAsync(CreateGroupRequest request, int? excludedId = null)
+    private async Task<string?> ValidateAsync(
+        CreateGroupRequest request,
+        int? excludedId = null,
+        DateTime? existingAdmission = null)
     {
         if (string.IsNullOrWhiteSpace(request.NumberGroup))
             return "Номер группы обязателен";
@@ -182,12 +200,16 @@ public class GroupsController : ControllerBase
 
         var number = request.NumberGroup.Trim();
         var normalized = number.ToLower();
-        // Сравниваем без учёта регистра и внешних пробелов, чтобы
-        // «105», « 105 » и «105 » нельзя было создать как разные группы.
+        var admission = request.YearAdmission ?? existingAdmission ?? DateTime.UtcNow;
+        var admissionYear = AcademicYear.StartYear(admission);
+
+        // Номер уникален только внутри учебного года: «102-26» и «102-27»
+        // — это разные группы. Сравниваем без учёта регистра и пробелов.
         var duplicate = await _db.Groups.AnyAsync(g =>
             g.NumberGroup.Trim().ToLower() == normalized &&
+            g.YearAdmission.Year == admissionYear &&
             (!excludedId.HasValue || g.Id != excludedId.Value));
 
-        return duplicate ? "Группа с таким номером уже существует" : null;
+        return duplicate ? "Группа с таким номером уже существует в этом учебном году" : null;
     }
 }
