@@ -303,7 +303,7 @@ public class ScheduleApiTests
     }
 
     [Fact]
-    public async Task CreateEntry_OverCurriculumLimit_ReturnsBadRequest()
+    public async Task CreateEntry_OverCurriculumLimit_SavesWithWarning()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
         var seed = await ScheduleTestData.AddAsync(factory);
@@ -323,13 +323,22 @@ public class ScheduleApiTests
 
         var response = await client.PostAsJsonAsync("api/schedule", second);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await ApiTestHelpers.ReadJsonAsync(response);
-        Assert.Contains("Превышен лимит часов", body.GetProperty("message").GetString());
+        var warning = Assert.Single(body.GetProperty("warnings").EnumerateArray());
+        var text = warning.GetString();
+        Assert.Contains("У группы 101", text);
+        Assert.Contains("превысило 2 ч", text);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(2, await db.ScheduleEntries.CountAsync(e =>
+            e.GroupId == seed.Group1Id &&
+            e.DisciplineId == seed.Discipline1Id));
     }
 
     [Fact]
-    public async Task UpdateEntry_OverCurriculumLimit_ReturnsBadRequest()
+    public async Task UpdateEntry_OverCurriculumLimit_SavesWithWarning()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
         var seed = await ScheduleTestData.AddAsync(factory);
@@ -351,9 +360,17 @@ public class ScheduleApiTests
 
         var response = await client.PutAsJsonAsync($"api/schedule/{entryId}", request);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await ApiTestHelpers.ReadJsonAsync(response);
-        Assert.Contains("Превышен лимит часов", body.GetProperty("message").GetString());
+        var warning = Assert.Single(body.GetProperty("warnings").EnumerateArray());
+        var text = warning.GetString();
+        Assert.Contains("У группы 101", text);
+        Assert.Contains("превысило 2 ч", text);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var entry = await db.ScheduleEntries.FirstAsync(e => e.Id == entryId);
+        Assert.Equal(seed.Discipline2Id, entry.DisciplineId);
     }
 
     [Fact]

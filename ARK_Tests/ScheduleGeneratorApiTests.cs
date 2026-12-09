@@ -111,7 +111,7 @@ public class ScheduleGeneratorApiTests
     }
 
     [Fact]
-    public async Task SaveDraft_OverLimit_ReturnsBadRequest()
+    public async Task SaveDraft_OverLimit_SavesWithWarning()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
         var seed = await ScheduleTestData.AddAsync(factory);
@@ -150,10 +150,13 @@ public class ScheduleGeneratorApiTests
 
         var response = await client.PostAsJsonAsync("api/schedule/save-draft", request);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await ApiTestHelpers.ReadJsonAsync(response);
-        Assert.Contains("Превышен лимит часов", body.GetProperty("message").GetString());
-        Assert.Equal(0, await CountEntriesAsync(factory));
+        var warning = Assert.Single(body.GetProperty("warnings").EnumerateArray());
+        var text = warning.GetString();
+        Assert.Contains("У группы 101", text);
+        Assert.Contains("превысило 2 ч", text);
+        Assert.Equal(2, await CountEntriesAsync(factory));
     }
 
     [Fact]

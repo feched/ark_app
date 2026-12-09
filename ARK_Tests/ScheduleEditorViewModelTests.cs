@@ -190,6 +190,59 @@ public class ScheduleEditorViewModelTests
     }
 
     [Fact]
+    public async Task Save_WhenHoursExceedPlan_SavesAndShowsWarning()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        FillRequiredFields(vm);
+        vm.IsEditorOpen = true;
+
+        api.CreateScheduleEntryAsync(Arg.Any<ScheduleEntryRequest>())
+            .Returns(ScheduleSaveResult.Ok(new List<string>
+            {
+                "У группы 101 общее количество часов превысило 36 ч: в расписании 38 ч."
+            }));
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsEditorOpen);
+        Assert.True(vm.HasWarning);
+        Assert.Contains("36 ч", vm.WarningMessage ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task SaveDraft_WhenHoursExceedPlan_SavesAndShowsWarning()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        vm.GeneratorGroup = new GroupDto { Id = 1, NumberGroup = "101" };
+        vm.GeneratorSemester = 1;
+        vm.IsGeneratorOpen = true;
+        vm.GeneratedLessons.Add(new GeneratedLessonDto
+        {
+            DayOfWeek = 1,
+            LessonId = 1,
+            DisciplineId = 1,
+            TeacherId = 1,
+            CabinetId = 1,
+            GroupId = 1,
+            SemesterNumber = 1
+        });
+
+        api.SaveScheduleDraftAsync(Arg.Any<List<ScheduleEntryRequest>>())
+            .Returns(ScheduleSaveResult.Ok(new List<string>
+            {
+                "У группы 101 общее количество часов превысило 36 ч: в расписании 38 ч."
+            }));
+
+        await vm.SaveDraftCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsGeneratorOpen);
+        Assert.True(vm.HasWarning);
+        Assert.Contains("36 ч", vm.WarningMessage ?? string.Empty);
+    }
+
+    [Fact]
     public void DayCommands_ShiftSelectedDateByOneDay()
     {
         var vm = NewViewModel();

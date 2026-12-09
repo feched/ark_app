@@ -18,8 +18,6 @@ public class ScheduleController : ControllerBase
     private const int LastStudyDay = 6;  // суббота
     private const int MinSemester = 1;
     private const int MaxSemester = 12;
-    private const string HoursLimitMessage =
-        "Превышен лимит часов по дисциплине согласно учебному плану";
 
     private readonly AppDbContext _db;
 
@@ -508,7 +506,7 @@ public class ScheduleController : ControllerBase
                 return BadRequest(new { message = error });
         }
 
-        var hoursError = await ValidateDraftHoursAsync(request.Lessons);
+        var (hoursError, hoursWarnings) = await ValidateDraftHoursAsync(request.Lessons);
         if (hoursError is not null)
             return BadRequest(new { message = hoursError });
 
@@ -553,7 +551,8 @@ public class ScheduleController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, new
         {
             savedCount = entries.Count,
-            ids = entries.Select(e => e.Id).ToList()
+            ids = entries.Select(e => e.Id).ToList(),
+            warnings = hoursWarnings
         });
     }
 
@@ -567,9 +566,7 @@ public class ScheduleController : ControllerBase
         if (error is not null)
             return BadRequest(new { message = error });
 
-        var hoursError = await ValidateHoursAsync(request, null);
-        if (hoursError is not null)
-            return BadRequest(new { message = hoursError });
+        var hoursWarning = await GetHoursWarningAsync(request, null);
 
         var conflict = await FindConflictsResponseAsync(null, request);
         if (conflict is not null)
@@ -609,7 +606,11 @@ public class ScheduleController : ControllerBase
             });
         }
 
-        return StatusCode(StatusCodes.Status201Created, new { id = entry.Id });
+        return StatusCode(StatusCodes.Status201Created, new
+        {
+            id = entry.Id,
+            warnings = ToWarnings(hoursWarning)
+        });
     }
 
     [Authorize(Roles = "Methodologist,Admin")]
@@ -624,9 +625,7 @@ public class ScheduleController : ControllerBase
         if (error is not null)
             return BadRequest(new { message = error });
 
-        var hoursError = await ValidateHoursAsync(request, id);
-        if (hoursError is not null)
-            return BadRequest(new { message = hoursError });
+        var hoursWarning = await GetHoursWarningAsync(request, id);
 
         var conflict = await FindConflictsResponseAsync(id, request);
         if (conflict is not null)
@@ -661,7 +660,11 @@ public class ScheduleController : ControllerBase
             });
         }
 
-        return Ok(new { id = entry.Id });
+        return Ok(new
+        {
+            id = entry.Id,
+            warnings = ToWarnings(hoursWarning)
+        });
     }
 
     // --- Вспомогательные методы ---
@@ -710,31 +713,60 @@ public class ScheduleController : ControllerBase
     }
 
     /// <summary>
-    /// Проверяет лимит часов учебного плана для группы, дисциплины и семестра.
+    /// Возвращает предупреждение, если урок выводит часы группы по дисциплине
+    /// за лимит учебного плана. Сохранение при этом не блокируется.
     /// Если учебного плана для специальности и года набора нет, ограничение
     /// не применяется — так сохраняется совместимость со старыми данными.
     /// </summary>
-    private async Task<string?> ValidateHoursAsync(ScheduleEntryRequest request, int? currentEntryId)
+    private async Task<string?> GetHoursWarningAsync(
+        ScheduleEntryRequest request,
+        int? currentEntryId)
     {
         var group = await _db.Groups.AsNoTracking()
             .FirstOrDefaultAsync(g => g.Id == request.GroupId);
         if (group is null)
-            return "Группа не найдена";
-
-        var plan = await GetPlannedHoursAsync(group, request.DisciplineId, request.SemesterNumber);
-        if (plan.Curriculum is null)
             return null;
 
-        if (!plan.DisciplineInPlan)
-            return "Дисциплина не входит в учебный план группы";
+        var plan = await GetPlannedHoursAsync(group, request.DisciplineId, request.SemesterNumber);
+        if (plan.Curriculum is null || !plan.DisciplineInPlan)
+            return null;
 
         var scheduledLessons = await CountScheduledLessonsAsync(
             request.GroupId, request.DisciplineId, request.SemesterNumber, currentEntryId);
 
-        return CurriculumValidationService.ExceedsLimit(plan.PlannedHours, scheduledLessons)
-            ? HoursLimitMessage
-            : null;
+        if (!CurriculumValidationService.ExceedsLimit(plan.PlannedHours, scheduledLessons))
+            return null;
+
+        var disciplineName = await _db.Disciplines.AsNoTracking()
+            .Where(d => d.Id == request.DisciplineId)
+            .Select(d => d.NameDiscipline)
+            .FirstOrDefaultAsync() ?? string.Empty;
+
+        return BuildHoursWarning(
+            group.NumberGroup,
+            disciplineName,
+            plan.PlannedHours,
+            CurriculumValidationService.CalculateScheduledHours(scheduledLessons + 1));
     }
+
+    private static string BuildHoursWarning(
+        string groupNumber,
+        string disciplineName,
+        int plannedHours,
+        int scheduledHours)
+    {
+        var discipline = string.IsNullOrWhiteSpace(disciplineName)
+            ? string.Empty
+            : $" по дисциплине «{disciplineName}»";
+
+        return $"У группы {groupNumber}{discipline} общее количество часов " +
+               $"превысило {plannedHours} ч: в расписании {scheduledHours} ч.";
+    }
+
+    private static List<string> ToWarnings(string? warning) =>
+        string.IsNullOrWhiteSpace(warning)
+            ? new List<string>()
+            : new List<string> { warning };
 
     private async Task<Curriculum?> FindGroupCurriculumAsync(Group group) =>
         await _db.Curricula
@@ -774,10 +806,11 @@ public class ScheduleController : ControllerBase
     }
 
     /// <summary>
-    /// Проверяет лимиты часов для всего черновика сразу: учитывает и уже
-    /// сохранённые уроки, и более ранние уроки из этого же пакета.
+    /// Собирает предупреждения о превышении часов для всего черновика сразу:
+    /// учитывает и уже сохранённые уроки, и более ранние уроки из этого же
+    /// пакета. Сохранение при этом не блокируется.
     /// </summary>
-    private async Task<string?> ValidateDraftHoursAsync(
+    private async Task<(string? Error, List<string> Warnings)> ValidateDraftHoursAsync(
         IReadOnlyList<ScheduleEntryRequest> lessons)
     {
         var groupIds = lessons.Select(l => l.GroupId).Distinct().ToList();
@@ -803,11 +836,13 @@ public class ScheduleController : ControllerBase
             .ToDictionary(g => g.Key, g => g.Count());
 
         var plans = new Dictionary<(int GroupId, int DisciplineId, int Semester), PlannedHoursInfo>();
+        var warnings = new List<string>();
+        var warned = new HashSet<(int GroupId, int DisciplineId, int Semester)>();
 
         foreach (var lesson in lessons)
         {
             if (!groups.TryGetValue(lesson.GroupId, out var group))
-                return "Группа не найдена";
+                return ("Группа не найдена", warnings);
 
             var key = (lesson.GroupId, lesson.DisciplineId, lesson.SemesterNumber);
 
@@ -823,17 +858,24 @@ public class ScheduleController : ControllerBase
                 continue;
 
             if (!plan.DisciplineInPlan)
-                return "Дисциплина не входит в учебный план группы";
+                return ("Дисциплина не входит в учебный план группы", warnings);
 
             var used = counts.GetValueOrDefault(key);
 
-            if (CurriculumValidationService.ExceedsLimit(plan.PlannedHours, used))
-                return HoursLimitMessage;
+            if (CurriculumValidationService.ExceedsLimit(plan.PlannedHours, used) &&
+                warned.Add(key))
+            {
+                warnings.Add(BuildHoursWarning(
+                    group.NumberGroup,
+                    disciplineNames.GetValueOrDefault(lesson.DisciplineId, string.Empty),
+                    plan.PlannedHours,
+                    CurriculumValidationService.CalculateScheduledHours(used + 1)));
+            }
 
             counts[key] = used + 1;
         }
 
-        return null;
+        return (null, warnings);
     }
 
     /// <summary>

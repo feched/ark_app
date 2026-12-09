@@ -352,7 +352,23 @@ public sealed class ApiClient : IApiClient, IDisposable
     private static async Task<ScheduleSaveResult> ReadSaveResultAsync(HttpResponseMessage response)
     {
         if (response.IsSuccessStatusCode)
-            return ScheduleSaveResult.Ok();
+        {
+            var successJson = await response.Content.ReadAsStringAsync();
+            if (string.IsNullOrWhiteSpace(successJson))
+                return ScheduleSaveResult.Ok();
+
+            try
+            {
+                var payload = JsonSerializer.Deserialize<ScheduleSaveResponse>(
+                    successJson,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                return ScheduleSaveResult.Ok(payload?.Warnings);
+            }
+            catch (JsonException)
+            {
+                return ScheduleSaveResult.Ok();
+            }
+        }
 
         var json = await response.Content.ReadAsStringAsync();
 

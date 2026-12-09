@@ -113,6 +113,16 @@
                     <TextBlock Text="{Binding StatusMessage}" Foreground="#0C7A55" FontSize="12" />
                 </Border>
 
+                <Border IsVisible="{Binding HasWarning}" Background="#FFF6E8" CornerRadius="8"
+                        Padding="12,9" BorderBrush="#F0D3A8" BorderThickness="1">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="Предупреждение" FontWeight="SemiBold"
+                                   Foreground="#8A4B08" FontSize="12" />
+                        <TextBlock Text="{Binding WarningMessage}" Foreground="#8A4B08"
+                                   FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
                 <!-- Сетка: уроки × группы -->
                 <Border Classes="card" ClipToBounds="True">
                     <StackPanel>
@@ -339,6 +349,17 @@
                                     BorderThickness="1">
                                 <TextBlock Text="{Binding ErrorMessage}" FontSize="10"
                                            Foreground="#8A4B08" TextWrapping="Wrap" />
+                            </Border>
+
+                            <Border IsVisible="{Binding HasWarning}" Background="#FFF6E8"
+                                    CornerRadius="8" Padding="10" BorderBrush="#F0D3A8"
+                                    BorderThickness="1">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Предупреждение" FontWeight="SemiBold"
+                                               FontSize="10" Foreground="#8A4B08" />
+                                    <TextBlock Text="{Binding WarningMessage}" FontSize="10"
+                                               Foreground="#8A4B08" TextWrapping="Wrap" />
+                                </StackPanel>
                             </Border>
 
                             <ProgressBar IsIndeterminate="True" Height="3"

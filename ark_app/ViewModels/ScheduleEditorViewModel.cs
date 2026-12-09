@@ -70,6 +70,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private string? _errorMessage;
     [ObservableProperty] private string? _conflictMessage;
     [ObservableProperty] private string? _statusMessage;
+    [ObservableProperty] private string? _warningMessage;
 
     // Генератор черновика расписания.
     [ObservableProperty] private bool _isGeneratorOpen;
@@ -87,6 +88,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasConflict => !string.IsNullOrWhiteSpace(ConflictMessage);
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+    public bool HasWarning => !string.IsNullOrWhiteSpace(WarningMessage);
     public bool HasGeneratorError => !string.IsNullOrWhiteSpace(GeneratorError);
     public bool HasGeneratorSummary => !string.IsNullOrWhiteSpace(GeneratorSummary);
     public bool HasGroups => GroupColumns.Count > 0;
@@ -182,6 +184,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         IsLoading = true;
         SetError(null);
         SetConflict(null);
+        SetWarning(null);
 
         try
         {
@@ -301,6 +304,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         SetError(null);
         SetConflict(null);
         SetStatus(null);
+        SetWarning(null);
         IsEditorOpen = true;
 
         _ = LoadRemainingAsync();
@@ -320,6 +324,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         SetError(null);
         SetConflict(null);
         SetStatus(null);
+        SetWarning(null);
 
         var dayOfWeek = IsoDayOfWeek(_day?.DayOfWeek ?? IsoDayOfWeek(SelectedDate?.Date ?? DateTime.Today));
         var request = new ScheduleEntryRequest
@@ -344,6 +349,9 @@ public partial class ScheduleEditorViewModel : ObservableObject
                 IsEditorOpen = false;
                 await LoadDayAsync();
                 SetStatus("Урок сохранён.");
+                SetWarning(result.Warnings.Count > 0
+                    ? string.Join(Environment.NewLine, result.Warnings)
+                    : null);
                 return;
             }
 
@@ -556,6 +564,9 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
             await LoadDayAsync();
             SetStatus($"Черновик сохранён: {savedCount} ур.");
+            SetWarning(result.Warnings.Count > 0
+                ? string.Join(Environment.NewLine, result.Warnings)
+                : null);
         }
         catch
         {
@@ -658,6 +669,12 @@ public partial class ScheduleEditorViewModel : ObservableObject
     {
         StatusMessage = message;
         OnPropertyChanged(nameof(HasStatus));
+    }
+
+    private void SetWarning(string? message)
+    {
+        WarningMessage = message;
+        OnPropertyChanged(nameof(HasWarning));
     }
 
     private void SetGeneratorError(string? message)

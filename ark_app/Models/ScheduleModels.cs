@@ -197,9 +197,20 @@ public class ScheduleSaveResult
     public string? Error { get; init; }
     public List<string> Conflicts { get; init; } = new();
 
-    public static ScheduleSaveResult Ok() => new() { Success = true };
+    /// <summary>Некритичные замечания: урок сохранён, но есть перерасход часов.</summary>
+    public List<string> Warnings { get; init; } = new();
+
+    public static ScheduleSaveResult Ok(List<string>? warnings = null) =>
+        new() { Success = true, Warnings = warnings ?? new List<string>() };
+
     public static ScheduleSaveResult Fail(string error, List<string>? conflicts = null) =>
         new() { Success = false, Error = error, Conflicts = conflicts ?? new List<string>() };
+}
+
+/// <summary>Успешный ответ сохранения урока: идентификатор и предупреждения.</summary>
+public class ScheduleSaveResponse
+{
+    public List<string> Warnings { get; set; } = new();
 }
 
 /// <summary>Урок, предложенный генератором черновика.</summary>
