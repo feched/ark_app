@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using API_ARK.DTOs;
 using API_ARK.Services;
 using ARK_Domain.Entities;
@@ -139,9 +140,18 @@ public class UsersController : ControllerBase
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> DeleteUser(int id, [FromQuery] bool cascade = false)
     {
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
+        var user = await _db.Users
+            .Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Id == id);
         if (user is null)
             return NotFound(new { message = "Пользователь не найден" });
+
+        // Администратора и собственную учётную запись удалять нельзя:
+        // это защищает систему от потери единственного управляющего.
+        var isAdmin = string.Equals(user.Role?.NameRole, "Admin", StringComparison.OrdinalIgnoreCase);
+        var currentUserId = GetCurrentUserId();
+        if (isAdmin || (currentUserId.HasValue && currentUserId.Value == id))
+            return BadRequest(new { message = "Вы не можете удалить администратора" });
 
         var dependencies = await CountDependenciesAsync(id);
         if (dependencies.Count > 0 && !cascade)
@@ -157,6 +167,12 @@ public class UsersController : ControllerBase
         await _db.SaveChangesAsync();
 
         return NoContent();
+    }
+
+    private int? GetCurrentUserId()
+    {
+        var raw = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        return int.TryParse(raw, out var id) ? id : null;
     }
 
     private async Task<DependencyInfoDto> CountDependenciesAsync(int userId)

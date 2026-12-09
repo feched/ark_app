@@ -19,14 +19,18 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
     [ObservableProperty] private ObservableCollection<CabinetTypeDto> _cabinetTypes = new();
 
     // Корпуса
-    [ObservableProperty] private BuildingDto? _selectedBuilding;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedBuilding))]
+    private BuildingDto? _selectedBuilding;
     [ObservableProperty] private bool _isBuildingEditorOpen;
     [ObservableProperty] private int? _editingBuildingId;
     [ObservableProperty] private string _buildingName = string.Empty;
     [ObservableProperty] private string _buildingDescription = string.Empty;
 
     // Кабинеты
-    [ObservableProperty] private CabinetDto? _selectedCabinet;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedCabinet))]
+    private CabinetDto? _selectedCabinet;
     [ObservableProperty] private bool _isCabinetEditorOpen;
     [ObservableProperty] private int? _editingCabinetId;
     [ObservableProperty] private string _cabinetNumber = string.Empty;
@@ -34,7 +38,9 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
     [ObservableProperty] private CabinetTypeDto? _cabinetType;
 
     // Звонки
-    [ObservableProperty] private LessonTimeDto? _selectedLesson;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedLesson))]
+    private LessonTimeDto? _selectedLesson;
     [ObservableProperty] private bool _isLessonEditorOpen;
     [ObservableProperty] private int? _editingLessonId;
     [ObservableProperty] private string _lessonNumber = string.Empty;
@@ -42,10 +48,22 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
     [ObservableProperty] private string _lessonEnd = "09:45";
     [ObservableProperty] private BuildingDto? _lessonBuilding;
 
+    public bool HasSelectedBuilding => SelectedBuilding is not null;
+    public bool HasSelectedCabinet => SelectedCabinet is not null;
+    public bool HasSelectedLesson => SelectedLesson is not null;
+
     public InfrastructureViewModel(IApiClient api)
     {
         _api = api;
         _ = LoadAsync();
+    }
+
+    partial void OnCabinetNumberChanged(string value)
+    {
+        // Номер кабинета состоит только из цифр.
+        var digits = new string((value ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (!string.Equals(digits, value, System.StringComparison.Ordinal))
+            CabinetNumber = digits;
     }
 
     [RelayCommand]

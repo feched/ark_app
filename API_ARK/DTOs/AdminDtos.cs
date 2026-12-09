@@ -110,6 +110,8 @@ namespace API_ARK.DTOs
     public class CurriculumItemRequest
     {
         public int Index { get; set; }
+        /// <summary>Индекс из учебного плана (ОУД.01, СГ.02 и т. п.).</summary>
+        public string? Code { get; set; }
         public int DisciplineId { get; set; }
         public List<SemesterLoadRequest> SemesterLoads { get; set; } = new();
     }
@@ -125,6 +127,7 @@ namespace API_ARK.DTOs
     {
         public int Id { get; set; }
         public int Index { get; set; }
+        public string? Code { get; set; }
         public int DisciplineId { get; set; }
         public string DisciplineName { get; set; } = string.Empty;
         public List<SemesterLoadDto> SemesterLoads { get; set; } = new();
@@ -148,5 +151,33 @@ namespace API_ARK.DTOs
     public class CurriculumDetailDto : CurriculumSummaryDto
     {
         public List<CurriculumItemDto> Items { get; set; } = new();
+    }
+
+    /// <summary>Подтверждение импорта: распознанные строки сохраняются в выбранный план.</summary>
+    public class CurriculumImportConfirmRequest
+    {
+        public int CurriculumId { get; set; }
+
+        /// <summary>Удалить текущие строки плана перед импортом.</summary>
+        public bool ReplaceExisting { get; set; } = true;
+
+        public List<CurriculumImportConfirmItem> Items { get; set; } = new();
+    }
+
+    public class CurriculumImportConfirmItem
+    {
+        /// <summary>Номер строки в исходном Excel — для сообщений об ошибках.</summary>
+        public int RowNumber { get; set; }
+        public string? Code { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public List<SemesterLoadRequest> SemesterLoads { get; set; } = new();
+    }
+
+    public class CurriculumImportConfirmResultDto
+    {
+        public int CurriculumId { get; set; }
+        public int ItemCount { get; set; }
+        public int CreatedDisciplines { get; set; }
+        public int TotalHours { get; set; }
     }
 }

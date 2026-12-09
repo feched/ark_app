@@ -79,6 +79,24 @@ public class TeacherDto
     public string FullName { get; set; } = string.Empty;
 }
 
+/// <summary>Дисциплины преподавателя и закреплённые за ним группы.</summary>
+public class TeacherDisciplinesDto
+{
+    public int TeacherId { get; set; }
+    public string TeacherName { get; set; } = string.Empty;
+    public List<TeacherDisciplineItemDto> Disciplines { get; set; } = new();
+}
+
+public class TeacherDisciplineItemDto
+{
+    public int DisciplineId { get; set; }
+    public string Discipline { get; set; } = string.Empty;
+    public List<string> Groups { get; set; } = new();
+
+    public string GroupsLine =>
+        Groups.Count == 0 ? "Группы не закреплены" : $"Группы: {string.Join(", ", Groups)}";
+}
+
 /// <summary>Личное расписание преподавателя, полученное по JWT.</summary>
 public class TeacherScheduleDto
 {

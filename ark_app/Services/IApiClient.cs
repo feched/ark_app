@@ -18,7 +18,8 @@ public interface IApiClient
     Task<List<SpecializationDto>?> GetSpecializationsAsync();
     Task<GroupScheduleDto?> GetGroupScheduleAsync(int groupId, DateTime? date = null, int? semester = null);
     Task<TeacherScheduleDto?> GetMyTeacherScheduleAsync(DateTime? date = null, int? semester = null);
-    Task<CorpusScheduleDto?> GetCorpusScheduleAsync(int corpusId, DateTime date);
+    Task<CorpusScheduleDto?> GetCorpusScheduleAsync(int corpusId, DateTime date, int? semester = null);
+    Task<TeacherDisciplinesDto?> GetTeacherDisciplinesAsync(int teacherId);
     Task<ScheduleCurriculumDto?> GetScheduleCurriculumAsync(int groupId, int semester);
     Task<RemainingHoursDto?> GetRemainingHoursAsync(int groupId, int disciplineId, int semester);
     Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId);
@@ -74,6 +75,8 @@ public interface IApiClient
     Task<ApiResult> AddCurriculumItemAsync(int curriculumId, CurriculumItemRequest request);
     Task<ApiResult> UpdateCurriculumItemAsync(int itemId, CurriculumItemRequest request);
     Task<ApiResult> DeleteCurriculumItemAsync(int itemId);
+    Task<CurriculumImportPreviewResult> ImportCurriculumPreviewAsync(int curriculumId, string fileName, byte[] content);
+    Task<ApiResult> ConfirmCurriculumImportAsync(CurriculumImportConfirmRequest request);
 
     // Общие операции удаления с предварительной проверкой зависимостей.
     Task<DependencyInfo?> GetDependenciesAsync(string resource, int id);

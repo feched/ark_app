@@ -8,14 +8,13 @@ using ark_app.Models;
 using ark_app.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Material.Icons;
 
 namespace ark_app.ViewModels;
 
 /// <summary>
-/// Кабинет преподавателя: личное недельное расписание, переключение дней
-/// и статистика нагрузки. Данные приходят по JWT через
-/// <c>GET /api/schedule/teacher/me</c>, идентификатор в URL не передаётся.
+/// Кабинет преподавателя: личное расписание одного дня, переключение
+/// предыдущего/следующего дня и статистика нагрузки. Данные приходят по JWT
+/// через <c>GET /api/schedule/teacher/me</c>, идентификатор в URL не передаётся.
 /// </summary>
 public partial class TeacherViewModel : ObservableObject
 {
@@ -32,13 +31,18 @@ public partial class TeacherViewModel : ObservableObject
 
     [ObservableProperty] private object? _currentPage;
     [ObservableProperty] private bool _isScheduleVisible = true;
+    [ObservableProperty] private bool _isDisciplinesVisible;
+    [ObservableProperty] private bool _isProfileVisible;
     [ObservableProperty] private string _currentSection = "Моё расписание";
     [ObservableProperty] private bool _isPaneOpen = true;
 
+    [ObservableProperty] private int _teacherId;
     [ObservableProperty] private string _teacherFullName = "Преподаватель";
     [ObservableProperty] private string _teacherDisciplineLine = string.Empty;
     [ObservableProperty] private string _userInitials = "ПР";
 
+    [ObservableProperty] private DateTimeOffset? _selectedDate = DateTimeOffset.Now.Date;
+    [ObservableProperty] private string _dateHeader = string.Empty;
     [ObservableProperty] private string _weekLabel = string.Empty;
     [ObservableProperty] private ObservableCollection<TeacherDayTabViewModel> _days = new();
     [ObservableProperty] private TeacherDayTabViewModel? _selectedDay;
@@ -46,6 +50,10 @@ public partial class TeacherViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<TeacherDayLoadViewModel> _dayLoads = new();
     [ObservableProperty] private string _selectedDayTitle = string.Empty;
     [ObservableProperty] private string _selectedDaySummary = string.Empty;
+
+    [ObservableProperty] private ObservableCollection<TeacherDisciplineItemDto> _disciplineItems = new();
+    [ObservableProperty] private bool _isDisciplinesLoading;
+    [ObservableProperty] private string? _disciplinesError;
 
     [ObservableProperty] private int _lessonsThisWeek;
     [ObservableProperty] private double _hoursThisWeek;
@@ -59,6 +67,13 @@ public partial class TeacherViewModel : ObservableObject
     public string RoleTitle => "Преподаватель";
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasDisciplines => !string.IsNullOrWhiteSpace(TeacherDisciplineLine);
+    public bool HasDisciplinesError => !string.IsNullOrWhiteSpace(DisciplinesError);
+    public bool HasDisciplineItems => DisciplineItems.Count > 0;
+    public bool IsDisciplinesEmpty => !IsDisciplinesLoading && !HasDisciplinesError && !HasDisciplineItems;
+    public string ProfileName => TeacherFullName;
+    public string ProfileRole => RoleTitle;
+    public string ProfileDisciplines =>
+        HasDisciplines ? TeacherDisciplineLine : "Дисциплины не назначены";
     public string WeekModeLabel => "Учебная неделя";
     public string HoursThisWeekText => FormatHours(HoursThisWeek);
     public string WeekSummary =>
@@ -69,12 +84,13 @@ public partial class TeacherViewModel : ObservableObject
     {
         _api = api;
         _logout = logout;
+        UpdateDateHeader();
 
         if (autoLoad)
             _ = InitializeAsync();
     }
 
-    /// <summary>Загружает личное расписание выбранного семестра. Повторный вызов безопасен.</summary>
+    /// <summary>Загружает личное расписание выбранного дня. Повторный вызов безопасен.</summary>
     public async Task InitializeAsync()
     {
         if (IsLoading)
@@ -85,7 +101,8 @@ public partial class TeacherViewModel : ObservableObject
 
         try
         {
-            var schedule = await _api.GetMyTeacherScheduleAsync(DateTime.Today, SelectedSemester);
+            var date = SelectedDate?.Date ?? DateTime.Today;
+            var schedule = await _api.GetMyTeacherScheduleAsync(date, SelectedSemester);
 
             if (schedule is null)
             {
@@ -96,14 +113,15 @@ public partial class TeacherViewModel : ObservableObject
             }
 
             _schedule = schedule;
+            TeacherId = schedule.TeacherId;
             TeacherFullName = string.IsNullOrWhiteSpace(schedule.TeacherFullName)
                 ? (string.IsNullOrWhiteSpace(schedule.TeacherName) ? "Преподаватель" : schedule.TeacherName)
                 : schedule.TeacherFullName;
             TeacherDisciplineLine = schedule.DisciplinesLine;
             UserInitials = BuildInitials(TeacherFullName);
 
-            _weekStart = ParseWeekStart(schedule.WeekStart) ?? StartOfWeek(DateTime.Today);
-            RebuildWeek(TodayStudyDay());
+            _weekStart = ParseWeekStart(schedule.WeekStart) ?? StartOfWeek(date);
+            RebuildWeek(IsoDayOfWeek(date));
         }
         catch
         {
@@ -159,7 +177,7 @@ public partial class TeacherViewModel : ObservableObject
 
         var targetDay = preferredDay
                         ?? SelectedDay?.DayOfWeek
-                        ?? TodayStudyDay();
+                        ?? IsoDayOfWeek(SelectedDate?.Date ?? DateTime.Today);
 
         _suppressReload = true;
         Days = new ObservableCollection<TeacherDayTabViewModel>(tabs);
@@ -269,30 +287,29 @@ public partial class TeacherViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void PreviousWeek()
+    private void PreviousDay()
     {
-        _weekStart = _weekStart.AddDays(-7);
-        RebuildWeek(SelectedDay?.DayOfWeek);
+        SelectedDate = (SelectedDate ?? DateTimeOffset.Now).AddDays(-1);
     }
 
     [RelayCommand]
-    private void NextWeek()
+    private void NextDay()
     {
-        _weekStart = _weekStart.AddDays(7);
-        RebuildWeek(SelectedDay?.DayOfWeek);
+        SelectedDate = (SelectedDate ?? DateTimeOffset.Now).AddDays(1);
     }
 
     [RelayCommand]
     private void Today()
     {
-        _weekStart = StartOfWeek(DateTime.Today);
-        RebuildWeek(TodayStudyDay());
+        SelectedDate = DateTimeOffset.Now.Date;
     }
 
     [RelayCommand]
     private void ShowSchedule()
     {
         IsScheduleVisible = true;
+        IsDisciplinesVisible = false;
+        IsProfileVisible = false;
         CurrentPage = null;
         CurrentSection = "Моё расписание";
 
@@ -301,31 +318,62 @@ public partial class TeacherViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ShowDisciplines() =>
-        ShowPlaceholder(
-            "Мои дисциплины",
-            "Список дисциплин и закреплённых групп появится в следующем модуле.",
-            MaterialIconKind.BookOpenVariant,
-            "Дисциплины");
-
-    [RelayCommand]
-    private void ShowProfile() =>
-        ShowPlaceholder(
-            "Профиль",
-            "Настройки профиля, контактные данные и смена пароля появятся позже.",
-            MaterialIconKind.AccountCircle,
-            "Профиль");
-
-    private void ShowPlaceholder(string title, string text, MaterialIconKind icon, string section)
+    private async Task ShowDisciplinesAsync()
     {
         IsScheduleVisible = false;
-        SetPage(new PlaceholderViewModel(title, text, icon), section);
+        IsProfileVisible = false;
+        IsDisciplinesVisible = true;
+        CurrentPage = null;
+        CurrentSection = "Мои дисциплины";
+
+        await LoadDisciplinesAsync();
     }
 
-    private void SetPage(object page, string section)
+    private async Task LoadDisciplinesAsync()
     {
-        CurrentPage = page;
-        CurrentSection = section;
+        if (IsDisciplinesLoading)
+            return;
+
+        if (TeacherId <= 0)
+        {
+            DisciplinesError = "Не удалось определить преподавателя. Обновите расписание.";
+            OnPropertyChanged(nameof(HasDisciplinesError));
+            return;
+        }
+
+        IsDisciplinesLoading = true;
+        DisciplinesError = null;
+        OnPropertyChanged(nameof(HasDisciplinesError));
+        OnPropertyChanged(nameof(IsDisciplinesEmpty));
+
+        try
+        {
+            var result = await _api.GetTeacherDisciplinesAsync(TeacherId);
+            DisciplineItems = new ObservableCollection<TeacherDisciplineItemDto>(
+                result?.Disciplines ?? new List<TeacherDisciplineItemDto>());
+        }
+        catch
+        {
+            DisciplineItems = new ObservableCollection<TeacherDisciplineItemDto>();
+            DisciplinesError = "Не удалось загрузить дисциплины. Проверьте подключение к API.";
+        }
+        finally
+        {
+            IsDisciplinesLoading = false;
+            OnPropertyChanged(nameof(HasDisciplineItems));
+            OnPropertyChanged(nameof(HasDisciplinesError));
+            OnPropertyChanged(nameof(IsDisciplinesEmpty));
+        }
+    }
+
+    [RelayCommand]
+    private void ShowProfile()
+    {
+        IsScheduleVisible = false;
+        IsDisciplinesVisible = false;
+        IsProfileVisible = true;
+        CurrentPage = null;
+        CurrentSection = "Профиль";
     }
 
     [RelayCommand]
@@ -340,6 +388,20 @@ public partial class TeacherViewModel : ObservableObject
             return;
 
         RebuildLessons();
+    }
+
+    partial void OnSelectedDateChanged(DateTimeOffset? value)
+    {
+        UpdateDateHeader();
+
+        if (_suppressReload)
+            return;
+
+        var date = value?.Date ?? DateTime.Today;
+        if (StartOfWeek(date) != _weekStart)
+            _ = InitializeAsync();
+        else
+            RebuildWeek(IsoDayOfWeek(date));
     }
 
     partial void OnSelectedSemesterChanged(int value)
@@ -387,6 +449,20 @@ public partial class TeacherViewModel : ObservableObject
     {
         var iso = ((int)DateTime.Today.DayOfWeek + 6) % 7 + 1;
         return iso is >= FirstStudyDay and <= LastStudyDay ? iso : FirstStudyDay;
+    }
+
+    private static int IsoDayOfWeek(DateTime date)
+    {
+        var iso = ((int)date.DayOfWeek + 6) % 7 + 1;
+        return iso is >= FirstStudyDay and <= LastStudyDay ? iso : FirstStudyDay;
+    }
+
+    private void UpdateDateHeader()
+    {
+        var date = SelectedDate?.Date ?? DateTime.Today;
+        var text = date.ToString("dddd, d MMMM yyyy", RuCulture);
+        var header = Capitalize(text);
+        DateHeader = date.Date == DateTime.Today ? $"{header} · сегодня" : header;
     }
 
     private static int CurrentSemester()
@@ -505,6 +581,10 @@ public sealed class TeacherLessonCardViewModel
     }
 
     public string PairLabel => Entry.LessonNumber > 0 ? $"{Entry.LessonNumber} пара" : string.Empty;
+    public string NumberText => Entry.LessonNumber > 0 ? Entry.LessonNumber.ToString() : string.Empty;
+    public string TimeRange => string.IsNullOrWhiteSpace(Entry.TimeEnd)
+        ? Entry.TimeStart
+        : $"{Entry.TimeStart}–{Entry.TimeEnd}";
     public bool HasStatus => IsCurrent;
     public string StatusText => IsCurrent ? "Идёт сейчас" : string.Empty;
     public string Background => IsCurrent ? "#E7F4F0" : "#FFFFFF";

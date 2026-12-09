@@ -1,6 +1,7 @@
 using System.Text;
 using API_ARK.Services;
 using ARK_Infrastructure.Data;
+using ARK_Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -32,6 +33,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddSingleton<CurriculumExcelParser>();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();

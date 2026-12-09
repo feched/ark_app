@@ -142,8 +142,10 @@ namespace API_ARK.Controllers
                 return "Тип кабинета не найден";
 
             var number = request.NumCab.Trim();
+            var normalized = number.ToLower();
+            // Номер кабинета сравниваем без учёта регистра и пробелов.
             var duplicate = await _db.Cabinets.AnyAsync(c =>
-                c.NumCab == number &&
+                c.NumCab.Trim().ToLower() == normalized &&
                 c.CorpusId == corpusId &&
                 (!excludedId.HasValue || c.Id != excludedId.Value));
 

@@ -440,6 +440,168 @@ public class AdminApiTests
         Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
     }
 
+    [Fact]
+    public async Task Users_Delete_AnotherAdmin_IsRejected()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var roles = await client.GetFromJsonAsync<List<RoleDto>>("api/users/roles");
+        var adminRoleId = roles!.Single(role => role.NameRole == "Admin").Id;
+
+        var created = await client.PostAsJsonAsync("api/users", new
+        {
+            Login = "second-admin",
+            Password = "Passw0rd!",
+            LastName = "Админов",
+            FirstName = "Пётр",
+            RoleId = adminRoleId
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var createdId = (await ApiTestHelpers.ReadJsonAsync(created)).GetProperty("id").GetInt32();
+
+        var response = await client.DeleteAsync($"api/users/{createdId}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var json = await ApiTestHelpers.ReadJsonAsync(response);
+        Assert.Contains("администратора", json.GetProperty("message").GetString()!);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.True(await db.Users.AnyAsync(u => u.Id == createdId));
+    }
+
+    [Fact]
+    public async Task Users_Delete_CurrentUser_IsRejected()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        int adminId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            adminId = await db.Users
+                .Where(u => u.Login == "admin")
+                .Select(u => u.Id)
+                .SingleAsync();
+        }
+
+        var response = await client.DeleteAsync($"api/users/{adminId}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var json = await ApiTestHelpers.ReadJsonAsync(response);
+        Assert.Contains("администратора", json.GetProperty("message").GetString()!);
+    }
+
+    [Fact]
+    public async Task Disciplines_Create_NormalizesName_AndRejectsDuplicate()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var first = await client.PostAsJsonAsync("api/disciplines", new
+        {
+            NameDiscipline = "Русский язык"
+        });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        var duplicate = await client.PostAsJsonAsync("api/disciplines", new
+        {
+            NameDiscipline = "  русский язык  "
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var names = await db.Disciplines
+            .Where(d => d.NameDiscipline.Trim().ToLower() == "русский язык")
+            .ToListAsync();
+        Assert.Single(names);
+        Assert.Equal("Русский язык", names[0].NameDiscipline);
+    }
+
+    [Fact]
+    public async Task Groups_Create_NormalizesNumber_AndRejectsDuplicate()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var lookups = await ApiTestHelpers.GetLookupIdsAsync(client);
+        var payload = new
+        {
+            NumberGroup = "105",
+            CorpusId = seed.CorpusId,
+            SpecializationId = seed.SpecializationId,
+            CourseId = lookups.CourseId
+        };
+
+        var first = await client.PostAsJsonAsync("api/groups", payload);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        var duplicate = await client.PostAsJsonAsync("api/groups", new
+        {
+            NumberGroup = " 105 ",
+            CorpusId = seed.CorpusId,
+            SpecializationId = seed.SpecializationId,
+            CourseId = lookups.CourseId
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Single(await db.Groups
+            .Where(g => g.NumberGroup.Trim().ToLower() == "105")
+            .ToListAsync());
+    }
+
+    [Fact]
+    public async Task Cabinets_Create_NormalizesNumber_AndRejectsDuplicate()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var first = await client.PostAsJsonAsync("api/cabinets", new
+        {
+            NumCab = "305",
+            CorpusId = seed.CorpusId
+        });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        var duplicate = await client.PostAsJsonAsync("api/cabinets", new
+        {
+            NumCab = " 305 ",
+            CorpusId = seed.CorpusId
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Single(await db.Cabinets
+            .Where(c => c.NumCab.Trim().ToLower() == "305")
+            .ToListAsync());
+    }
+
     private static async Task<int> GetStudentRoleIdAsync(HttpClient client)
     {
         var roles = await client.GetFromJsonAsync<List<RoleDto>>("api/users/roles");

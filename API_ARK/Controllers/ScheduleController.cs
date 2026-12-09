@@ -346,11 +346,10 @@ public class ScheduleController : ControllerBase
 
         var existing = await _db.ScheduleEntries
             .AsNoTracking()
-            .Where(e => e.SemesterNumber == request.SemesterNumber)
             .ToListAsync();
 
         var scheduledCounts = existing
-            .Where(e => e.GroupId == group.Id)
+            .Where(e => e.GroupId == group.Id && e.SemesterNumber == request.SemesterNumber)
             .GroupBy(e => e.DisciplineId)
             .ToDictionary(g => g.Key, g => g.Count());
 
@@ -539,7 +538,7 @@ public class ScheduleController : ControllerBase
                     new()
                     {
                         Type = "group",
-                        Message = "В одном слоте у группы уже есть урок"
+                        Message = "Один из слотов уже занят группой, преподавателем или аудиторией (в том числе в другом семестре). Обновите расписание и повторите попытку."
                     }
                 }
             });

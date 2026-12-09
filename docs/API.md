@@ -108,6 +108,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | GET | `/api/users`, `/api/users/roles` | `Admin` |
 | POST/PUT/DELETE | `/api/users` | `Admin` |
 | GET/POST/PUT/DELETE | `/api/curricula` | `Admin` |
+| POST | `/api/curricula/import`, `/api/curricula/import/confirm` | `Admin` |
 | GET | `/api/{entity}/{id}/dependencies` | `Admin` |
 | GET | `/api/lookups/corpuses` | Анонимно |
 | GET | `/api/lookups/courses` | Анонимно |
@@ -175,7 +176,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 }
 ```
 
-**Ошибка `400 Bad Request`** — ошибка валидации: пустой номер, несуществующий корпус/курс/специальность или дубликат номера группы.
+**Ошибка `400 Bad Request`** — ошибка валидации: пустой номер, несуществующий корпус/курс/специальность или дубликат номера группы. Номер сравнивается без учёта регистра и внешних пробелов, поэтому «105» и « 105 » — одна и та же группа.
 
 #### PUT `/api/groups/{id}`
 
@@ -218,7 +219,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 }
 ```
 
-**Ответ `200 OK`** — созданная сущность. `corpusId` и `typeCabinetId` могут быть `null` или `0`.
+**Ответ `200 OK`** — созданная сущность. `corpusId` и `typeCabinetId` могут быть `null` или `0`. Номер сравнивается без учёта регистра и внешних пробелов в пределах корпуса.
 
 #### PUT `/api/cabinets/{id}`
 
@@ -258,6 +259,8 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 #### PUT `/api/disciplines/{id}`
 
 Тело запроса совпадает с `POST`. Название должно быть уникальным. Ответ `200 OK` — обновлённая сущность.
+
+Название сравнивается без учёта регистра и внешних пробелов: «Русский язык» и «  русский язык  » считаются одной дисциплиной, повторное создание возвращает `400`.
 
 #### DELETE `/api/disciplines/{id}?cascade=true`
 
@@ -450,6 +453,28 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 #### GET `/api/schedule/teacher/{teacherId}?date=2026-12-02&semester=1`
 
 Служебная выборка по явному идентификатору для `Methodologist` и `Admin`. Структура ответа совпадает с `teacher/me`. Обычный преподаватель получает `403` и должен пользоваться личным маршрутом.
+
+### 4.2.1. Дисциплины преподавателя
+
+#### GET `/api/teacher/{id}/disciplines`
+
+Доступно ролям `Teacher`, `Methodologist`, `Admin`. Преподаватель может запросить только собственный `id`; для чужого возвращается `403`. Список строится по фактическим урокам в расписании и содержит закреплённые группы:
+
+```json
+{
+  "teacherId": 25,
+  "teacherName": "Алексей Валерьевич Ситало",
+  "disciplines": [
+    {
+      "disciplineId": 1,
+      "discipline": "Математика",
+      "groups": ["102", "207"]
+    }
+  ]
+}
+```
+
+Используется вкладкой «Мои дисциплины» в кабинете преподавателя.
 
 ### 4.3. Расписание корпуса на день
 
@@ -783,6 +808,8 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 Удаляет пользователя. Зависимости: refresh-сессии и уроки, где пользователь указан преподавателем. Без каскада при их наличии — `409`.
 
+Администратора и собственную учётную запись удалить нельзя: возвращается `400 Bad Request` с сообщением «Вы не можете удалить администратора». Это защищает систему от потери единственного управляющего.
+
 ### 5.2. Звонки
 
 #### GET `/api/lessontimes?corpusId=1`
@@ -849,6 +876,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
     {
       "id": 5,
       "index": 1,
+      "code": "ОУД.01",
       "disciplineId": 2,
       "disciplineName": "Математика",
       "semesterLoads": [
@@ -883,6 +911,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 ```json
 {
   "index": 1,
+  "code": "ОУД.01",
   "disciplineId": 2,
   "semesterLoads": [
     { "semesterNumber": 1, "hours": 100 },
@@ -890,6 +919,8 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
   ]
 }
 ```
+
+`code` необязателен: это индекс дисциплины из учебного плана (`ОУД.01`, `СГ.02`, `МДК.01.01`). При импорте из Excel заполняется автоматически.
 
 **Ответ `201 Created`** — строка плана.
 
@@ -906,6 +937,81 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 #### DELETE `/api/curricula/{id}?cascade=true`
 
 Зависимости: строки плана и семестровые нагрузки. Без каскада при их наличии — `409`.
+
+#### POST `/api/curricula/import?curriculumId={id}`
+
+Принимает `multipart/form-data` с полем `file` (`.xlsx`, до 10 МБ). В базу ничего не записывает — возвращает предпросмотр распознанных строк.
+
+Парсер ищет строку заголовка с «Индекс», «Наименование» и колонками вида «1 семестр», затем читает строки с индексами `ОУД.01`, `СГ.02`, `ОП.03`, `МДК.01.01` и т. п. Пустые строки, заголовки и итоговые строки пропускаются. Строки, где не удалось определить индекс, название или часы, попадают в ответ с `isRecognized: false` и текстом ошибки.
+
+```json
+{
+  "fileName": "plan.xlsx",
+  "sheetName": "Учебный план",
+  "curriculumId": 1,
+  "recognizedCount": 2,
+  "skippedCount": 1,
+  "warnings": ["Не распознано строк: 1. Проверьте выделенные строки."],
+  "rows": [
+    {
+      "rowNumber": 4,
+      "index": "ОУД.01",
+      "name": "Русский язык",
+      "isRecognized": true,
+      "message": null,
+      "totalHours": 100,
+      "semesterHours": [
+        { "semesterNumber": 1, "hours": 50 },
+        { "semesterNumber": 2, "hours": 50 }
+      ]
+    },
+    {
+      "rowNumber": 7,
+      "index": "???",
+      "name": "Неизвестная дисциплина",
+      "isRecognized": false,
+      "message": "Индекс «???» не распознан",
+      "totalHours": 30,
+      "semesterHours": [{ "semesterNumber": 1, "hours": 30 }]
+    }
+  ]
+}
+```
+
+Ошибки чтения файла или отсутствие заголовков — `400 Bad Request` с `message`.
+
+#### POST `/api/curricula/import/confirm`
+
+Сохраняет только распознанные строки предпросмотра. Дисциплины ищутся по названию без учёта регистра и внешних пробелов; отсутствующие создаются автоматически.
+
+```json
+{
+  "curriculumId": 1,
+  "replaceExisting": true,
+  "items": [
+    {
+      "rowNumber": 4,
+      "code": "ОУД.01",
+      "name": "Русский язык",
+      "semesterLoads": [
+        { "semesterNumber": 1, "hours": 50 },
+        { "semesterNumber": 2, "hours": 50 }
+      ]
+    }
+  ]
+}
+```
+
+`replaceExisting: true` удаляет текущие строки плана перед вставкой. Если в плане уже есть строки, а замена выключена — `400`. Ответ:
+
+```json
+{
+  "curriculumId": 1,
+  "itemCount": 2,
+  "createdDisciplines": 1,
+  "totalHours": 200
+}
+```
 
 ### 5.4. Специализации
 

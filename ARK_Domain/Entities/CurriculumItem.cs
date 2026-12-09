@@ -19,6 +19,12 @@ namespace ARK_Domain.Entities
         /// <summary>Порядковый номер строки в плане (1, 2, 3, ...).</summary>
         public int Index { get; set; }
 
+        /// <summary>
+        /// Индекс дисциплины из учебного плана (например, ОУД.01, СГ.02, МДК.01.01).
+        /// Заполняется при импорте из Excel; для строк, добавленных вручную, может быть пустым.
+        /// </summary>
+        public string? Code { get; set; }
+
         public ICollection<SemesterLoad> SemesterLoads { get; set; } = new List<SemesterLoad>();
     }
 }

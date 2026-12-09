@@ -181,8 +181,11 @@ public class GroupsController : ControllerBase
             return "Курс не найден";
 
         var number = request.NumberGroup.Trim();
+        var normalized = number.ToLower();
+        // Сравниваем без учёта регистра и внешних пробелов, чтобы
+        // «105», « 105 » и «105 » нельзя было создать как разные группы.
         var duplicate = await _db.Groups.AnyAsync(g =>
-            g.NumberGroup == number &&
+            g.NumberGroup.Trim().ToLower() == normalized &&
             (!excludedId.HasValue || g.Id != excludedId.Value));
 
         return duplicate ? "Группа с таким номером уже существует" : null;

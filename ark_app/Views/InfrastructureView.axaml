@@ -31,9 +31,11 @@
                             <Button Classes="primary" Content="Добавить корпус"
                                     Command="{Binding AddBuildingCommand}" />
                             <Button Classes="secondary" Content="Изменить"
-                                    Command="{Binding EditBuildingCommand}" />
+                                    Command="{Binding EditBuildingCommand}"
+                                    IsEnabled="{Binding HasSelectedBuilding}" />
                             <Button Classes="secondary" Content="Удалить"
-                                    Command="{Binding DeleteBuildingCommand}" />
+                                    Command="{Binding DeleteBuildingCommand}"
+                                    IsEnabled="{Binding HasSelectedBuilding}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
@@ -65,9 +67,11 @@
                             <Button Classes="primary" Content="Добавить кабинет"
                                     Command="{Binding AddCabinetCommand}" />
                             <Button Classes="secondary" Content="Изменить"
-                                    Command="{Binding EditCabinetCommand}" />
+                                    Command="{Binding EditCabinetCommand}"
+                                    IsEnabled="{Binding HasSelectedCabinet}" />
                             <Button Classes="secondary" Content="Удалить"
-                                    Command="{Binding DeleteCabinetCommand}" />
+                                    Command="{Binding DeleteCabinetCommand}"
+                                    IsEnabled="{Binding HasSelectedCabinet}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
@@ -95,9 +99,11 @@
                             <Button Classes="primary" Content="Добавить звонок"
                                     Command="{Binding AddLessonCommand}" />
                             <Button Classes="secondary" Content="Изменить"
-                                    Command="{Binding EditLessonCommand}" />
+                                    Command="{Binding EditLessonCommand}"
+                                    IsEnabled="{Binding HasSelectedLesson}" />
                             <Button Classes="secondary" Content="Удалить"
-                                    Command="{Binding DeleteLessonCommand}" />
+                                    Command="{Binding DeleteLessonCommand}"
+                                    IsEnabled="{Binding HasSelectedLesson}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">

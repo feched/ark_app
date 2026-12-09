@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading.Tasks;
 using ark_app.Models;
 using ark_app.Services;
@@ -19,6 +20,14 @@ public partial class CabinetsViewModel : ObservableObject
     {
         _api = api;
         _ = LoadAsync();
+    }
+
+    partial void OnNewNumCabChanged(string value)
+    {
+        // В номере кабинета допускаются только цифры.
+        var digits = new string((value ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (!string.Equals(digits, value, System.StringComparison.Ordinal))
+            NewNumCab = digits;
     }
 
     [RelayCommand]

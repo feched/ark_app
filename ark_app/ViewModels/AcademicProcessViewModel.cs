@@ -21,7 +21,9 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
 
     // Группы
-    [ObservableProperty] private GroupDto? _selectedGroup;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedGroup))]
+    private GroupDto? _selectedGroup;
     [ObservableProperty] private bool _isGroupEditorOpen;
     [ObservableProperty] private int? _editingGroupId;
     [ObservableProperty] private string _groupNumber = string.Empty;
@@ -30,24 +32,35 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [ObservableProperty] private SpecializationDto? _groupSpecialization;
 
     // Подгруппы
-    [ObservableProperty] private SubgroupDto? _selectedSubgroup;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedSubgroup))]
+    private SubgroupDto? _selectedSubgroup;
     [ObservableProperty] private bool _isSubgroupEditorOpen;
     [ObservableProperty] private int? _editingSubgroupId;
     [ObservableProperty] private GroupDto? _subgroupGroup;
     [ObservableProperty] private string _subgroupNumber = string.Empty;
 
     // Специализации
-    [ObservableProperty] private SpecializationDto? _selectedSpecialization;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedSpecialization))]
+    private SpecializationDto? _selectedSpecialization;
     [ObservableProperty] private bool _isSpecializationEditorOpen;
     [ObservableProperty] private int? _editingSpecializationId;
     [ObservableProperty] private string _specializationCode = string.Empty;
     [ObservableProperty] private string _specializationName = string.Empty;
 
     // Дисциплины
-    [ObservableProperty] private DisciplineDto? _selectedDiscipline;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedDiscipline))]
+    private DisciplineDto? _selectedDiscipline;
     [ObservableProperty] private bool _isDisciplineEditorOpen;
     [ObservableProperty] private int? _editingDisciplineId;
     [ObservableProperty] private string _disciplineName = string.Empty;
+
+    public bool HasSelectedGroup => SelectedGroup is not null;
+    public bool HasSelectedSubgroup => SelectedSubgroup is not null;
+    public bool HasSelectedSpecialization => SelectedSpecialization is not null;
+    public bool HasSelectedDiscipline => SelectedDiscipline is not null;
 
     public AcademicProcessViewModel(IApiClient api)
     {

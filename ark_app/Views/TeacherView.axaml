@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ark_app.ViewModels"
              xmlns:views="using:ark_app.Views"
+             xmlns:models="using:ark_app.Models"
              xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="ark_app.Views.TeacherView"
              x:DataType="vm:TeacherViewModel">
@@ -100,8 +101,121 @@
             <Grid Grid.Row="1" Margin="24">
                 <views:TeacherScheduleView DataContext="{Binding}"
                                           IsVisible="{Binding IsScheduleVisible}" />
-                <ContentControl Content="{Binding CurrentPage}"
-                                IsVisible="{Binding !IsScheduleVisible}" />
+
+                <!-- Мои дисциплины -->
+                <ScrollViewer IsVisible="{Binding IsDisciplinesVisible}"
+                              VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="14">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="ЛИЧНОЕ ПРОСТРАНСТВО / ПРЕПОДАВАТЕЛЬ"
+                                       FontSize="9" FontWeight="SemiBold" Foreground="#7C8D89" />
+                            <TextBlock Text="Мои дисциплины" FontSize="27" FontWeight="Bold"
+                                       Foreground="{StaticResource EduInkBrush}" />
+                            <TextBlock Text="Дисциплины и группы, закреплённые за вами в расписании."
+                                       Classes="muted" FontSize="12" />
+                        </StackPanel>
+
+                        <ProgressBar IsIndeterminate="True" Height="3"
+                                     IsVisible="{Binding IsDisciplinesLoading}" />
+
+                        <Border IsVisible="{Binding HasDisciplinesError}" Background="#FDECEC"
+                                CornerRadius="8" Padding="12,9" BorderBrush="#F5C2BE"
+                                BorderThickness="1">
+                            <TextBlock Text="{Binding DisciplinesError}" FontSize="11"
+                                       Foreground="#B42318" TextWrapping="Wrap" />
+                        </Border>
+
+                        <Border IsVisible="{Binding IsDisciplinesEmpty}" Classes="card"
+                                Padding="20,26">
+                            <StackPanel Spacing="6" HorizontalAlignment="Center">
+                                <mi:MaterialIcon Kind="BookOpenVariant" Width="26" Height="26"
+                                                 Foreground="#A8B8B4" />
+                                <TextBlock Text="Дисциплины пока не назначены"
+                                           FontSize="12"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding DisciplineItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:TeacherDisciplineItemDto">
+                                    <Border Classes="card" Padding="16,12" Margin="0,0,0,10">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Width="38" Height="38" CornerRadius="9"
+                                                    Background="#EDF4F2">
+                                                <mi:MaterialIcon Kind="BookOpenPageVariant"
+                                                                 Width="19" Height="19"
+                                                                 Foreground="{StaticResource EduTealBrush}"
+                                                                 HorizontalAlignment="Center"
+                                                                 VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,12,0"
+                                                        VerticalAlignment="Center" Spacing="2">
+                                                <TextBlock Text="{Binding Discipline}" FontSize="14"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource EduInkBrush}" />
+                                                <TextBlock Text="{Binding GroupsLine}" FontSize="10"
+                                                           Foreground="{StaticResource EduMutedBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Профиль -->
+                <ScrollViewer IsVisible="{Binding IsProfileVisible}"
+                              VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="ЛИЧНОЕ ПРОСТРАНСТВО / ПРЕПОДАВАТЕЛЬ"
+                                       FontSize="9" FontWeight="SemiBold" Foreground="#7C8D89" />
+                            <TextBlock Text="Профиль" FontSize="27" FontWeight="Bold"
+                                       Foreground="{StaticResource EduInkBrush}" />
+                        </StackPanel>
+
+                        <Border Classes="card" Padding="22" MaxWidth="620"
+                                HorizontalAlignment="Left">
+                            <StackPanel Spacing="16">
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                    <Border Width="56" Height="56" CornerRadius="28"
+                                            Background="{StaticResource EduTealBrush}">
+                                        <TextBlock Text="{Binding UserInitials}" Foreground="White"
+                                                   FontSize="18" FontWeight="Bold"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Text="{Binding ProfileName}" FontSize="17"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource EduInkBrush}" />
+                                        <TextBlock Text="{Binding ProfileRole}" FontSize="11"
+                                                   Foreground="{StaticResource EduMutedBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <Border Background="#F5F8F7" CornerRadius="9" Padding="14,11"
+                                        BorderBrush="{StaticResource EduLineBrush}"
+                                        BorderThickness="1">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Дисциплины" FontSize="10"
+                                                   Foreground="{StaticResource EduMutedBrush}" />
+                                        <TextBlock Text="{Binding ProfileDisciplines}" FontSize="12"
+                                                   Foreground="{StaticResource EduInkBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock Text="Редактирование контактных данных и смена пароля появятся в следующих версиях."
+                                           FontSize="10" Foreground="{StaticResource EduMutedBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Grid>
     </Grid>

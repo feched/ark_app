@@ -45,9 +45,10 @@ public static class ScheduleGeneratorService
     public const int MaxLessonNumber = 8;
 
     private const string NoSlotsReason = "в сетке группы не осталось свободных слотов";
-    private const string NoTeachersReason = "в корпусе нет преподавателей";
-    private const string NoCabinetsReason = "нет свободных аудиторий";
+    private const string NoTeachersReason = "в системе нет преподавателей";
+    private const string NoCabinetsReason = "нет свободных аудиторий в корпусе";
     private const string NoTeacherWindowReason = "нет свободного окна у преподавателя";
+    private const string NoBellsReason = "в корпусе не настроены звонки";
 
     public static ScheduleGenerationResult Generate(ScheduleGeneratorInput input)
     {
@@ -70,7 +71,7 @@ public static class ScheduleGeneratorService
             return new ScheduleGenerationResult(generated, failures);
 
         if (slots.Count == 0)
-            return FailAll(demands, "в корпусе не найдены звонки для сетки");
+            return FailAll(demands, NoBellsReason);
 
         if (input.TeacherIds.Count == 0)
             return FailAll(demands, NoTeachersReason);

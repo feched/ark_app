@@ -140,6 +140,11 @@ namespace ARK_Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Code")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("code");
+
                     b.Property<int>("CurriculumId")
                         .HasColumnType("integer")
                         .HasColumnName("curriculum");
