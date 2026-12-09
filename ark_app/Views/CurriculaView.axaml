@@ -237,6 +237,9 @@
                                        Text="{Binding ImportFileName}" />
                             <TextBlock Classes="muted" FontSize="11"
                                        Text="{Binding ImportSheetCaption}" />
+                            <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
+                                       MaxWidth="620" HorizontalAlignment="Left"
+                                       Text="Проверьте строки перед сохранением: двойной клик по ячейке — редактирование индекса, наименования и часов. Разделы и итоговые строки снимите галочкой «Включить»." />
                         </StackPanel>
                         <TextBlock Grid.Column="1" Text="{Binding ImportSummary}"
                                    Classes="muted" FontSize="12"
@@ -258,28 +261,35 @@
                     <Border Grid.Row="2" ClipToBounds="True">
                         <DataGrid x:Name="ImportPreviewGrid"
                                   ItemsSource="{Binding ImportRows}"
-                                  IsReadOnly="True" AutoGenerateColumns="False"
+                                  IsReadOnly="False" AutoGenerateColumns="False"
                                   GridLinesVisibility="Horizontal"
-                                  LoadingRow="OnImportGridLoadingRow">
+                                  LoadingRow="OnImportGridLoadingRow"
+                                  UnloadingRow="OnImportGridUnloadingRow">
                             <DataGrid.Columns>
+                                <DataGridCheckBoxColumn Header="Включить"
+                                                        Binding="{Binding Include, Mode=TwoWay}"
+                                                        Width="80" />
                                 <DataGridTextColumn Header="Строка"
-                                                    Binding="{Binding RowNumber}" Width="60" />
+                                                    Binding="{Binding RowNumber}"
+                                                    Width="60" IsReadOnly="True" />
                                 <DataGridTextColumn Header="Индекс"
-                                                    Binding="{Binding Index}" Width="90" />
+                                                    Binding="{Binding Index, Mode=TwoWay}" Width="100" />
                                 <DataGridTextColumn Header="Наименование"
-                                                    Binding="{Binding Name}" Width="2*" />
-                                <DataGridTextColumn Header="1 сем." Binding="{Binding Semester1}" Width="60" />
-                                <DataGridTextColumn Header="2 сем." Binding="{Binding Semester2}" Width="60" />
-                                <DataGridTextColumn Header="3 сем." Binding="{Binding Semester3}" Width="60" />
-                                <DataGridTextColumn Header="4 сем." Binding="{Binding Semester4}" Width="60" />
-                                <DataGridTextColumn Header="5 сем." Binding="{Binding Semester5}" Width="60" />
-                                <DataGridTextColumn Header="6 сем." Binding="{Binding Semester6}" Width="60" />
-                                <DataGridTextColumn Header="7 сем." Binding="{Binding Semester7}" Width="60" />
-                                <DataGridTextColumn Header="8 сем." Binding="{Binding Semester8}" Width="60" />
+                                                    Binding="{Binding Name, Mode=TwoWay}" Width="2*" />
+                                <DataGridTextColumn Header="1 сем." Binding="{Binding Semester1, Mode=TwoWay}" Width="60" />
+                                <DataGridTextColumn Header="2 сем." Binding="{Binding Semester2, Mode=TwoWay}" Width="60" />
+                                <DataGridTextColumn Header="3 сем." Binding="{Binding Semester3, Mode=TwoWay}" Width="60" />
+                                <DataGridTextColumn Header="4 сем." Binding="{Binding Semester4, Mode=TwoWay}" Width="60" />
+                                <DataGridTextColumn Header="5 сем." Binding="{Binding Semester5, Mode=TwoWay}" Width="60" />
+                                <DataGridTextColumn Header="6 сем." Binding="{Binding Semester6, Mode=TwoWay}" Width="60" />
+                                <DataGridTextColumn Header="7 сем." Binding="{Binding Semester7, Mode=TwoWay}" Width="60" />
+                                <DataGridTextColumn Header="8 сем." Binding="{Binding Semester8, Mode=TwoWay}" Width="60" />
                                 <DataGridTextColumn Header="Всего"
-                                                    Binding="{Binding TotalHours}" Width="70" />
+                                                    Binding="{Binding TotalHours}"
+                                                    Width="70" IsReadOnly="True" />
                                 <DataGridTextColumn Header="Проверка"
-                                                    Binding="{Binding Detail}" Width="2*" />
+                                                    Binding="{Binding Detail}"
+                                                    Width="2*" IsReadOnly="True" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
@@ -288,11 +298,16 @@
                                IsVisible="{Binding HasError}"
                                Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
 
-                    <Grid Grid.Row="4" ColumnDefinitions="*,Auto">
-                        <CheckBox IsChecked="{Binding ReplaceExistingOnImport, Mode=TwoWay}"
-                                  Content="Заменить существующие строки плана"
-                                  VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="4" VerticalAlignment="Center">
+                            <CheckBox IsChecked="{Binding ReplaceExistingOnImport, Mode=TwoWay}"
+                                      Content="Заменить существующие строки плана" />
+                            <TextBlock Text="{Binding ImportHint}" FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource EduMutedBrush}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                    VerticalAlignment="Center">
                             <Button Classes="secondary" Content="Отмена"
                                     Command="{Binding CancelImportCommand}" />
                             <Button Classes="primary" Content="Сохранить в БД"

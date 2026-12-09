@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -58,7 +59,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [ObservableProperty] private bool _isImporting;
     [ObservableProperty] private string _importFileName = string.Empty;
     [ObservableProperty] private string _importSheetName = string.Empty;
-    [ObservableProperty] private ObservableCollection<CurriculumImportRowDto> _importRows = new();
+    [ObservableProperty] private ObservableCollection<CurriculumImportRowEditor> _importRows = new();
     [ObservableProperty] private ObservableCollection<string> _importWarnings = new();
     [ObservableProperty] private bool _replaceExistingOnImport = true;
 
@@ -66,19 +67,39 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     public bool HasImportWarnings => ImportWarnings.Count > 0;
     public string ImportSheetCaption =>
         string.IsNullOrWhiteSpace(ImportSheetName) ? string.Empty : $"Лист: {ImportSheetName}";
-    public int ImportRecognizedCount => ImportRows.Count(row => row.IsRecognized);
-    public int ImportSkippedCount => ImportRows.Count(row => !row.IsRecognized);
-    public bool CanConfirmImport => ImportRecognizedCount > 0 && !IsImporting;
+    public int ImportIncludedCount => ImportRows.Count(row => row.Include);
+    public int ImportExcludedCount => ImportRows.Count(row => !row.Include);
+    public int ImportInvalidCount => ImportRows.Count(row => !row.IsValid);
+    public bool HasImportInvalidRows => ImportInvalidCount > 0;
+    public bool CanConfirmImport =>
+        ImportIncludedCount > 0 && !HasImportInvalidRows && !IsImporting;
     public string ImportSummary =>
-        $"Распознано строк: {ImportRecognizedCount} из {ImportRows.Count}" +
-        (ImportSkippedCount > 0 ? $" · пропущено: {ImportSkippedCount}" : string.Empty);
+        $"К сохранению: {ImportIncludedCount} из {ImportRows.Count}" +
+        (ImportExcludedCount > 0 ? $" · исключено: {ImportExcludedCount}" : string.Empty);
+    public string ImportHint => HasImportInvalidRows
+        ? "У включённых строк заполните наименование и часы или снимите «Включить»."
+        : "Индекс, наименование и часы можно править двойным кликом по ячейке. Разделы и итоговые строки снимите галочкой «Включить».";
 
-    partial void OnImportRowsChanged(ObservableCollection<CurriculumImportRowDto> value)
+    partial void OnImportRowsChanged(ObservableCollection<CurriculumImportRowEditor> value)
+    {
+        foreach (var row in value)
+            row.PropertyChanged += OnImportRowChanged;
+
+        NotifyImportSummary();
+    }
+
+    private void OnImportRowChanged(object? sender, PropertyChangedEventArgs e) =>
+        NotifyImportSummary();
+
+    private void NotifyImportSummary()
     {
         OnPropertyChanged(nameof(HasImportRows));
-        OnPropertyChanged(nameof(ImportRecognizedCount));
-        OnPropertyChanged(nameof(ImportSkippedCount));
+        OnPropertyChanged(nameof(ImportIncludedCount));
+        OnPropertyChanged(nameof(ImportExcludedCount));
+        OnPropertyChanged(nameof(ImportInvalidCount));
+        OnPropertyChanged(nameof(HasImportInvalidRows));
         OnPropertyChanged(nameof(ImportSummary));
+        OnPropertyChanged(nameof(ImportHint));
         OnPropertyChanged(nameof(CanConfirmImport));
     }
 
@@ -192,8 +213,10 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
 
             ImportFileName = result.Preview.FileName;
             ImportSheetName = result.Preview.SheetName;
-            ImportRows = new ObservableCollection<CurriculumImportRowDto>(
-                result.Preview.Rows.OrderBy(row => row.RowNumber));
+            ImportRows = new ObservableCollection<CurriculumImportRowEditor>(
+                result.Preview.Rows
+                    .OrderBy(row => row.RowNumber)
+                    .Select(row => new CurriculumImportRowEditor(row)));
             ImportWarnings = new ObservableCollection<string>(result.Preview.Warnings);
             ReplaceExistingOnImport = SelectedCurriculum.ItemCount > 0;
             IsImportPreviewOpen = true;
@@ -220,10 +243,19 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
             return;
         }
 
-        var recognized = ImportRows.Where(row => row.IsRecognized).ToList();
-        if (recognized.Count == 0)
+        var included = ImportRows.Where(row => row.Include).ToList();
+        if (included.Count == 0)
         {
-            ErrorMessage = "В файле нет распознанных строк для сохранения";
+            ErrorMessage = "В файле нет строк, отмеченных для сохранения";
+            return;
+        }
+
+        var invalid = included.FirstOrDefault(row => !row.IsValid);
+        if (invalid is not null)
+        {
+            ErrorMessage = invalid.HasName
+                ? $"Строка {invalid.RowNumber}: укажите часы хотя бы за один семестр"
+                : $"Строка {invalid.RowNumber}: укажите наименование дисциплины";
             return;
         }
 
@@ -231,19 +263,12 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         {
             CurriculumId = SelectedCurriculum.Id,
             ReplaceExisting = ReplaceExistingOnImport,
-            Items = recognized.Select(row => new CurriculumImportConfirmItem
+            Items = included.Select(row => new CurriculumImportConfirmItem
             {
                 RowNumber = row.RowNumber,
                 Code = row.Index,
-                Name = row.Name,
-                SemesterLoads = row.SemesterHours
-                    .OrderBy(load => load.SemesterNumber)
-                    .Select(load => new SemesterLoadRequest
-                    {
-                        SemesterNumber = load.SemesterNumber,
-                        Hours = load.Hours
-                    })
-                    .ToList()
+                Name = row.Name.Trim(),
+                SemesterLoads = row.ToSemesterLoads()
             }).ToList()
         };
 
