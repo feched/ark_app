@@ -2,6 +2,7 @@ using ark_app.Models;
 using ark_app.Services;
 using ark_app.ViewModels;
 using NSubstitute;
+using System.Collections.ObjectModel;
 
 namespace ARK_Tests;
 
@@ -199,6 +200,23 @@ public class ScheduleEditorViewModelTests
 
         vm.PreviousDayCommand.Execute(null);
         Assert.Equal(new DateTime(2026, 12, 2), vm.SelectedDate!.Value.Date);
+    }
+
+    [Fact]
+    public void GroupColumnsChange_NotifiesHeaderColumnCount()
+    {
+        var vm = NewViewModel();
+        var raised = new List<string?>();
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        vm.GroupColumns = new ObservableCollection<ScheduleEditorGroupViewModel>
+        {
+            new() { GroupId = 1, NumberGroup = "100", CourseName = "1 курс" },
+            new() { GroupId = 2, NumberGroup = "102", CourseName = "1 курс" }
+        };
+
+        Assert.Equal(2, vm.GroupColumnCountSafe);
+        Assert.Contains(nameof(ScheduleEditorViewModel.GroupColumnCountSafe), raised);
     }
 
     private static ScheduleEditorViewModel NewViewModel(IApiClient? api = null) =>

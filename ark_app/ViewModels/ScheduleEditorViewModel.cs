@@ -201,7 +201,6 @@ public partial class ScheduleEditorViewModel : ObservableObject
     {
         GroupColumns = new ObservableCollection<ScheduleEditorGroupViewModel>();
         Rows = new ObservableCollection<ScheduleEditorRowViewModel>();
-        OnPropertyChanged(nameof(HasGroups));
         OnPropertyChanged(nameof(IsEmpty));
     }
 
@@ -256,6 +255,14 @@ public partial class ScheduleEditorViewModel : ObservableObject
         }
 
         Rows = new ObservableCollection<ScheduleEditorRowViewModel>(rows);
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    partial void OnGroupColumnsChanged(ObservableCollection<ScheduleEditorGroupViewModel> value)
+    {
+        // Заголовок сетки растягивает группы по горизонтали; без уведомления
+        // UniformGrid остаётся с одной колонкой и складывает группы в столбик.
+        OnPropertyChanged(nameof(GroupColumnCountSafe));
         OnPropertyChanged(nameof(HasGroups));
         OnPropertyChanged(nameof(IsEmpty));
     }
