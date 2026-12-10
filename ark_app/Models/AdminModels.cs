@@ -223,6 +223,7 @@ public class CurriculumImportPreviewDto
     public List<string> Warnings { get; set; } = new();
     public int RecognizedCount { get; set; }
     public int SkippedCount { get; set; }
+    public int IgnoredCount { get; set; }
 }
 
 public class CurriculumImportRowDto
