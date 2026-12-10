@@ -24,10 +24,10 @@ public partial class CabinetsViewModel : ObservableObject
 
     partial void OnNewNumCabChanged(string value)
     {
-        // В номере кабинета допускаются только цифры.
-        var digits = new string((value ?? string.Empty).Where(char.IsDigit).ToArray());
-        if (!string.Equals(digits, value, System.StringComparison.Ordinal))
-            NewNumCab = digits;
+        // В номере кабинета допускаются буквы, цифры и разделители («2-4», «204а»).
+        var sanitized = CabinetNumberInput.Sanitize(value);
+        if (!string.Equals(sanitized, value, System.StringComparison.Ordinal))
+            NewNumCab = sanitized;
     }
 
     [RelayCommand]

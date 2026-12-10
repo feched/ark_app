@@ -60,10 +60,10 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
 
     partial void OnCabinetNumberChanged(string value)
     {
-        // Номер кабинета состоит только из цифр.
-        var digits = new string((value ?? string.Empty).Where(char.IsDigit).ToArray());
-        if (!string.Equals(digits, value, System.StringComparison.Ordinal))
-            CabinetNumber = digits;
+        // В номере кабинета допускаются буквы, цифры и разделители («2-4», «204а»).
+        var sanitized = CabinetNumberInput.Sanitize(value);
+        if (!string.Equals(sanitized, value, System.StringComparison.Ordinal))
+            CabinetNumber = sanitized;
     }
 
     [RelayCommand]
