@@ -145,7 +145,13 @@ public sealed class CurriculumImportRowEditor : ObservableObject
         get
         {
             if (!Include)
-                return "Исключена";
+            {
+                // Не распознанную строку показываем красной с причиной,
+                // а вручную исключённую — серой.
+                return !string.IsNullOrWhiteSpace(SourceMessage)
+                    ? SourceMessage!
+                    : "Исключена";
+            }
 
             if (!HasName)
                 return "Укажите наименование";
