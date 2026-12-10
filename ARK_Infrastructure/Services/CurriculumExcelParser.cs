@@ -14,13 +14,53 @@ public sealed class CurriculumImportRow
     public bool IsRecognized { get; set; }
     public string? Message { get; set; }
 
-    public int TotalHours => SemesterHours.Sum(load => load.Hours);
+    /// <summary>Общая нагрузка (колонка F).</summary>
+    public int TotalLoad { get; set; }
+
+    /// <summary>Самостоятельная учебная работа (колонка G).</summary>
+    public int IndependentWork { get; set; }
+
+    /// <summary>Нагрузка во взаимодействии с преподавателем (колонка H).</summary>
+    public int TotalClasses { get; set; }
+
+    /// <summary>Теоретическое обучение (колонка I).</summary>
+    public int Theory { get; set; }
+
+    /// <summary>Лабораторные и практические занятия (колонка J).</summary>
+    public int Labs { get; set; }
+
+    /// <summary>Курсовые работы и проекты (колонка K).</summary>
+    public int Coursework { get; set; }
+
+    /// <summary>Учебная и производственная практики (колонка L).</summary>
+    public int Practice { get; set; }
+
+    /// <summary>Консультации (колонка M).</summary>
+    public int Consultations { get; set; }
+
+    /// <summary>Промежуточная аттестация (колонка N).</summary>
+    public int Attestation { get; set; }
+
+    /// <summary>Сумма часов по семестрам.</summary>
+    public int SemesterTotal => SemesterHours.Sum(load => load.Hours);
+
+    /// <summary>Сумма семестров, самостоятельной работы, консультаций и аттестации.</summary>
+    public int ComputedTotal => SemesterTotal + IndependentWork + Consultations + Attestation;
+
+    /// <summary>Итог строки: общая нагрузка из Excel либо расчётная сумма.</summary>
+    public int TotalHours => TotalLoad > 0 ? TotalLoad : ComputedTotal;
+
+    /// <summary>Сходится ли итог Excel с суммой семестров и видов нагрузки.</summary>
+    public bool IsConverged => TotalLoad <= 0 || ComputedTotal == TotalLoad;
 }
 
 public sealed class CurriculumImportSemesterHours
 {
     public int SemesterNumber { get; set; }
     public int Hours { get; set; }
+    public bool IsExam { get; set; }
+    public bool IsTest { get; set; }
+    public bool IsDiffTest { get; set; }
 }
 
 /// <summary>Результат разбора Excel до сохранения в базу.</summary>
@@ -31,6 +71,15 @@ public sealed class CurriculumImportPreview
     public int? CurriculumId { get; set; }
     public List<CurriculumImportRow> Rows { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
+
+    /// <summary>Итог из строки «Всего» листа Excel (либо сумма по строкам).</summary>
+    public int TotalHours { get; set; }
+
+    /// <summary>Сумма часов по семестрам всех распознанных строк.</summary>
+    public int SemesterTotal { get; set; }
+
+    /// <summary>Сумма общей нагрузки (колонка F) всех распознанных строк.</summary>
+    public int RowTotalLoad { get; set; }
 
     public int RecognizedCount => Rows.Count(row => row.IsRecognized);
     public int SkippedCount => Rows.Count(row => !row.IsRecognized);
@@ -48,8 +97,9 @@ public sealed class CurriculumExcelParseException : Exception
 
 /// <summary>
 /// Разбирает учебный план из .xlsx: находит строку заголовка, индексы дисциплин,
-/// наименования и часы по семестрам. Пустые строки, нумерация колонок и итоговые
-/// строки (циклы, модули, «Всего») пропускаются.
+/// наименования, часы по семестрам и итоговые колонки нагрузки (F–N).
+/// Пустые строки, нумерация колонок и итоговые строки (циклы, модули, «Всего»)
+/// пропускаются.
 /// </summary>
 public sealed class CurriculumExcelParser
 {
@@ -72,6 +122,10 @@ public sealed class CurriculumExcelParser
 
     private static readonly Regex NumberPattern = new(
         @"-?\d+(?:[.,]\d+)?",
+        RegexOptions.Compiled);
+
+    private static readonly Regex FormSemesterPattern = new(
+        @"\d{1,2}",
         RegexOptions.Compiled);
 
     // Номера колонок (1, 2, ...), номера пунктов (7,10; 1.1) — не дисциплины.
@@ -139,14 +193,13 @@ public sealed class CurriculumExcelParser
             return false;
         }
 
-        if (!TryFindHeader(worksheet, lastRow, lastColumn,
-                out var headerRow, out var indexColumn, out var nameColumn, out var semesterColumns))
+        if (!TryFindHeader(worksheet, lastRow, lastColumn, out var header))
         {
             reason = "не найдены заголовки «Индекс», «Наименование» и семестры";
             return false;
         }
 
-        if (semesterColumns.Count == 0)
+        if (header.SemesterColumns.Count == 0)
         {
             reason = "не найдены колонки с часами по семестрам";
             return false;
@@ -156,11 +209,10 @@ public sealed class CurriculumExcelParser
         var rawRows = new List<RawRow>();
         var reachedTotalRow = false;
 
-        for (var rowNumber = headerRow + 1; rowNumber <= lastRow; rowNumber++)
+        for (var rowNumber = header.Row + 1; rowNumber <= lastRow; rowNumber++)
         {
-            var rawIndex = NormalizeIndex(ReadText(worksheet.Cell(rowNumber, indexColumn)));
-            var name = NormalizeName(ReadText(worksheet.Cell(rowNumber, nameColumn)));
-            var loads = ReadSemesterHours(worksheet, rowNumber, semesterColumns);
+            var rawIndex = NormalizeIndex(ReadText(worksheet.Cell(rowNumber, header.IndexColumn)));
+            var name = NormalizeName(ReadText(worksheet.Cell(rowNumber, header.NameColumn)));
 
             if (string.IsNullOrWhiteSpace(rawIndex) && string.IsNullOrWhiteSpace(name))
                 continue;
@@ -212,7 +264,28 @@ public sealed class CurriculumExcelParser
                 }
             }
 
-            rawRows.Add(new RawRow(rowNumber, rawIndex, name, loads));
+            var loads = ReadSemesterHours(
+                worksheet,
+                rowNumber,
+                header.SemesterColumns,
+                ReadFormSemesters(worksheet, rowNumber, header.ExamColumn),
+                ReadFormSemesters(worksheet, rowNumber, header.TestColumn),
+                ReadFormSemesters(worksheet, rowNumber, header.DiffTestColumn));
+
+            rawRows.Add(new RawRow(
+                rowNumber,
+                rawIndex,
+                name,
+                loads,
+                ReadHours(worksheet, rowNumber, header.TotalLoadColumn),
+                ReadHours(worksheet, rowNumber, header.IndependentColumn),
+                ReadHours(worksheet, rowNumber, header.TotalClassesColumn),
+                ReadHours(worksheet, rowNumber, header.TheoryColumn),
+                ReadHours(worksheet, rowNumber, header.LabsColumn),
+                ReadHours(worksheet, rowNumber, header.CourseworkColumn),
+                ReadHours(worksheet, rowNumber, header.PracticeColumn),
+                ReadHours(worksheet, rowNumber, header.ConsultationsColumn),
+                ReadHours(worksheet, rowNumber, header.AttestationColumn)));
         }
 
         var modulesWithChildren = FindModulesWithChildren(rawRows);
@@ -221,8 +294,7 @@ public sealed class CurriculumExcelParser
         {
             FileName = fileName,
             SheetName = worksheet.Name,
-            CurriculumId = curriculumId,
-            IgnoredCount = ignored
+            CurriculumId = curriculumId
         };
 
         foreach (var raw in rawRows)
@@ -240,40 +312,43 @@ public sealed class CurriculumExcelParser
 
             if (!validIndex && !specialActivity)
             {
-                AddUnrecognized(result, raw.RowNumber, raw.Index, raw.Name, raw.Loads,
-                    "Неверный формат индекса");
+                AddUnrecognized(result, raw, "Неверный формат индекса");
                 continue;
             }
 
             if (string.IsNullOrWhiteSpace(raw.Name))
             {
-                AddUnrecognized(result, raw.RowNumber, raw.Index, raw.Name, raw.Loads,
-                    "Не указано наименование дисциплины");
+                AddUnrecognized(result, raw, "Не указано наименование дисциплины");
                 continue;
             }
 
             if (raw.Loads.Count == 0)
             {
-                AddUnrecognized(result, raw.RowNumber, raw.Index, raw.Name, raw.Loads,
-                    "Не найдены часы по семестрам");
+                AddUnrecognized(result, raw, "Не найдены часы по семестрам");
                 continue;
             }
 
             if (!string.IsNullOrWhiteSpace(raw.Index) && !seenIndexes.Add(raw.Index))
             {
-                AddUnrecognized(result, raw.RowNumber, raw.Index, raw.Name, raw.Loads,
-                    $"Индекс «{raw.Index}» уже встречался выше");
+                AddUnrecognized(result, raw, $"Индекс «{raw.Index}» уже встречался выше");
                 continue;
             }
 
-            result.Rows.Add(new CurriculumImportRow
-            {
-                RowNumber = raw.RowNumber,
-                Index = raw.Index,
-                Name = raw.Name,
-                SemesterHours = raw.Loads,
-                IsRecognized = true
-            });
+            result.Rows.Add(CreateRow(raw, isRecognized: true, message: null));
+        }
+
+        var recognizedRows = result.Rows.Where(row => row.IsRecognized).ToList();
+        result.RowTotalLoad = recognizedRows.Sum(row => row.TotalLoad);
+        result.SemesterTotal = recognizedRows.Sum(row => row.SemesterTotal);
+
+        var grandTotal = FindGrandTotal(worksheet, header.Row, lastRow, lastColumn);
+        result.TotalHours = grandTotal is > 0 ? grandTotal.Value : result.RowTotalLoad;
+
+        foreach (var row in recognizedRows.Where(row => !row.IsConverged))
+        {
+            result.Warnings.Add(
+                $"Строка {row.RowNumber} ({row.Index}): сумма по семестрам и видам нагрузки " +
+                $"{row.ComputedTotal} ч. не совпадает с общей нагрузкой {row.TotalLoad} ч.");
         }
 
         result.IgnoredCount = ignored;
@@ -315,15 +390,9 @@ public sealed class CurriculumExcelParser
         IXLWorksheet worksheet,
         int lastRow,
         int lastColumn,
-        out int headerRow,
-        out int indexColumn,
-        out int nameColumn,
-        out List<SemesterColumn> semesterColumns)
+        out HeaderMap header)
     {
-        headerRow = 0;
-        indexColumn = 0;
-        nameColumn = 0;
-        semesterColumns = new List<SemesterColumn>();
+        header = null!;
 
         var scanLimit = Math.Min(lastRow, 60);
         for (var rowNumber = 1; rowNumber <= scanLimit; rowNumber++)
@@ -343,28 +412,76 @@ public sealed class CurriculumExcelParser
             if (name == 0)
                 continue;
 
-            var semesters = FindSemesterColumns(worksheet, rowNumber, lastColumn, name);
+            var indexColumn = index > 0 ? index : (name > 1 ? 1 : 0);
+            if (indexColumn == 0)
+                continue;
+
+            var headerRows = GetHeaderRows(worksheet, rowNumber, lastRow, indexColumn);
+            var semesters = FindSemesterColumns(worksheet, headerRows, lastColumn, name);
             if (semesters.Count == 0)
                 continue;
 
-            headerRow = rowNumber;
-            nameColumn = name;
-            indexColumn = index > 0 ? index : (name > 1 ? 1 : 0);
-            semesterColumns = semesters;
-            return indexColumn > 0;
+            var columns = FindLoadColumns(worksheet, headerRows, lastColumn, name, indexColumn);
+            header = new HeaderMap(
+                rowNumber,
+                indexColumn,
+                name,
+                columns.Exam,
+                columns.Test,
+                columns.DiffTest,
+                columns.TotalLoad,
+                columns.Independent,
+                columns.TotalClasses,
+                columns.Theory,
+                columns.Labs,
+                columns.Coursework,
+                columns.Practice,
+                columns.Consultations,
+                columns.Attestation,
+                semesters);
+            return true;
         }
 
         return false;
     }
 
-    private static List<SemesterColumn> FindSemesterColumns(
+    /// <summary>
+    /// Строки заголовка (до первой строки с индексом дисциплины): в реальных
+    /// планах заголовок занимает 3–5 строк, включая объединённые ячейки.
+    /// </summary>
+    private static List<int> GetHeaderRows(
         IXLWorksheet worksheet,
         int headerRow,
+        int lastRow,
+        int indexColumn)
+    {
+        var result = new List<int>();
+        for (var offset = 0; offset <= 5 && headerRow + offset <= lastRow; offset++)
+        {
+            var rowNumber = headerRow + offset;
+            if (offset > 0)
+            {
+                var indexText = ReadText(worksheet.Cell(rowNumber, indexColumn));
+                if (!string.IsNullOrWhiteSpace(indexText) &&
+                    !indexText.Contains("индекс", StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+            }
+
+            result.Add(rowNumber);
+        }
+
+        return result;
+    }
+
+    private static List<SemesterColumn> FindSemesterColumns(
+        IXLWorksheet worksheet,
+        IReadOnlyList<int> headerRows,
         int lastColumn,
         int nameColumn)
     {
         var result = new List<SemesterColumn>();
-        var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? headerRow;
 
         for (var column = nameColumn + 1; column <= lastColumn; column++)
         {
@@ -372,12 +489,9 @@ public sealed class CurriculumExcelParser
 
             // Заголовок может занимать одну или несколько строк: «I курс»,
             // «1 семестр / 17 недель», объединённые ячейки и сдвиги.
-            for (var rowOffset = 0; rowOffset <= 5 && semester == 0; rowOffset++)
+            foreach (var rowNumber in headerRows)
             {
-                if (headerRow + rowOffset > lastRow)
-                    break;
-
-                var text = ReadText(worksheet.Cell(headerRow + rowOffset, column));
+                var text = ReadText(worksheet.Cell(rowNumber, column));
                 if (string.IsNullOrWhiteSpace(text))
                     continue;
 
@@ -387,6 +501,7 @@ public sealed class CurriculumExcelParser
                     number is >= 1 and <= 12)
                 {
                     semester = number;
+                    break;
                 }
             }
 
@@ -397,28 +512,210 @@ public sealed class CurriculumExcelParser
         return result.OrderBy(item => item.Semester).ThenBy(item => item.Column).ToList();
     }
 
+    private static LoadColumns FindLoadColumns(
+        IXLWorksheet worksheet,
+        IReadOnlyList<int> headerRows,
+        int lastColumn,
+        int nameColumn,
+        int indexColumn)
+    {
+        var texts = new string[lastColumn + 1];
+        for (var column = 1; column <= lastColumn; column++)
+        {
+            if (column == nameColumn || column == indexColumn)
+                continue;
+
+            texts[column] = string.Join(" ",
+                headerRows.Select(rowNumber => ReadText(worksheet.Cell(rowNumber, column))))
+                .ToLowerInvariant();
+        }
+
+        int? exam = null;
+        int? test = null;
+        int? diffTest = null;
+
+        for (var column = 1; column <= lastColumn; column++)
+        {
+            var text = texts[column];
+            if (string.IsNullOrWhiteSpace(text))
+                continue;
+
+            if (exam is null && text.Contains("экзамен"))
+                exam = column;
+            if (diffTest is null && text.Contains("дифференц"))
+                diffTest = column;
+            if (test is null && text.Contains("зачет") && !text.Contains("дифференц"))
+                test = column;
+        }
+
+        int? totalLoad = null;
+        int? independent = null;
+        int? totalClasses = null;
+        int? theory = null;
+        int? labs = null;
+        int? coursework = null;
+        int? practice = null;
+        int? consultations = null;
+        int? attestation = null;
+
+        for (var column = 1; column <= lastColumn; column++)
+        {
+            var text = texts[column];
+            if (string.IsNullOrWhiteSpace(text))
+                continue;
+
+            if (totalLoad is null && MatchesTotalLoad(text))
+                totalLoad = column;
+            if (independent is null && text.Contains("самостоятельн"))
+                independent = column;
+            if (totalClasses is null &&
+                (text.Contains("во взаимодействии") ||
+                 text.Contains("всего учебных занятий") ||
+                 text.Contains("обязательная")))
+            {
+                totalClasses = column;
+            }
+            if (theory is null && text.Contains("теоретическ"))
+                theory = column;
+            if (labs is null &&
+                (text.Contains("лаб.") || text.Contains("лаборатор") || text.Contains("практ. занят")))
+            {
+                labs = column;
+            }
+            if (coursework is null && text.Contains("курсов"))
+                coursework = column;
+            if (practice is null && text.Contains("практик"))
+                practice = column;
+            if (consultations is null && text.Contains("консультац"))
+                consultations = column;
+
+            // «Промежуточная аттестация» в заголовке колонки N. Колонку с
+            // формами аттестации (C/D/E) не берём — там экзамены и зачёты.
+            if (attestation is null &&
+                text.Contains("промежуточная аттестация") &&
+                column != exam && column != test && column != diffTest)
+            {
+                attestation = column;
+            }
+        }
+
+        if (attestation is null)
+        {
+            for (var column = lastColumn; column >= 1; column--)
+            {
+                var text = texts[column];
+                if (string.IsNullOrWhiteSpace(text) || !text.Contains("аттестац"))
+                    continue;
+                if (column == exam || column == test || column == diffTest)
+                    continue;
+
+                attestation = column;
+                break;
+            }
+        }
+
+        return new LoadColumns(
+            exam,
+            test,
+            diffTest,
+            totalLoad,
+            independent,
+            totalClasses,
+            theory,
+            labs,
+            coursework,
+            practice,
+            consultations,
+            attestation);
+    }
+
+    private static bool MatchesTotalLoad(string text) =>
+        text.Contains("объем образовательной") ||
+        text.Contains("объём образовательной") ||
+        text.Contains("всего часов") ||
+        text.Contains("итого часов") ||
+        text.Contains("общий объем") ||
+        text.Contains("общий объём") ||
+        text.Contains("максимальная");
+
     private static List<CurriculumImportSemesterHours> ReadSemesterHours(
         IXLWorksheet worksheet,
         int rowNumber,
-        IEnumerable<SemesterColumn> semesterColumns)
+        IEnumerable<SemesterColumn> semesterColumns,
+        IReadOnlySet<int> exams,
+        IReadOnlySet<int> tests,
+        IReadOnlySet<int> diffTests)
     {
         // В одном семестре может быть несколько колонок (например, «4 семестр»
         // на 18 недель и «4 семестр» на 1 неделю) — часы суммируются.
-        return semesterColumns
-            .Select(column => new
+        var bySemester = new Dictionary<int, CurriculumImportSemesterHours>();
+
+        foreach (var column in semesterColumns)
+        {
+            var hours = ReadHours(worksheet.Cell(rowNumber, column.Column));
+            if (hours <= 0)
+                continue;
+
+            if (!bySemester.TryGetValue(column.Semester, out var load))
             {
-                column.Semester,
-                Hours = ReadHours(worksheet.Cell(rowNumber, column.Column))
-            })
-            .Where(item => item.Hours > 0)
-            .GroupBy(item => item.Semester)
-            .Select(group => new CurriculumImportSemesterHours
+                load = new CurriculumImportSemesterHours { SemesterNumber = column.Semester };
+                bySemester[column.Semester] = load;
+            }
+
+            load.Hours += hours;
+        }
+
+        // Формы аттестации могут относиться к семестру без часов в колонке
+        // семестра — всё равно сохраняем флаг.
+        foreach (var semester in exams.Concat(tests).Concat(diffTests).Distinct())
+        {
+            if (!bySemester.TryGetValue(semester, out var load))
             {
-                SemesterNumber = group.Key,
-                Hours = group.Sum(item => item.Hours)
-            })
+                load = new CurriculumImportSemesterHours { SemesterNumber = semester };
+                bySemester[semester] = load;
+            }
+
+            load.IsExam |= exams.Contains(semester);
+            load.IsTest |= tests.Contains(semester);
+            load.IsDiffTest |= diffTests.Contains(semester);
+        }
+
+        return bySemester.Values
             .OrderBy(load => load.SemesterNumber)
             .ToList();
+    }
+
+    private static HashSet<int> ReadFormSemesters(
+        IXLWorksheet worksheet,
+        int rowNumber,
+        int? column)
+    {
+        var result = new HashSet<int>();
+        if (column is null)
+            return result;
+
+        var text = ReadText(worksheet.Cell(rowNumber, column.Value));
+        if (string.IsNullOrWhiteSpace(text))
+            return result;
+
+        foreach (Match match in FormSemesterPattern.Matches(text))
+        {
+            if (int.TryParse(match.Value, CultureInfo.InvariantCulture, out var semester) &&
+                semester is >= 1 and <= 12)
+            {
+                result.Add(semester);
+            }
+        }
+
+        return result;
+    }
+
+    private static int ReadHours(
+        IXLWorksheet worksheet,
+        int rowNumber,
+        int? column)
+    {
+        return column is null ? 0 : ReadHours(worksheet.Cell(rowNumber, column.Value));
     }
 
     private static int ReadHours(IXLCell cell)
@@ -443,6 +740,36 @@ public sealed class CurriculumExcelParser
 
         return (int)Math.Round(value, MidpointRounding.AwayFromZero);
     }
+
+    private static int? FindGrandTotal(
+        IXLWorksheet worksheet,
+        int headerRow,
+        int lastRow,
+        int lastColumn)
+    {
+        int? result = null;
+
+        for (var rowNumber = headerRow + 1; rowNumber <= lastRow; rowNumber++)
+        {
+            var first = NormalizeName(ReadText(worksheet.Cell(rowNumber, 1)));
+            var second = NormalizeName(ReadText(worksheet.Cell(rowNumber, 2)));
+            if (!IsExactTotalLabel(first) && !IsExactTotalLabel(second))
+                continue;
+
+            var max = 0;
+            for (var column = 1; column <= lastColumn; column++)
+                max = Math.Max(max, ReadHours(worksheet.Cell(rowNumber, column)));
+
+            if (max > 0)
+                result = max;
+        }
+
+        return result;
+    }
+
+    private static bool IsExactTotalLabel(string value) =>
+        value.Equals("Всего", StringComparison.OrdinalIgnoreCase) ||
+        value.Equals("Итого", StringComparison.OrdinalIgnoreCase);
 
     private static string ReadText(IXLCell cell)
     {
@@ -549,29 +876,79 @@ public sealed class CurriculumExcelParser
                normalized.Contains("демонстрационный экзамен");
     }
 
+    private static CurriculumImportRow CreateRow(RawRow raw, bool isRecognized, string? message) => new()
+    {
+        RowNumber = raw.RowNumber,
+        Index = raw.Index,
+        Name = raw.Name,
+        SemesterHours = raw.Loads,
+        IsRecognized = isRecognized,
+        Message = message,
+        TotalLoad = raw.TotalLoad,
+        IndependentWork = raw.IndependentWork,
+        TotalClasses = raw.TotalClasses,
+        Theory = raw.Theory,
+        Labs = raw.Labs,
+        Coursework = raw.Coursework,
+        Practice = raw.Practice,
+        Consultations = raw.Consultations,
+        Attestation = raw.Attestation
+    };
+
     private static void AddUnrecognized(
         CurriculumImportPreview preview,
-        int rowNumber,
-        string index,
-        string name,
-        List<CurriculumImportSemesterHours> loads,
+        RawRow raw,
         string message)
     {
-        preview.Rows.Add(new CurriculumImportRow
-        {
-            RowNumber = rowNumber,
-            Index = index,
-            Name = name,
-            SemesterHours = loads,
-            IsRecognized = false,
-            Message = message
-        });
+        preview.Rows.Add(CreateRow(raw, isRecognized: false, message));
     }
 
     private sealed record SemesterColumn(int Column, int Semester);
+
+    private sealed record LoadColumns(
+        int? Exam,
+        int? Test,
+        int? DiffTest,
+        int? TotalLoad,
+        int? Independent,
+        int? TotalClasses,
+        int? Theory,
+        int? Labs,
+        int? Coursework,
+        int? Practice,
+        int? Consultations,
+        int? Attestation);
+
+    private sealed record HeaderMap(
+        int Row,
+        int IndexColumn,
+        int NameColumn,
+        int? ExamColumn,
+        int? TestColumn,
+        int? DiffTestColumn,
+        int? TotalLoadColumn,
+        int? IndependentColumn,
+        int? TotalClassesColumn,
+        int? TheoryColumn,
+        int? LabsColumn,
+        int? CourseworkColumn,
+        int? PracticeColumn,
+        int? ConsultationsColumn,
+        int? AttestationColumn,
+        List<SemesterColumn> SemesterColumns);
+
     private sealed record RawRow(
         int RowNumber,
         string Index,
         string Name,
-        List<CurriculumImportSemesterHours> Loads);
+        List<CurriculumImportSemesterHours> Loads,
+        int TotalLoad,
+        int IndependentWork,
+        int TotalClasses,
+        int Theory,
+        int Labs,
+        int Coursework,
+        int Practice,
+        int Consultations,
+        int Attestation);
 }

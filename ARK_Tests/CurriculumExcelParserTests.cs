@@ -120,15 +120,33 @@ public class CurriculumExcelParserTests
 
         // Сумма часов совпадает с итогом по видам нагрузки в файле
         // (дисциплины и МДК + учебная + производственная + преддипломная практики).
-        Assert.Equal(5508, preview.Rows.Sum(row => row.TotalHours));
+        Assert.Equal(5768, preview.Rows.Sum(row => row.TotalHours));
+        Assert.Equal(5508, preview.SemesterTotal);
+        Assert.Equal(5624, preview.RowTotalLoad);
+
+        // Итог листа по строке exact «Всего» с учётом ПА и ГИА.
+        Assert.Equal(5940, preview.TotalHours);
 
         var russian = preview.Rows.Single(row => row.Index == "ОУД.01");
         Assert.Equal("Русский язык", russian.Name);
+        Assert.Equal(78, russian.TotalLoad);
+        Assert.Equal(0, russian.IndependentWork);
+        Assert.Equal(72, russian.TotalClasses);
+        Assert.Equal(6, russian.Attestation);
+        Assert.Equal(72, russian.SemesterTotal);
         Assert.Equal(34, russian.SemesterHours.Single(load => load.SemesterNumber == 1).Hours);
         Assert.Equal(38, russian.SemesterHours.Single(load => load.SemesterNumber == 2).Hours);
+        Assert.True(russian.SemesterHours.Single(load => load.SemesterNumber == 2).IsExam);
+        Assert.False(russian.SemesterHours.Single(load => load.SemesterNumber == 1).IsExam);
+
+        // Зачёт (D) и дифференцированный зачёт (E) проставляются по семестрам.
+        var literature = preview.Rows.Single(row => row.Index == "ОУД.02");
+        Assert.True(literature.SemesterHours.Single(load => load.SemesterNumber == 2).IsDiffTest);
 
         var prediploma = preview.Rows.Single(row => row.Index == "ПДП.00");
+        Assert.Equal(0, prediploma.TotalLoad);
         Assert.Equal(144, prediploma.TotalHours);
+        Assert.Equal(144, prediploma.SemesterTotal);
     }
 
     [Fact]

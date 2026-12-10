@@ -62,6 +62,9 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [ObservableProperty] private ObservableCollection<CurriculumImportRowEditor> _importRows = new();
     [ObservableProperty] private ObservableCollection<string> _importWarnings = new();
     [ObservableProperty] private bool _replaceExistingOnImport = true;
+    [ObservableProperty] private int _importTotalHours;
+    [ObservableProperty] private int _importSemesterTotal;
+    [ObservableProperty] private int _importRowTotalLoad;
 
     public bool HasImportRows => ImportRows.Count > 0;
     public bool HasImportWarnings => ImportWarnings.Count > 0;
@@ -76,6 +79,10 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     public string ImportSummary =>
         $"К сохранению: {ImportIncludedCount} из {ImportRows.Count}" +
         (ImportExcludedCount > 0 ? $" · исключено: {ImportExcludedCount}" : string.Empty);
+    public string ImportTotalCaption =>
+        $"Итого в Excel: {ImportTotalHours} ч. · по семестрам: {ImportSemesterTotal} ч. · " +
+        $"по колонке F: {ImportRowTotalLoad} ч.";
+    public bool HasImportTotal => ImportTotalHours > 0;
     public string ImportHint => HasImportInvalidRows
         ? "У включённых строк заполните наименование и часы или снимите «Включить»."
         : "Индекс, наименование и часы можно править двойным кликом по ячейке. Разделы и итоговые строки снимите галочкой «Включить».";
@@ -105,6 +112,15 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
 
     partial void OnImportWarningsChanged(ObservableCollection<string> value) =>
         OnPropertyChanged(nameof(HasImportWarnings));
+
+    partial void OnImportTotalHoursChanged(int value) =>
+        OnPropertyChanged(nameof(ImportTotalCaption));
+
+    partial void OnImportSemesterTotalChanged(int value) =>
+        OnPropertyChanged(nameof(ImportTotalCaption));
+
+    partial void OnImportRowTotalLoadChanged(int value) =>
+        OnPropertyChanged(nameof(ImportTotalCaption));
 
     partial void OnImportSheetNameChanged(string value) =>
         OnPropertyChanged(nameof(ImportSheetCaption));
@@ -218,6 +234,9 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
                     .OrderBy(row => row.RowNumber)
                     .Select(row => new CurriculumImportRowEditor(row)));
             ImportWarnings = new ObservableCollection<string>(result.Preview.Warnings);
+            ImportTotalHours = result.Preview.TotalHours;
+            ImportSemesterTotal = result.Preview.SemesterTotal;
+            ImportRowTotalLoad = result.Preview.RowTotalLoad;
             ReplaceExistingOnImport = SelectedCurriculum.ItemCount > 0;
             IsImportPreviewOpen = true;
         }
@@ -263,13 +282,10 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         {
             CurriculumId = SelectedCurriculum.Id,
             ReplaceExisting = ReplaceExistingOnImport,
-            Items = included.Select(row => new CurriculumImportConfirmItem
-            {
-                RowNumber = row.RowNumber,
-                Code = row.Index,
-                Name = row.Name.Trim(),
-                SemesterLoads = row.ToSemesterLoads()
-            }).ToList()
+            TotalLoad = ImportTotalHours > 0
+                ? ImportTotalHours
+                : included.Sum(row => row.TotalHours),
+            Items = included.Select(row => row.ToConfirmItem()).ToList()
         };
 
         IsImporting = true;

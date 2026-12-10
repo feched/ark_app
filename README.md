@@ -172,7 +172,7 @@ dotnet ef database update \
   --startup-project API_ARK
 ```
 
-Миграция `AddUserSessions` создаёт таблицы `users`, `roles` и `user_session`, `AddScheduleModule` — таблицу `schedule_entry` и модель звонков `lessons`, а `AddAdminArea` — нормализованный учебный план (`curriculum`, `curriculum_item`, `semester_load`). Все миграции идемпотентны и рассчитаны на базу с исходной схемой. Для существующей базы можно дополнительно применить скрипт:
+Миграция `AddUserSessions` создаёт таблицы `users`, `roles` и `user_session`, `AddScheduleModule` — таблицу `schedule_entry` и модель звонков `lessons`, а `AddAdminArea` — нормализованный учебный план (`curriculum`, `curriculum_item`, `curriculum_semester_load`). Миграция `AddCurriculumFullLoad` переименовывает `semester_load` в `curriculum_semester_load`, добавляет полную раскладку нагрузки в строке плана и флаги форм аттестации по семестрам. Все миграции идемпотентны и рассчитаны на базу с исходной схемой. Для существующей базы можно дополнительно применить скрипт:
 
 ```bash
 psql -U postgres -d ark_db -f scripts/init_users_roles.sql

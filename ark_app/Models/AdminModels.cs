@@ -146,6 +146,9 @@ public class SemesterLoadRequest
 {
     public int SemesterNumber { get; set; }
     public int Hours { get; set; }
+    public bool IsExam { get; set; }
+    public bool IsTest { get; set; }
+    public bool IsDiffTest { get; set; }
 }
 
 public class CurriculumItemRequest
@@ -154,6 +157,15 @@ public class CurriculumItemRequest
     public string? Code { get; set; }
     public int DisciplineId { get; set; }
     public List<SemesterLoadRequest> SemesterLoads { get; set; } = new();
+    public int TotalLoad { get; set; }
+    public int IndependentWork { get; set; }
+    public int TotalClasses { get; set; }
+    public int Theory { get; set; }
+    public int Labs { get; set; }
+    public int Coursework { get; set; }
+    public int Practice { get; set; }
+    public int Consultations { get; set; }
+    public int Attestation { get; set; }
 }
 
 public class SemesterLoadDto
@@ -161,6 +173,18 @@ public class SemesterLoadDto
     public int Id { get; set; }
     public int SemesterNumber { get; set; }
     public int Hours { get; set; }
+    public bool IsExam { get; set; }
+    public bool IsTest { get; set; }
+    public bool IsDiffTest { get; set; }
+
+    public string Header => $"{SemesterNumber} сем.";
+    public string HoursText => $"{Hours} ч.";
+    public bool HasAttestation => IsExam || IsTest || IsDiffTest;
+    public string AttestationLabel =>
+        IsExam ? "Экзамен" :
+        IsDiffTest ? "Диф. зачёт" :
+        IsTest ? "Зачёт" :
+        string.Empty;
 }
 
 public class CurriculumItemDto
@@ -171,11 +195,59 @@ public class CurriculumItemDto
     public int DisciplineId { get; set; }
     public string DisciplineName { get; set; } = string.Empty;
     public List<SemesterLoadDto> SemesterLoads { get; set; } = new();
+    public int TotalLoad { get; set; }
+    public int IndependentWork { get; set; }
+    public int TotalClasses { get; set; }
+    public int Theory { get; set; }
+    public int Labs { get; set; }
+    public int Coursework { get; set; }
+    public int Practice { get; set; }
+    public int Consultations { get; set; }
+    public int Attestation { get; set; }
+
     public string DisplayIndex => string.IsNullOrWhiteSpace(Code) ? Index.ToString() : Code;
-    public int TotalHours => SemesterLoads.Sum(load => load.Hours);
+    public int SemesterTotal => SemesterLoads.Sum(load => load.Hours);
+    public int TotalHours => TotalLoad > 0 ? TotalLoad : SemesterTotal;
+    public int ComputedTotal => SemesterTotal + IndependentWork + Consultations + Attestation;
+    public bool HasConvergenceWarning => TotalLoad > 0 && ComputedTotal != TotalLoad;
+
     public string LoadsSummary => string.Join(", ",
         SemesterLoads.OrderBy(load => load.SemesterNumber)
                      .Select(load => $"{load.SemesterNumber} сем.: {load.Hours} ч."));
+
+    public string TotalSummary => $"{TotalHours} ч.";
+    public string LoadBreakdown =>
+        $"Самостоятельная работа: {IndependentWork} ч. · " +
+        $"Консультации: {Consultations} ч. · " +
+        $"Аттестация: {Attestation} ч. · " +
+        $"Всего занятий: {TotalClasses} ч.";
+
+    public string AttestationSummary
+    {
+        get
+        {
+            var parts = new List<string>();
+            var exams = SemesterLoads.Where(load => load.IsExam)
+                .Select(load => load.SemesterNumber).ToList();
+            var tests = SemesterLoads.Where(load => load.IsTest)
+                .Select(load => load.SemesterNumber).ToList();
+            var diffTests = SemesterLoads.Where(load => load.IsDiffTest)
+                .Select(load => load.SemesterNumber).ToList();
+
+            if (exams.Count > 0)
+                parts.Add($"Экзамен: {string.Join(", ", exams)}");
+            if (tests.Count > 0)
+                parts.Add($"Зачёт: {string.Join(", ", tests)}");
+            if (diffTests.Count > 0)
+                parts.Add($"Диф. зачёт: {string.Join(", ", diffTests)}");
+
+            return parts.Count == 0 ? string.Empty : string.Join(" · ", parts);
+        }
+    }
+
+    public string ConvergenceMessage =>
+        $"Сумма по семестрам и видам нагрузки: {ComputedTotal} ч., " +
+        $"итог по плану: {TotalLoad} ч. Расхождение {Math.Abs(ComputedTotal - TotalLoad)} ч.";
 }
 
 public class CurriculumDto
@@ -224,6 +296,9 @@ public class CurriculumImportPreviewDto
     public int RecognizedCount { get; set; }
     public int SkippedCount { get; set; }
     public int IgnoredCount { get; set; }
+    public int TotalHours { get; set; }
+    public int SemesterTotal { get; set; }
+    public int RowTotalLoad { get; set; }
 }
 
 public class CurriculumImportRowDto
@@ -234,7 +309,19 @@ public class CurriculumImportRowDto
     public List<SemesterLoadDto> SemesterHours { get; set; } = new();
     public bool IsRecognized { get; set; }
     public string? Message { get; set; }
-    public int TotalHours => SemesterHours.Sum(load => load.Hours);
+
+    public int TotalLoad { get; set; }
+    public int IndependentWork { get; set; }
+    public int TotalClasses { get; set; }
+    public int Theory { get; set; }
+    public int Labs { get; set; }
+    public int Coursework { get; set; }
+    public int Practice { get; set; }
+    public int Consultations { get; set; }
+    public int Attestation { get; set; }
+
+    public int SemesterTotal => SemesterHours.Sum(load => load.Hours);
+    public int TotalHours => TotalLoad > 0 ? TotalLoad : SemesterTotal;
     public string LoadsSummary => string.Join(", ",
         SemesterHours.OrderBy(load => load.SemesterNumber)
                      .Select(load => $"{load.SemesterNumber} сем.: {load.Hours} ч."));
@@ -258,6 +345,7 @@ public class CurriculumImportConfirmRequest
 {
     public int CurriculumId { get; set; }
     public bool ReplaceExisting { get; set; } = true;
+    public int? TotalLoad { get; set; }
     public List<CurriculumImportConfirmItem> Items { get; set; } = new();
 }
 
@@ -267,6 +355,15 @@ public class CurriculumImportConfirmItem
     public string? Code { get; set; }
     public string Name { get; set; } = string.Empty;
     public List<SemesterLoadRequest> SemesterLoads { get; set; } = new();
+    public int TotalLoad { get; set; }
+    public int IndependentWork { get; set; }
+    public int TotalClasses { get; set; }
+    public int Theory { get; set; }
+    public int Labs { get; set; }
+    public int Coursework { get; set; }
+    public int Practice { get; set; }
+    public int Consultations { get; set; }
+    public int Attestation { get; set; }
 }
 
 public class CurriculumImportConfirmResultDto
