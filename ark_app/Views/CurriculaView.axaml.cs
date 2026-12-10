@@ -119,6 +119,14 @@ public partial class CurriculaView : UserControl
 
     private static void ApplyImportRowStyle(DataGridRow container, CurriculumImportRowEditor row)
     {
+        // Ошибки парсера показываем красным, пока строку не включили в импорт вручную.
+        if (!row.Include && !row.WasRecognized)
+        {
+            container.Background = UnrecognizedRowBrush;
+            container.Foreground = UnrecognizedTextBrush;
+            return;
+        }
+
         if (!row.Include)
         {
             container.Background = ExcludedRowBrush;

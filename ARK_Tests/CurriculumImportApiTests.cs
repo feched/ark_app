@@ -111,6 +111,40 @@ public class CurriculumImportApiTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    [Fact]
+    public async Task ImportRealPlan_Confirm_SavesAllDisciplinesWithoutDoubleCountingModules()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var curriculumId = await CreateCurriculumAsync(client);
+        var bytes = await File.ReadAllBytesAsync(CurriculumImportTestData.RealPlanPath);
+
+        using var form = CreateImportForm(bytes);
+        var previewResponse = await client.PostAsync(
+            $"api/curricula/import?curriculumId={curriculumId}",
+            form);
+        previewResponse.EnsureSuccessStatusCode();
+
+        var preview = await previewResponse.Content.ReadFromJsonAsync<CurriculumImportPreview>();
+        Assert.NotNull(preview);
+        Assert.Equal(52, preview!.RecognizedCount);
+        Assert.True(preview.IgnoredCount > 0);
+        Assert.DoesNotContain(preview.Rows, row => row.Index.StartsWith("ПМ.", StringComparison.Ordinal));
+
+        var confirm = await ConfirmAsync(client, curriculumId, preview, replaceExisting: true);
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+
+        var detail = await client.GetFromJsonAsync<CurriculumDetailDto>(
+            $"api/curricula/{curriculumId}");
+        Assert.NotNull(detail);
+        Assert.Equal(52, detail!.Items.Count);
+        Assert.Equal(5508, detail.TotalHours);
+    }
+
     private static async Task<int> CreateCurriculumAsync(HttpClient client)
     {
         var lookups = await ApiTestHelpers.GetLookupIdsAsync(client);

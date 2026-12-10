@@ -16,14 +16,14 @@ public class CurriculumImportRowEditorTests
     }
 
     [Fact]
-    public void UnrecognizedRow_IsExcludedByDefault()
+    public void UnrecognizedRow_IsExcludedByDefaultAndShowsParserMessage()
     {
-        var row = NewRow(isRecognized: false, message: "Индекс «ОУД» не распознан");
+        var row = NewRow(isRecognized: false, message: "Неверный формат индекса");
 
         Assert.False(row.Include);
         Assert.True(row.IsValid);
-        Assert.Equal("Исключена", row.Detail);
-        Assert.Equal("Индекс «ОУД» не распознан", row.SourceMessage);
+        Assert.Equal("Неверный формат индекса", row.Detail);
+        Assert.Equal("Неверный формат индекса", row.SourceMessage);
     }
 
     [Fact]

@@ -121,7 +121,6 @@ public class CurriculaController : ControllerBase
             });
         }
 
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var item in request.Items)
@@ -132,14 +131,6 @@ public class CurriculaController : ControllerBase
                 return BadRequest(new
                 {
                     message = $"Строка {item.RowNumber}: не указано наименование дисциплины"
-                });
-            }
-
-            if (!names.Add(name))
-            {
-                return BadRequest(new
-                {
-                    message = $"Строка {item.RowNumber}: дисциплина «{name}» встречается в импорте дважды"
                 });
             }
 
