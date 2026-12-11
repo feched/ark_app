@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
@@ -14,11 +15,15 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     private readonly IApiClient _api;
 
     [ObservableProperty] private ObservableCollection<GroupDto> _groups = new();
+    [ObservableProperty] private ObservableCollection<GroupDto> _selectedGroups = new();
     [ObservableProperty] private ObservableCollection<SubgroupDto> _subgroups = new();
+    [ObservableProperty] private ObservableCollection<SubgroupDto> _selectedSubgroups = new();
     [ObservableProperty] private ObservableCollection<CorpusDto> _corpuses = new();
     [ObservableProperty] private ObservableCollection<CourseDto> _courses = new();
     [ObservableProperty] private ObservableCollection<SpecializationDto> _specializations = new();
+    [ObservableProperty] private ObservableCollection<SpecializationDto> _selectedSpecializations = new();
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
+    [ObservableProperty] private ObservableCollection<DisciplineDto> _selectedDisciplines = new();
 
     // Группы
     [ObservableProperty]
@@ -56,15 +61,24 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [ObservableProperty] private bool _isDisciplineEditorOpen;
     [ObservableProperty] private int? _editingDisciplineId;
     [ObservableProperty] private string _disciplineName = string.Empty;
+    [ObservableProperty] private bool _isEditingDisciplineLinked;
 
     public bool HasSelectedGroup => SelectedGroup is not null;
     public bool HasSelectedSubgroup => SelectedSubgroup is not null;
     public bool HasSelectedSpecialization => SelectedSpecialization is not null;
     public bool HasSelectedDiscipline => SelectedDiscipline is not null;
+    public bool HasSelectedGroups => SelectedGroups.Count > 0;
+    public bool HasSelectedSubgroups => SelectedSubgroups.Count > 0;
+    public bool HasSelectedSpecializations => SelectedSpecializations.Count > 0;
+    public bool HasSelectedDisciplines => SelectedDisciplines.Count > 0;
 
     public AcademicProcessViewModel(IApiClient api)
     {
         _api = api;
+        SelectedGroups.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSelectedGroups));
+        SelectedSubgroups.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSelectedSubgroups));
+        SelectedSpecializations.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSelectedSpecializations));
+        SelectedDisciplines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSelectedDisciplines));
         _ = LoadAsync();
     }
 
@@ -186,10 +200,28 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task DeleteGroupAsync()
     {
-        if (SelectedGroup is null)
+        var targets = SelectedGroups.Count > 0
+            ? SelectedGroups.ToList()
+            : SelectedGroup is null
+                ? new List<GroupDto>()
+                : new List<GroupDto> { SelectedGroup };
+
+        if (targets.Count == 0)
             return;
 
-        var group = SelectedGroup;
+        if (targets.Count > 1)
+        {
+            await RequestDeleteManyAsync(
+                "Группы",
+                targets.Select(group => group.NumberGroup).ToList(),
+                () => DeleteManyAsync(
+                    targets.Select(group => (group.Id, group.NumberGroup)).ToList(),
+                    id => _api.DeleteAsync("groups", id, cascade: true),
+                    LoadAsync));
+            return;
+        }
+
+        var group = targets[0];
         await RequestDeleteAsync(
             "Группа",
             group.NumberGroup,
@@ -268,10 +300,28 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task DeleteSubgroupAsync()
     {
-        if (SelectedSubgroup is null)
+        var targets = SelectedSubgroups.Count > 0
+            ? SelectedSubgroups.ToList()
+            : SelectedSubgroup is null
+                ? new List<SubgroupDto>()
+                : new List<SubgroupDto> { SelectedSubgroup };
+
+        if (targets.Count == 0)
             return;
 
-        var subgroup = SelectedSubgroup;
+        if (targets.Count > 1)
+        {
+            await RequestDeleteManyAsync(
+                "Подгруппы",
+                targets.Select(subgroup => subgroup.DisplayName).ToList(),
+                () => DeleteManyAsync(
+                    targets.Select(subgroup => (subgroup.Id, subgroup.DisplayName)).ToList(),
+                    id => _api.DeleteAsync("subgroups", id, cascade: true),
+                    LoadAsync));
+            return;
+        }
+
+        var subgroup = targets[0];
         await RequestDeleteAsync(
             "Подгруппа",
             subgroup.DisplayName,
@@ -350,10 +400,28 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task DeleteSpecializationAsync()
     {
-        if (SelectedSpecialization is null)
+        var targets = SelectedSpecializations.Count > 0
+            ? SelectedSpecializations.ToList()
+            : SelectedSpecialization is null
+                ? new List<SpecializationDto>()
+                : new List<SpecializationDto> { SelectedSpecialization };
+
+        if (targets.Count == 0)
             return;
 
-        var specialization = SelectedSpecialization;
+        if (targets.Count > 1)
+        {
+            await RequestDeleteManyAsync(
+                "Специализации",
+                targets.Select(specialization => specialization.DisplayName).ToList(),
+                () => DeleteManyAsync(
+                    targets.Select(specialization => (specialization.Id, specialization.DisplayName)).ToList(),
+                    id => _api.DeleteAsync("specializations", id, cascade: true),
+                    LoadAsync));
+            return;
+        }
+
+        var specialization = targets[0];
         await RequestDeleteAsync(
             "Специализация",
             specialization.DisplayName,
@@ -375,6 +443,7 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
         ErrorMessage = null;
         EditingDisciplineId = null;
         DisciplineName = string.Empty;
+        IsEditingDisciplineLinked = false;
         IsDisciplineEditorOpen = true;
     }
 
@@ -387,6 +456,7 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
         ErrorMessage = null;
         EditingDisciplineId = SelectedDiscipline.Id;
         DisciplineName = SelectedDiscipline.NameDiscipline;
+        IsEditingDisciplineLinked = SelectedDiscipline.IsLinkedToCurriculum;
         IsDisciplineEditorOpen = true;
     }
 
@@ -420,10 +490,40 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task DeleteDisciplineAsync()
     {
-        if (SelectedDiscipline is null)
+        var targets = SelectedDisciplines.Count > 0
+            ? SelectedDisciplines.ToList()
+            : SelectedDiscipline is null
+                ? new List<DisciplineDto>()
+                : new List<DisciplineDto> { SelectedDiscipline };
+
+        if (targets.Count == 0)
             return;
 
-        var discipline = SelectedDiscipline;
+        // Дисциплины из учебных планов удалять нельзя — сначала их нужно
+        // убрать из плана. Показываем это явно, а не каскадно удаляем план.
+        var linked = targets.Where(discipline => discipline.IsLinkedToCurriculum).ToList();
+        if (linked.Count > 0)
+        {
+            ErrorMessage =
+                "Нельзя удалить дисциплины, привязанные к учебному плану: " +
+                string.Join(", ", linked.Select(discipline => discipline.NameDiscipline)) +
+                ". Сначала удалите их из учебного плана.";
+            return;
+        }
+
+        if (targets.Count > 1)
+        {
+            await RequestDeleteManyAsync(
+                "Дисциплины",
+                targets.Select(discipline => discipline.NameDiscipline).ToList(),
+                () => DeleteManyAsync(
+                    targets.Select(discipline => (discipline.Id, discipline.NameDiscipline)).ToList(),
+                    id => _api.DeleteAsync("disciplines", id, cascade: true),
+                    LoadAsync));
+            return;
+        }
+
+        var discipline = targets[0];
         await RequestDeleteAsync(
             "Дисциплина",
             discipline.NameDiscipline,

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using API_ARK.DTOs;
+using ARK_Domain.Entities;
 using ARK_Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -602,6 +603,132 @@ public class AdminApiTests
             .ToListAsync());
     }
 
+    [Fact]
+    public async Task Disciplines_GetAll_ReportsCurriculumUsage_AndDeleteIsBlocked()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        int disciplineId;
+        int curriculumId;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var specialization = await db.Specializations.FirstAsync();
+            var discipline = await db.Disciplines.FirstAsync();
+
+            var curriculum = new Curriculum
+            {
+                SpecializationId = specialization.Id,
+                Year = 2026
+            };
+            db.Curricula.Add(curriculum);
+            await db.SaveChangesAsync();
+
+            db.CurriculumItems.Add(new CurriculumItem
+            {
+                CurriculumId = curriculum.Id,
+                DisciplineId = discipline.Id,
+                Index = 1
+            });
+            await db.SaveChangesAsync();
+
+            disciplineId = discipline.Id;
+            curriculumId = curriculum.Id;
+        }
+
+        var disciplines = await client.GetFromJsonAsync<List<DisciplineRow>>("api/disciplines");
+        Assert.NotNull(disciplines);
+        var linked = Assert.Single(disciplines!, d => d.Id == disciplineId);
+        Assert.Equal(1, linked.CurriculumCount);
+
+        // Даже с cascade=true дисциплину из учебного плана удалять нельзя.
+        var response = await client.DeleteAsync($"api/disciplines/{disciplineId}?cascade=true");
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+
+        var json = await ApiTestHelpers.ReadJsonAsync(response);
+        Assert.Contains("учебному плану", json.GetProperty("message").GetString()!);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.True(await db.Disciplines.AnyAsync(d => d.Id == disciplineId));
+            Assert.True(await db.CurriculumItems.AnyAsync(i => i.CurriculumId == curriculumId));
+        }
+    }
+
+    [Fact]
+    public async Task Specializations_Delete_CascadesCurriculaItemsAndLoads()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        int specializationId;
+        int curriculumId;
+        int itemId;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var specialization = new Specialization
+            {
+                CodeSpecialization = "07.02.01",
+                NameSpecialization = "Архитектура"
+            };
+            var discipline = await db.Disciplines.FirstAsync();
+
+            db.Specializations.Add(specialization);
+            await db.SaveChangesAsync();
+
+            var curriculum = new Curriculum
+            {
+                SpecializationId = specialization.Id,
+                Year = 2026
+            };
+            db.Curricula.Add(curriculum);
+            await db.SaveChangesAsync();
+
+            var item = new CurriculumItem
+            {
+                CurriculumId = curriculum.Id,
+                DisciplineId = discipline.Id,
+                Index = 1,
+                TotalLoad = 108
+            };
+            db.CurriculumItems.Add(item);
+            await db.SaveChangesAsync();
+
+            db.SemesterLoads.Add(new SemesterLoad
+            {
+                CurriculumItemId = item.Id,
+                SemesterNumber = 1,
+                Hours = 108
+            });
+            await db.SaveChangesAsync();
+
+            specializationId = specialization.Id;
+            curriculumId = curriculum.Id;
+            itemId = item.Id;
+        }
+
+        var response = await client.DeleteAsync($"api/specializations/{specializationId}?cascade=true");
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.False(await db.Specializations.AnyAsync(s => s.Id == specializationId));
+            Assert.False(await db.Curricula.AnyAsync(c => c.Id == curriculumId));
+            Assert.False(await db.CurriculumItems.AnyAsync(i => i.Id == itemId));
+            Assert.False(await db.SemesterLoads.AnyAsync(l => l.CurriculumItemId == itemId));
+        }
+    }
+
     private static async Task<int> GetStudentRoleIdAsync(HttpClient client)
     {
         var roles = await client.GetFromJsonAsync<List<RoleDto>>("api/users/roles");
@@ -619,6 +746,7 @@ public class AdminApiTests
     {
         public int Id { get; set; }
         public string NameDiscipline { get; set; } = string.Empty;
+        public int CurriculumCount { get; set; }
     }
 
     private sealed class SpecializationRow

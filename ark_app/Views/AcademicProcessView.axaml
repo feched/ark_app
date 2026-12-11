@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ark_app.ViewModels"
              xmlns:views="using:ark_app.Views"
+             xmlns:controls="using:ark_app.Controls"
              x:Class="ark_app.Views.AcademicProcessView"
              x:DataType="vm:AcademicProcessViewModel">
 
@@ -35,12 +36,14 @@
                                     IsEnabled="{Binding HasSelectedGroup}" />
                             <Button Classes="secondary" Content="Удалить"
                                     Command="{Binding DeleteGroupCommand}"
-                                    IsEnabled="{Binding HasSelectedGroup}" />
+                                    IsEnabled="{Binding HasSelectedGroups}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
-                            <DataGrid ItemsSource="{Binding Groups}"
+                            <controls:MultiSelectDataGrid ItemsSource="{Binding Groups}"
                                       SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
+                                      SelectedItemsList="{Binding SelectedGroups}"
+                                      SelectionMode="Extended"
                                       IsReadOnly="True" AutoGenerateColumns="False"
                                       GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
@@ -53,7 +56,7 @@
                                     <DataGridTextColumn Header="Специальность"
                                                         Binding="{Binding SpecializationName}" Width="2*" />
                                 </DataGrid.Columns>
-                            </DataGrid>
+                            </controls:MultiSelectDataGrid>
                         </Border>
                     </Grid>
                 </TabItem>
@@ -69,12 +72,14 @@
                                     IsEnabled="{Binding HasSelectedSubgroup}" />
                             <Button Classes="secondary" Content="Удалить"
                                     Command="{Binding DeleteSubgroupCommand}"
-                                    IsEnabled="{Binding HasSelectedSubgroup}" />
+                                    IsEnabled="{Binding HasSelectedSubgroups}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
-                            <DataGrid ItemsSource="{Binding Subgroups}"
+                            <controls:MultiSelectDataGrid ItemsSource="{Binding Subgroups}"
                                       SelectedItem="{Binding SelectedSubgroup, Mode=TwoWay}"
+                                      SelectedItemsList="{Binding SelectedSubgroups}"
+                                      SelectionMode="Extended"
                                       IsReadOnly="True" AutoGenerateColumns="False"
                                       GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
@@ -83,7 +88,7 @@
                                     <DataGridTextColumn Header="Подгруппа"
                                                         Binding="{Binding NumberSubgroup}" Width="*" />
                                 </DataGrid.Columns>
-                            </DataGrid>
+                            </controls:MultiSelectDataGrid>
                         </Border>
                     </Grid>
                 </TabItem>
@@ -99,19 +104,23 @@
                                     IsEnabled="{Binding HasSelectedDiscipline}" />
                             <Button Classes="secondary" Content="Удалить"
                                     Command="{Binding DeleteDisciplineCommand}"
-                                    IsEnabled="{Binding HasSelectedDiscipline}" />
+                                    IsEnabled="{Binding HasSelectedDisciplines}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
-                            <DataGrid ItemsSource="{Binding Disciplines}"
+                            <controls:MultiSelectDataGrid ItemsSource="{Binding Disciplines}"
                                       SelectedItem="{Binding SelectedDiscipline, Mode=TwoWay}"
+                                      SelectedItemsList="{Binding SelectedDisciplines}"
+                                      SelectionMode="Extended"
                                       IsReadOnly="True" AutoGenerateColumns="False"
                                       GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Дисциплина"
                                                         Binding="{Binding NameDiscipline}" Width="*" />
+                                    <DataGridTextColumn Header="Учебный план"
+                                                        Binding="{Binding CurriculumLabel}" Width="2*" />
                                 </DataGrid.Columns>
-                            </DataGrid>
+                            </controls:MultiSelectDataGrid>
                         </Border>
                     </Grid>
                 </TabItem>
@@ -127,12 +136,14 @@
                                     IsEnabled="{Binding HasSelectedSpecialization}" />
                             <Button Classes="secondary" Content="Удалить"
                                     Command="{Binding DeleteSpecializationCommand}"
-                                    IsEnabled="{Binding HasSelectedSpecialization}" />
+                                    IsEnabled="{Binding HasSelectedSpecializations}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
-                            <DataGrid ItemsSource="{Binding Specializations}"
+                            <controls:MultiSelectDataGrid ItemsSource="{Binding Specializations}"
                                       SelectedItem="{Binding SelectedSpecialization, Mode=TwoWay}"
+                                      SelectedItemsList="{Binding SelectedSpecializations}"
+                                      SelectionMode="Extended"
                                       IsReadOnly="True" AutoGenerateColumns="False"
                                       GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
@@ -141,7 +152,7 @@
                                     <DataGridTextColumn Header="Название"
                                                         Binding="{Binding NameSpecialization}" Width="3*" />
                                 </DataGrid.Columns>
-                            </DataGrid>
+                            </controls:MultiSelectDataGrid>
                         </Border>
                     </Grid>
                 </TabItem>
@@ -208,6 +219,11 @@
                         <TextBlock Text="Название" Classes="muted" FontSize="11" />
                         <TextBox Classes="field" Text="{Binding DisciplineName}" />
                     </StackPanel>
+                    <Border IsVisible="{Binding IsEditingDisciplineLinked}"
+                            Background="#FFF4E5" CornerRadius="8" Padding="10">
+                        <TextBlock Text="Дисциплина привязана к учебному плану. Удалить её нельзя, пока она используется в плане."
+                                   TextWrapping="Wrap" FontSize="11" Foreground="#8A5A00" />
+                    </Border>
                     <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
                                Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">

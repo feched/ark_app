@@ -3,6 +3,7 @@
              xmlns:vm="using:ark_app.ViewModels"
              xmlns:models="using:ark_app.Models"
              xmlns:views="using:ark_app.Views"
+             xmlns:controls="using:ark_app.Controls"
              x:Class="ark_app.Views.CurriculaView"
              x:DataType="vm:CurriculaViewModel">
 
@@ -40,8 +41,10 @@
                                 Command="{Binding AddPlanCommand}" />
                     </Grid>
 
-                    <ListBox Grid.Row="1" ItemsSource="{Binding Curricula}"
+                    <controls:MultiSelectListBox Grid.Row="1" ItemsSource="{Binding Curricula}"
                              SelectedItem="{Binding SelectedCurriculum, Mode=TwoWay}"
+                             SelectedItemsList="{Binding SelectedCurricula}"
+                             SelectionMode="Multiple"
                              Background="Transparent" BorderThickness="0">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="models:CurriculumDto">
@@ -54,7 +57,7 @@
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
-                    </ListBox>
+                    </controls:MultiSelectListBox>
 
                     <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
                         <Button Classes="secondary" Content="Изменить"
@@ -62,7 +65,7 @@
                                 IsEnabled="{Binding HasSelectedCurriculum}" />
                         <Button Classes="secondary" Content="Удалить"
                                 Command="{Binding DeletePlanCommand}"
-                                IsEnabled="{Binding HasSelectedCurriculum}" />
+                                IsEnabled="{Binding HasSelectedCurricula}" />
                     </StackPanel>
                     </Grid>
                 </Border>
@@ -96,7 +99,7 @@
                                             IsEnabled="{Binding HasSelectedItem}" />
                                     <Button Classes="secondary" Content="Удалить"
                                             Command="{Binding DeleteItemCommand}"
-                                            IsEnabled="{Binding HasSelectedItem}" />
+                                            IsEnabled="{Binding HasSelectedPlanItems}" />
                                 </StackPanel>
                             </Grid>
 
@@ -107,8 +110,10 @@
                             </Border>
 
                             <Border Grid.Row="2" ClipToBounds="True">
-                                <ListBox ItemsSource="{Binding Items}"
+                                <controls:MultiSelectListBox ItemsSource="{Binding Items}"
                                          SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                                         SelectedItemsList="{Binding SelectedPlanItems}"
+                                         SelectionMode="Multiple"
                                          Background="Transparent" BorderThickness="0">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="models:CurriculumItemDto">
@@ -175,7 +180,7 @@
                                             </Expander>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
-                                </ListBox>
+                                </controls:MultiSelectListBox>
                             </Border>
                         </Grid>
                     </Grid>

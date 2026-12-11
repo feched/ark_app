@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using ark_app.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -58,6 +60,67 @@ public partial class AdminPageViewModelBase : ObservableObject
         IsDeleteOpen = true;
     }
 
+    /// <summary>
+    /// Подтверждение удаления сразу нескольких записей. В отличие от
+    /// одиночного удаления здесь не запрашиваются зависимости по каждой
+    /// строке: удаление всегда каскадное, а в окне показывается количество
+    /// выбранных записей и их названия.
+    /// </summary>
+    protected async Task RequestDeleteManyAsync(
+        string entityTitle,
+        IReadOnlyList<string> names,
+        Func<Task<bool>> delete)
+    {
+        ErrorMessage = null;
+
+        if (names.Count == 0)
+        {
+            ErrorMessage = "Отметьте хотя бы одну запись для удаления.";
+            return;
+        }
+
+        var preview = string.Join("\n", names.Take(10));
+        if (names.Count > 10)
+            preview += $"\n… и ещё {names.Count - 10}";
+
+        DeleteTitle = $"Удалить: {entityTitle}";
+        DeleteMessage =
+            $"Выбрано записей: {names.Count}.\n\n{preview}\n\n" +
+            "Связанные записи также будут удалены.";
+        _pendingDelete = delete;
+        IsDeleteOpen = true;
+    }
+
+    /// <summary>
+    /// Последовательно удаляет набор записей и собирает ошибки по каждой
+    /// из них, чтобы одна неудачная запись не прерывала удаление остальных.
+    /// </summary>
+    protected async Task<bool> DeleteManyAsync(
+        IReadOnlyList<(int Id, string Name)> targets,
+        Func<int, Task<ApiResult>> delete,
+        Func<Task>? reload = null)
+    {
+        var failures = new List<string>();
+
+        foreach (var target in targets)
+        {
+            var result = await delete(target.Id);
+            if (!result.Success)
+                failures.Add($"{target.Name}: {result.Error}");
+        }
+
+        if (reload is not null)
+            await reload();
+
+        if (failures.Count == 0)
+            return true;
+
+        ErrorMessage =
+            $"Не удалось удалить {failures.Count} из {targets.Count}:\n" +
+            string.Join("\n", failures);
+        return false;
+    }
+
     [RelayCommand]
     private async Task ConfirmDeleteAsync()
     {
@@ -83,7 +146,7 @@ public partial class AdminPageViewModelBase : ObservableObject
         IsBusy = true;
         try
         {
-            if (!await delete())
+            if (!await delete() && string.IsNullOrWhiteSpace(ErrorMessage))
                 ErrorMessage = "Не удалось удалить запись. Попробуйте ещё раз.";
         }
         finally

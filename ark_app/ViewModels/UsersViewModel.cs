@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
@@ -15,6 +16,7 @@ public partial class UsersViewModel : AdminPageViewModelBase
     private readonly IApiClient _api;
 
     [ObservableProperty] private ObservableCollection<UserDto> _users = new();
+    [ObservableProperty] private ObservableCollection<UserDto> _selectedUsers = new();
     [ObservableProperty] private ObservableCollection<RoleDto> _roles = new();
     [ObservableProperty] private UserDto? _selectedUser;
 
@@ -32,8 +34,11 @@ public partial class UsersViewModel : AdminPageViewModelBase
     public UsersViewModel(IApiClient api)
     {
         _api = api;
+        SelectedUsers.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSelectedUsers));
         _ = LoadAsync();
     }
+
+    public bool HasSelectedUsers => SelectedUsers.Count > 0;
 
     public string PasswordHint => EditingUserId.HasValue
         ? "Оставьте пустым, чтобы не менять"
@@ -178,17 +183,35 @@ public partial class UsersViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task DeleteAsync()
     {
-        if (SelectedUser is null)
+        var targets = SelectedUsers.Count > 0
+            ? SelectedUsers.ToList()
+            : SelectedUser is null
+                ? new List<UserDto>()
+                : new List<UserDto> { SelectedUser };
+
+        if (targets.Count == 0)
             return;
 
-        var user = SelectedUser;
+        if (targets.Count > 1)
+        {
+            await RequestDeleteManyAsync(
+                "Пользователи",
+                targets.Select(user => $"{user.FullName} ({user.Login})").ToList(),
+                () => DeleteManyAsync(
+                    targets.Select(user => (user.Id, user.FullName)).ToList(),
+                    id => _api.DeleteAsync("users", id, cascade: true),
+                    LoadAsync));
+            return;
+        }
+
+        var selected = targets[0];
         await RequestDeleteAsync(
             "Пользователь",
-            $"{user.FullName} ({user.Login})",
-            () => _api.GetDependenciesAsync("users", user.Id),
+            $"{selected.FullName} ({selected.Login})",
+            () => _api.GetDependenciesAsync("users", selected.Id),
             async () =>
             {
-                var result = await _api.DeleteAsync("users", user.Id, cascade: true);
+                var result = await _api.DeleteAsync("users", selected.Id, cascade: true);
                 if (result.Success)
                     await LoadAsync();
                 return result.Success;
