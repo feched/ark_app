@@ -103,7 +103,9 @@ public class CurriculaController : ControllerBase
         if (request.CurriculumId <= 0)
             return BadRequest(new { message = "Выберите учебный план для импорта" });
 
-        if (!await _db.Curricula.AnyAsync(c => c.Id == request.CurriculumId))
+        var curriculum = await _db.Curricula
+            .FirstOrDefaultAsync(c => c.Id == request.CurriculumId);
+        if (curriculum is null)
             return NotFound(new { message = "Учебный план не найден" });
 
         if (request.Items.Count == 0)
@@ -144,6 +146,7 @@ public class CurriculaController : ControllerBase
             }
 
             var semesters = new HashSet<int>();
+            var hasHours = false;
             foreach (var load in item.SemesterLoads)
             {
                 if (load.SemesterNumber is < MinSemester or > MaxSemester)
@@ -162,20 +165,38 @@ public class CurriculaController : ControllerBase
                     });
                 }
 
-                if (load.Hours > 0 && !semesters.Add(load.SemesterNumber))
+                if (!semesters.Add(load.SemesterNumber))
                 {
                     return BadRequest(new
                     {
                         message = $"Строка {item.RowNumber}: часы за один семестр указаны дважды"
                     });
                 }
+
+                hasHours |= load.Hours > 0;
             }
 
-            if (semesters.Count == 0)
+            if (!hasHours)
             {
                 return BadRequest(new
                 {
                     message = $"Строка {item.RowNumber}: не указаны часы по семестрам"
+                });
+            }
+
+            if (item.TotalLoad < 0 ||
+                item.IndependentWork < 0 ||
+                item.TotalClasses < 0 ||
+                item.Theory < 0 ||
+                item.Labs < 0 ||
+                item.Coursework < 0 ||
+                item.Practice < 0 ||
+                item.Consultations < 0 ||
+                item.Attestation < 0)
+            {
+                return BadRequest(new
+                {
+                    message = $"Строка {item.RowNumber}: часы нагрузки не могут быть отрицательными"
                 });
             }
         }
@@ -205,7 +226,8 @@ public class CurriculaController : ControllerBase
                 .ToDictionary(group => group.Key, group => group.First());
 
             var createdDisciplines = 0;
-            var totalHours = 0;
+            var semesterHours = 0;
+            var itemTotalLoad = 0;
             var index = 0;
 
             foreach (var item in request.Items)
@@ -225,21 +247,36 @@ public class CurriculaController : ControllerBase
                     CurriculumId = request.CurriculumId,
                     Discipline = discipline,
                     Index = ++index,
-                    Code = Normalize(item.Code)
+                    Code = Normalize(item.Code),
+                    TotalLoad = item.TotalLoad,
+                    IndependentWork = item.IndependentWork,
+                    TotalClasses = item.TotalClasses,
+                    Theory = item.Theory,
+                    Labs = item.Labs,
+                    Coursework = item.Coursework,
+                    Practice = item.Practice,
+                    Consultations = item.Consultations,
+                    Attestation = item.Attestation
                 };
 
-                foreach (var load in item.SemesterLoads.Where(load => load.Hours > 0))
+                foreach (var load in item.SemesterLoads)
                 {
                     curriculumItem.SemesterLoads.Add(new SemesterLoad
                     {
                         SemesterNumber = load.SemesterNumber,
-                        Hours = load.Hours
+                        Hours = load.Hours,
+                        IsExam = load.IsExam,
+                        IsTest = load.IsTest,
+                        IsDiffTest = load.IsDiffTest
                     });
-                    totalHours += load.Hours;
+                    semesterHours += load.Hours;
                 }
 
+                itemTotalLoad += item.TotalLoad > 0 ? item.TotalLoad : item.SemesterLoads.Sum(load => load.Hours);
                 _db.CurriculumItems.Add(curriculumItem);
             }
+
+            curriculum.TotalLoad = request.TotalLoad is > 0 ? request.TotalLoad : null;
 
             await _db.SaveChangesAsync();
 
@@ -251,7 +288,9 @@ public class CurriculaController : ControllerBase
                 CurriculumId = request.CurriculumId,
                 ItemCount = request.Items.Count,
                 CreatedDisciplines = createdDisciplines,
-                TotalHours = totalHours
+                TotalHours = request.TotalLoad is > 0
+                    ? request.TotalLoad.Value
+                    : (itemTotalLoad > 0 ? itemTotalLoad : semesterHours)
             });
         }
         catch
@@ -354,6 +393,9 @@ public class CurriculaController : ControllerBase
             Code = Normalize(request.Code)
         };
 
+        ApplyLoadDetails(item, request);
+        await ClearCurriculumTotalAsync(id);
+
         _db.CurriculumItems.Add(item);
         await _db.SaveChangesAsync();
 
@@ -378,6 +420,8 @@ public class CurriculaController : ControllerBase
         item.DisciplineId = request.DisciplineId;
         item.Index = request.Index;
         item.Code = Normalize(request.Code);
+        ApplyLoadDetails(item, request);
+        await ClearCurriculumTotalAsync(item.CurriculumId);
 
         var existingLoads = await _db.SemesterLoads
             .Where(load => load.CurriculumItemId == itemId)
@@ -405,6 +449,8 @@ public class CurriculaController : ControllerBase
         var loads = await _db.SemesterLoads
             .Where(load => load.CurriculumItemId == itemId)
             .ToListAsync();
+
+        await ClearCurriculumTotalAsync(item.CurriculumId);
 
         _db.SemesterLoads.RemoveRange(loads);
         _db.CurriculumItems.Remove(item);
@@ -461,15 +507,51 @@ public class CurriculaController : ControllerBase
 
     private void AddLoads(int itemId, IEnumerable<SemesterLoadRequest> loads)
     {
-        foreach (var load in loads.Where(load => load.Hours > 0))
+        foreach (var load in loads)
         {
             _db.SemesterLoads.Add(new SemesterLoad
             {
                 CurriculumItemId = itemId,
                 SemesterNumber = load.SemesterNumber,
-                Hours = load.Hours
+                Hours = load.Hours,
+                IsExam = load.IsExam,
+                IsTest = load.IsTest,
+                IsDiffTest = load.IsDiffTest
             });
         }
+    }
+
+    /// <summary>
+    /// Итоговые часы строки задаются импортом. При ручном редактировании
+    /// нулевые значения не затирают уже сохранённую раскладку.
+    /// </summary>
+    private static void ApplyLoadDetails(CurriculumItem item, CurriculumItemRequest request)
+    {
+        if (request.TotalLoad > 0)
+            item.TotalLoad = request.TotalLoad;
+        if (request.IndependentWork > 0 || request.TotalLoad > 0)
+            item.IndependentWork = request.IndependentWork;
+        if (request.TotalClasses > 0 || request.TotalLoad > 0)
+            item.TotalClasses = request.TotalClasses;
+        if (request.Theory > 0 || request.TotalLoad > 0)
+            item.Theory = request.Theory;
+        if (request.Labs > 0 || request.TotalLoad > 0)
+            item.Labs = request.Labs;
+        if (request.Coursework > 0 || request.TotalLoad > 0)
+            item.Coursework = request.Coursework;
+        if (request.Practice > 0 || request.TotalLoad > 0)
+            item.Practice = request.Practice;
+        if (request.Consultations > 0 || request.TotalLoad > 0)
+            item.Consultations = request.Consultations;
+        if (request.Attestation > 0 || request.TotalLoad > 0)
+            item.Attestation = request.Attestation;
+    }
+
+    private async Task ClearCurriculumTotalAsync(int curriculumId)
+    {
+        var curriculum = await _db.Curricula.FirstOrDefaultAsync(c => c.Id == curriculumId);
+        if (curriculum is not null)
+            curriculum.TotalLoad = null;
     }
 
     private async Task<DependencyInfoDto> CountDependenciesAsync(int curriculumId)
@@ -512,7 +594,7 @@ public class CurriculaController : ControllerBase
         Year = curriculum.Year,
         Name = curriculum.Name,
         ItemCount = curriculum.Items.Count,
-        TotalHours = curriculum.Items.SelectMany(i => i.SemesterLoads).Sum(load => load.Hours)
+        TotalHours = CalculateTotalHours(curriculum)
     };
 
     private static CurriculumDetailDto MapDetail(Curriculum curriculum) => new()
@@ -523,12 +605,23 @@ public class CurriculaController : ControllerBase
         Year = curriculum.Year,
         Name = curriculum.Name,
         ItemCount = curriculum.Items.Count,
-        TotalHours = curriculum.Items.SelectMany(i => i.SemesterLoads).Sum(load => load.Hours),
+        TotalHours = CalculateTotalHours(curriculum),
         Items = curriculum.Items
             .OrderBy(i => i.Index)
             .Select(MapItem)
             .ToList()
     };
+
+    private static int CalculateTotalHours(Curriculum curriculum)
+    {
+        if (curriculum.TotalLoad is > 0)
+            return curriculum.TotalLoad.Value;
+
+        return curriculum.Items.Sum(item =>
+            item.TotalLoad > 0
+                ? item.TotalLoad
+                : item.SemesterLoads.Sum(load => load.Hours));
+    }
 
     private static CurriculumItemDto MapItem(CurriculumItem item) => new()
     {
@@ -537,13 +630,25 @@ public class CurriculaController : ControllerBase
         Code = item.Code,
         DisciplineId = item.DisciplineId,
         DisciplineName = item.Discipline?.NameDiscipline ?? string.Empty,
+        TotalLoad = item.TotalLoad,
+        IndependentWork = item.IndependentWork,
+        TotalClasses = item.TotalClasses,
+        Theory = item.Theory,
+        Labs = item.Labs,
+        Coursework = item.Coursework,
+        Practice = item.Practice,
+        Consultations = item.Consultations,
+        Attestation = item.Attestation,
         SemesterLoads = item.SemesterLoads
             .OrderBy(load => load.SemesterNumber)
             .Select(load => new SemesterLoadDto
             {
                 Id = load.Id,
                 SemesterNumber = load.SemesterNumber,
-                Hours = load.Hours
+                Hours = load.Hours,
+                IsExam = load.IsExam,
+                IsTest = load.IsTest,
+                IsDiffTest = load.IsDiffTest
             })
             .ToList()
     };

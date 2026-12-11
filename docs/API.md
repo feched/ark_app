@@ -841,7 +841,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 ### 5.3. Учебные планы
 
-План состоит из заголовка (`curriculum`), строк-дисциплин (`curriculum_item`) и часов по семестрам (`semester_load`).
+План состоит из заголовка (`curriculum`), строк-дисциплин (`curriculum_item`) и часов по семестрам (`curriculum_semester_load`). В строке плана хранится полная раскладка нагрузки из Excel: общая нагрузка (F), самостоятельная работа (G), всего занятий (H), теория (I), лабораторные и практические (J), курсовые (K), практики (L), консультации (M) и промежуточная аттестация (N). Итог плана (`curriculum.total_load`) берётся из строки exact «Всего» листа Excel и может отличаться от суммы строк (например, 5940 ч. с промежуточной и государственной аттестацией).
 
 #### GET `/api/curricula`
 
@@ -880,15 +880,27 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
       "disciplineId": 2,
       "disciplineName": "Математика",
       "semesterLoads": [
-        { "id": 7, "semesterNumber": 1, "hours": 100 },
-        { "id": 8, "semesterNumber": 2, "hours": 80 }
+        { "id": 7, "semesterNumber": 1, "hours": 100, "isExam": false, "isTest": false, "isDiffTest": false },
+        { "id": 8, "semesterNumber": 2, "hours": 80, "isExam": true, "isTest": false, "isDiffTest": false }
       ],
+      "totalLoad": 180,
+      "independentWork": 0,
+      "totalClasses": 180,
+      "theory": 120,
+      "labs": 60,
+      "coursework": 0,
+      "practice": 0,
+      "consultations": 0,
+      "attestation": 0,
+      "semesterTotal": 180,
       "totalHours": 180,
       "loadsSummary": "1 сем.: 100 ч., 2 сем.: 80 ч."
     }
   ]
 }
 ```
+
+`totalHours` строки равен `totalLoad`, если он задан, иначе сумме часов по семестрам. `hasConvergenceWarning` сигнализирует, что сумма семестров, самостоятельной работы, консультаций и аттестации не совпадает с общей нагрузкой из Excel.
 
 #### POST `/api/curricula`
 
@@ -914,13 +926,22 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
   "code": "ОУД.01",
   "disciplineId": 2,
   "semesterLoads": [
-    { "semesterNumber": 1, "hours": 100 },
-    { "semesterNumber": 2, "hours": 80 }
-  ]
+    { "semesterNumber": 1, "hours": 100, "isExam": false, "isTest": false, "isDiffTest": false },
+    { "semesterNumber": 2, "hours": 80, "isExam": true, "isTest": false, "isDiffTest": false }
+  ],
+  "totalLoad": 180,
+  "independentWork": 0,
+  "totalClasses": 180,
+  "theory": 120,
+  "labs": 60,
+  "coursework": 0,
+  "practice": 0,
+  "consultations": 0,
+  "attestation": 0
 }
 ```
 
-`code` необязателен: это индекс дисциплины из учебного плана (`ОУД.01`, `СГ.02`, `МДК.01.01`). При импорте из Excel заполняется автоматически.
+`code` необязателен: это индекс дисциплины из учебного плана (`ОУД.01`, `СГ.02`, `МДК.01.01`). При импорте из Excel заполняется автоматически. Поля нагрузки необязательны: нули не затирают уже сохранённую раскладку при ручном редактировании.
 
 **Ответ `201 Created`** — строка плана.
 
@@ -946,6 +967,10 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 Служебные строки в предпросмотр не попадают: нумерация колонок (`1`, `2`, `7,10`), заголовки, итоги (`Всего`, `Итого`), названия циклов и модулей (`Общие дисциплины`, `Профессиональный цикл`, `... цикл`, `... модули`), строки промежуточной и государственной аттестации, консультаций и самостоятельной работы. `ПМ.xx` считается контейнером и пропускается, если у него есть дочерние `МДК`/`УП`/`ПП`, чтобы не дублировать часы. «Классные часы» и «Разговоры о важном» остаются отдельными дисциплинами.
 
+Колонки нагрузки и семестры определяются по заголовкам, а не по жёстким номерам: F — общая нагрузка, G — самостоятельная работа, H — всего занятий, I — теория, J — лабораторные и практические, K — курсовые, L — практики, M — консультации, N — промежуточная аттестация, O–V — семестры 1–8. Формы аттестации из колонок «Экзамены», «Зачёты» и «Дифференцированные зачёты» (можно списком: `3,5,7`) проставляются флагами `isExam`, `isTest`, `isDiffTest` в соответствующих семестрах.
+
+Итог плана (`totalHours`) берётся из строки exact «Всего» и учитывает промежуточную и государственную аттестацию. `semesterTotal` — сумма часов по семестрам, `rowTotalLoad` — сумма колонки F. Если сумма семестров, самостоятельной работы, консультаций и аттестации по строке не совпадает с общей нагрузкой F, добавляется предупреждение, а строка в предпросмотре подсвечивается красным.
+
 Если индекс похож на дисциплину, но не соответствует формату, строка попадает в ответ с `isRecognized: false` и сообщением `Неверный формат индекса`. Количество отфильтрованных служебных строк возвращается в `ignoredCount`.
 
 ```json
@@ -953,9 +978,12 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
   "fileName": "plan.xlsx",
   "sheetName": "Учебный план",
   "curriculumId": 1,
-  "recognizedCount": 2,
+  "recognizedCount": 1,
   "skippedCount": 1,
   "ignoredCount": 14,
+  "totalHours": 78,
+  "semesterTotal": 72,
+  "rowTotalLoad": 78,
   "warnings": [
     "Не распознано строк: 1. Проверьте выделенные строки.",
     "Служебных строк пропущено: 14."
@@ -967,10 +995,20 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
       "name": "Русский язык",
       "isRecognized": true,
       "message": null,
-      "totalHours": 100,
+      "totalLoad": 78,
+      "independentWork": 0,
+      "totalClasses": 72,
+      "theory": 72,
+      "labs": 0,
+      "coursework": 0,
+      "practice": 0,
+      "consultations": 0,
+      "attestation": 6,
+      "semesterTotal": 72,
+      "totalHours": 78,
       "semesterHours": [
-        { "semesterNumber": 1, "hours": 50 },
-        { "semesterNumber": 2, "hours": 50 }
+        { "semesterNumber": 1, "hours": 34, "isExam": false, "isTest": false, "isDiffTest": false },
+        { "semesterNumber": 2, "hours": 38, "isExam": true, "isTest": false, "isDiffTest": false }
       ]
     },
     {
@@ -979,8 +1017,12 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
       "name": "Неизвестная дисциплина",
       "isRecognized": false,
       "message": "Неверный формат индекса",
+      "totalLoad": 0,
+      "semesterTotal": 30,
       "totalHours": 30,
-      "semesterHours": [{ "semesterNumber": 1, "hours": 30 }]
+      "semesterHours": [
+        { "semesterNumber": 1, "hours": 30, "isExam": false, "isTest": false, "isDiffTest": false }
+      ]
     }
   ]
 }
@@ -996,28 +1038,38 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 {
   "curriculumId": 1,
   "replaceExisting": true,
+  "totalLoad": 78,
   "items": [
     {
       "rowNumber": 4,
       "code": "ОУД.01",
       "name": "Русский язык",
+      "totalLoad": 78,
+      "independentWork": 0,
+      "totalClasses": 72,
+      "theory": 72,
+      "labs": 0,
+      "coursework": 0,
+      "practice": 0,
+      "consultations": 0,
+      "attestation": 6,
       "semesterLoads": [
-        { "semesterNumber": 1, "hours": 50 },
-        { "semesterNumber": 2, "hours": 50 }
+        { "semesterNumber": 1, "hours": 34, "isExam": false, "isTest": false, "isDiffTest": false },
+        { "semesterNumber": 2, "hours": 38, "isExam": true, "isTest": false, "isDiffTest": false }
       ]
     }
   ]
 }
 ```
 
-`replaceExisting: true` удаляет текущие строки плана перед вставкой. Если в плане уже есть строки, а замена выключена — `400`. Ответ:
+`replaceExisting: true` удаляет текущие строки плана перед вставкой. Если в плане уже есть строки, а замена выключена — `400`. `totalLoad` сохраняется в заголовок плана как итог из Excel; если не передан, итог считается по строкам. Ответ:
 
 ```json
 {
   "curriculumId": 1,
-  "itemCount": 2,
+  "itemCount": 1,
   "createdDisciplines": 1,
-  "totalHours": 200
+  "totalHours": 78
 }
 ```
 

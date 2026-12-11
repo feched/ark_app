@@ -21,6 +21,13 @@ namespace ARK_Domain.Entities
         /// <summary>Необязательное название плана для отображения.</summary>
         public string? Name { get; set; }
 
+        /// <summary>
+        /// Итоговая нагрузка плана по данным Excel (с учётом промежуточной
+        /// и государственной аттестации). Если не задана, итог считается
+        /// по строкам плана.
+        /// </summary>
+        public int? TotalLoad { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<CurriculumItem> Items { get; set; } = new List<CurriculumItem>();

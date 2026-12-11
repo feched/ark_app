@@ -318,6 +318,7 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.SpecializationId).HasColumnName("specialization");
                 entity.Property(e => e.Year).HasColumnName("year").IsRequired();
                 entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(256);
+                entity.Property(e => e.TotalLoad).HasColumnName("total_load");
                 entity.Property(e => e.CreatedAt)
                       .HasColumnName("created_at")
                       .HasColumnType("timestamp without time zone")
@@ -345,6 +346,15 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.Code)
                       .HasColumnName("code")
                       .HasMaxLength(32);
+                entity.Property(e => e.TotalLoad).HasColumnName("total_load");
+                entity.Property(e => e.IndependentWork).HasColumnName("independent_work");
+                entity.Property(e => e.TotalClasses).HasColumnName("total_classes");
+                entity.Property(e => e.Theory).HasColumnName("theory");
+                entity.Property(e => e.Labs).HasColumnName("labs");
+                entity.Property(e => e.Coursework).HasColumnName("coursework");
+                entity.Property(e => e.Practice).HasColumnName("practice");
+                entity.Property(e => e.Consultations).HasColumnName("consultations");
+                entity.Property(e => e.Attestation).HasColumnName("attestation");
 
                 entity.HasOne(e => e.Curriculum)
                       .WithMany(c => c.Items)
@@ -363,12 +373,15 @@ namespace ARK_Infrastructure.Data
             // Часы дисциплины по семестрам.
             modelBuilder.Entity<SemesterLoad>(entity =>
             {
-                entity.ToTable("semester_load");
+                entity.ToTable("curriculum_semester_load");
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Id).HasColumnName("id_semester_load");
                 entity.Property(e => e.CurriculumItemId).HasColumnName("curriculum_item");
                 entity.Property(e => e.SemesterNumber).HasColumnName("semester_number");
                 entity.Property(e => e.Hours).HasColumnName("hours");
+                entity.Property(e => e.IsExam).HasColumnName("is_exam").HasDefaultValue(false);
+                entity.Property(e => e.IsTest).HasColumnName("is_test").HasDefaultValue(false);
+                entity.Property(e => e.IsDiffTest).HasColumnName("is_diff_test").HasDefaultValue(false);
 
                 entity.HasOne(e => e.CurriculumItem)
                       .WithMany(i => i.SemesterLoads)
@@ -377,7 +390,7 @@ namespace ARK_Infrastructure.Data
 
                 entity.HasIndex(e => new { e.CurriculumItemId, e.SemesterNumber })
                       .IsUnique()
-                      .HasDatabaseName("ux_semester_load_item_semester");
+                      .HasDatabaseName("ux_curriculum_semester_load_item_semester");
             });
         }
 

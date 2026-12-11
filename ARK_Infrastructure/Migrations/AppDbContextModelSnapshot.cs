@@ -119,6 +119,10 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("specialization");
 
+                    b.Property<int?>("TotalLoad")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_load");
+
                     b.Property<int>("Year")
                         .HasColumnType("integer")
                         .HasColumnName("year");
@@ -140,10 +144,22 @@ namespace ARK_Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("Attestation")
+                        .HasColumnType("integer")
+                        .HasColumnName("attestation");
+
                     b.Property<string>("Code")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("code");
+
+                    b.Property<int>("Consultations")
+                        .HasColumnType("integer")
+                        .HasColumnName("consultations");
+
+                    b.Property<int>("Coursework")
+                        .HasColumnType("integer")
+                        .HasColumnName("coursework");
 
                     b.Property<int>("CurriculumId")
                         .HasColumnType("integer")
@@ -153,9 +169,33 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("discipline");
 
+                    b.Property<int>("IndependentWork")
+                        .HasColumnType("integer")
+                        .HasColumnName("independent_work");
+
                     b.Property<int>("Index")
                         .HasColumnType("integer")
                         .HasColumnName("idx");
+
+                    b.Property<int>("Labs")
+                        .HasColumnType("integer")
+                        .HasColumnName("labs");
+
+                    b.Property<int>("Practice")
+                        .HasColumnType("integer")
+                        .HasColumnName("practice");
+
+                    b.Property<int>("Theory")
+                        .HasColumnType("integer")
+                        .HasColumnName("theory");
+
+                    b.Property<int>("TotalClasses")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_classes");
+
+                    b.Property<int>("TotalLoad")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_load");
 
                     b.HasKey("Id");
 
@@ -382,6 +422,24 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("hours");
 
+                    b.Property<bool>("IsDiffTest")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_diff_test");
+
+                    b.Property<bool>("IsExam")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_exam");
+
+                    b.Property<bool>("IsTest")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_test");
+
                     b.Property<int>("SemesterNumber")
                         .HasColumnType("integer")
                         .HasColumnName("semester_number");
@@ -390,9 +448,9 @@ namespace ARK_Infrastructure.Migrations
 
                     b.HasIndex("CurriculumItemId", "SemesterNumber")
                         .IsUnique()
-                        .HasDatabaseName("ux_semester_load_item_semester");
+                        .HasDatabaseName("ux_curriculum_semester_load_item_semester");
 
-                    b.ToTable("semester_load", (string)null);
+                    b.ToTable("curriculum_semester_load", (string)null);
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.Specialization", b =>
