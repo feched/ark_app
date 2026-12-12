@@ -24,12 +24,8 @@
                     <Button Grid.Column="1" Classes="secondary"
                             Command="{Binding OpenGeneratorCommand}"
                             Height="36" Padding="14,0" FontSize="12"
-                            VerticalAlignment="Top">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                            <mi:MaterialIcon Kind="AutoFix" Width="16" Height="16" />
-                            <TextBlock Text="Сгенерировать" />
-                        </StackPanel>
-                    </Button>
+                            Content="Сгенерировать"
+                            VerticalAlignment="Top" />
                 </Grid>
 
                 <!-- Параметры -->
@@ -168,36 +164,62 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:ScheduleEditorCellViewModel">
-                                                    <Button Command="{Binding SelectCommand}"
-                                                            Background="Transparent" Padding="0"
-                                                            BorderThickness="0"
-                                                            HorizontalAlignment="Stretch"
-                                                            HorizontalContentAlignment="Stretch"
-                                                            ToolTip.Tip="{Binding Tooltip}">
-                                                        <Border Background="{Binding Background}"
-                                                                BorderBrush="{Binding BorderBrush}"
-                                                                BorderThickness="0,0,1,1" Padding="6"
-                                                                MinHeight="68">
-                                                            <Grid>
-                                                                <StackPanel IsVisible="{Binding HasEntry}" Spacing="2">
-                                                                    <TextBlock Text="{Binding Discipline}"
-                                                                               FontSize="10" FontWeight="SemiBold"
-                                                                               TextWrapping="Wrap"
-                                                                               Foreground="{StaticResource EduInkBrush}" />
-                                                                    <TextBlock Text="{Binding Teacher}" FontSize="8"
-                                                                               Foreground="{StaticResource EduMutedBrush}" />
-                                                                    <TextBlock Text="{Binding CabinetLabel}"
-                                                                               FontSize="8"
-                                                                               Foreground="{StaticResource EduTealBrush}" />
-                                                                </StackPanel>
-                                                                <TextBlock IsVisible="{Binding !HasEntry}"
-                                                                           Text="{Binding EmptyText}"
-                                                                           FontSize="18" Foreground="#C3D1CE"
-                                                                           HorizontalAlignment="Center"
-                                                                           VerticalAlignment="Center" />
-                                                            </Grid>
-                                                        </Border>
-                                                    </Button>
+                                                    <Grid>
+                                                        <Button Command="{Binding SelectCommand}"
+                                                                Background="Transparent" Padding="0"
+                                                                BorderThickness="0"
+                                                                HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Stretch"
+                                                                ToolTip.Tip="{Binding Tooltip}">
+                                                            <Button.ContextMenu>
+                                                                <ContextMenu>
+                                                                    <MenuItem Header="Копировать урок"
+                                                                              Command="{Binding CopyCommand}" />
+                                                                    <MenuItem Header="Вставить урок"
+                                                                              Command="{Binding PasteCommand}" />
+                                                                </ContextMenu>
+                                                            </Button.ContextMenu>
+                                                            <Border Background="{Binding Background}"
+                                                                    BorderBrush="{Binding BorderBrush}"
+                                                                    BorderThickness="0,0,1,1" Padding="6"
+                                                                    MinHeight="68">
+                                                                <Grid>
+                                                                    <StackPanel IsVisible="{Binding HasEntry}" Spacing="2">
+                                                                        <TextBlock Text="{Binding Discipline}"
+                                                                                   FontSize="10" FontWeight="SemiBold"
+                                                                                   TextWrapping="Wrap"
+                                                                                   Foreground="{StaticResource EduInkBrush}" />
+                                                                        <TextBlock Text="{Binding Teacher}" FontSize="8"
+                                                                                   Foreground="{StaticResource EduMutedBrush}" />
+                                                                        <TextBlock Text="{Binding CabinetLabel}"
+                                                                                   FontSize="8"
+                                                                                   Foreground="{StaticResource EduTealBrush}" />
+                                                                    </StackPanel>
+                                                                    <TextBlock IsVisible="{Binding !HasEntry}"
+                                                                               Text="{Binding EmptyText}"
+                                                                               FontSize="18" Foreground="#C3D1CE"
+                                                                               HorizontalAlignment="Center"
+                                                                               VerticalAlignment="Center" />
+                                                                </Grid>
+                                                            </Border>
+                                                        </Button>
+
+                                                        <!-- Дублировать урок на следующий свободный слот группы -->
+                                                        <Button Command="{Binding ContinueCommand}"
+                                                                IsVisible="{Binding HasEntry}"
+                                                                HorizontalAlignment="Right"
+                                                                VerticalAlignment="Bottom"
+                                                                Margin="0,0,4,4"
+                                                                Padding="5,1" Height="18"
+                                                                FontSize="8"
+                                                                Background="#E6F5EE"
+                                                                Foreground="#0C7A55"
+                                                                BorderBrush="#BCE4D4"
+                                                                BorderThickness="1"
+                                                                CornerRadius="4"
+                                                                ToolTip.Tip="Продолжить урок на следующем свободном уроке группы"
+                                                                Content="Продолжить" />
+                                                    </Grid>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
@@ -270,10 +292,33 @@
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Дисциплина" FontSize="10"
                                            Foreground="{StaticResource EduMutedBrush}" />
-                                <ComboBox ItemsSource="{Binding Disciplines}"
-                                          SelectedItem="{Binding SelectedDiscipline}"
-                                          DisplayMemberBinding="{Binding NameDiscipline}"
-                                          HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                                <AutoCompleteBox ItemsSource="{Binding Disciplines}"
+                                                 SelectedItem="{Binding SelectedDiscipline}"
+                                                 ValueMemberBinding="{Binding NameDiscipline}"
+                                                 FilterMode="Contains"
+                                                 MinimumPrefixLength="1"
+                                                 IsTextCompletionEnabled="True"
+                                                 PlaceholderText="Начните вводить название"
+                                                 HorizontalAlignment="Stretch" Height="34" FontSize="12">
+                                    <AutoCompleteBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:DisciplineDto">
+                                            <TextBlock Text="{Binding NameDiscipline}" FontSize="12" />
+                                        </DataTemplate>
+                                    </AutoCompleteBox.ItemTemplate>
+                                </AutoCompleteBox>
+                            </StackPanel>
+
+                            <!-- Количество подряд идущих уроков при создании -->
+                            <StackPanel Spacing="4" IsVisible="{Binding !IsEditing}">
+                                <TextBlock Text="Количество уроков" FontSize="10"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                                <NumericUpDown Value="{Binding LessonCount}"
+                                               Minimum="1" Maximum="8"
+                                               Increment="1"
+                                               FormatString="0"
+                                               HorizontalAlignment="Stretch"
+                                               Height="34" FontSize="12"
+                                               ToolTip.Tip="Создать несколько подряд идущих уроков с теми же данными" />
                             </StackPanel>
 
                             <!-- Часы учебного плана: норма и перерасход -->
@@ -482,6 +527,27 @@
                                 IsEnabled="{Binding HasDraftPreview}" />
                     </StackPanel>
                 </Grid>
+            </Border>
+        </Grid>
+        <!-- Подтверждение вставки урока -->
+        <Grid Grid.ColumnSpan="2" IsVisible="{Binding IsPasteConfirmOpen}" Background="#99000000">
+            <Border Classes="card" Width="460" Padding="22"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Вставить урок?" FontSize="18" FontWeight="Bold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <TextBlock Text="{Binding PasteSummary}" FontSize="12"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10"
+                                HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelPasteCommand}" />
+                        <Button Classes="primary" Content="Вставить"
+                                Command="{Binding ConfirmPasteCommand}"
+                                IsEnabled="{Binding !IsSaving}" />
+                    </StackPanel>
+                </StackPanel>
             </Border>
         </Grid>
     </Grid>

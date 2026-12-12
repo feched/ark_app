@@ -29,6 +29,7 @@ namespace ARK_Infrastructure.Data
         public DbSet<Curriculum> Curricula => Set<Curriculum>();
         public DbSet<CurriculumItem> CurriculumItems => Set<CurriculumItem>();
         public DbSet<SemesterLoad> SemesterLoads => Set<SemesterLoad>();
+        public DbSet<Workload> Workloads => Set<Workload>();
 
 
 
@@ -248,12 +249,16 @@ namespace ARK_Infrastructure.Data
                       .HasDatabaseName("ux_lessons_corpus_number");
             });
 
-            // Недельная сетка: конкретный урок у группы.
+            // Расписание на конкретную календарную дату.
             modelBuilder.Entity<ScheduleEntry>(entity =>
             {
                 entity.ToTable("schedule_entry");
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Id).HasColumnName("id_entry");
+                entity.Property(e => e.Date)
+                      .HasColumnName("date_")
+                      .HasColumnType("date")
+                      .IsRequired();
                 entity.Property(e => e.DayOfWeek).HasColumnName("day_of_week").IsRequired();
                 entity.Property(e => e.LessonId).HasColumnName("lesson").IsRequired();
                 entity.Property(e => e.GroupId).HasColumnName("group_").IsRequired();
@@ -295,14 +300,14 @@ namespace ARK_Infrastructure.Data
                       .HasForeignKey(e => e.DisciplineId)
                       .OnDelete(DeleteBehavior.Restrict);
 
-                // Одна группа не может иметь два урока в одном слоте семестра.
-                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.GroupId, e.SemesterNumber })
+                // Одна группа не может иметь два урока в одном слоте даты.
+                entity.HasIndex(e => new { e.Date, e.LessonId, e.GroupId, e.SemesterNumber })
                       .IsUnique()
                       .HasDatabaseName("ux_schedule_entry_group_slot");
                 // Индексы для быстрой проверки накладок преподавателя и кабинета.
-                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.TeacherId })
+                entity.HasIndex(e => new { e.Date, e.LessonId, e.TeacherId })
                       .HasDatabaseName("idx_schedule_entry_teacher_slot");
-                entity.HasIndex(e => new { e.DayOfWeek, e.LessonId, e.CabinetId })
+                entity.HasIndex(e => new { e.Date, e.LessonId, e.CabinetId })
                       .HasDatabaseName("idx_schedule_entry_cabinet_slot");
                 // Быстрый подсчёт занятых часов по дисциплине и семестру.
                 entity.HasIndex(e => new { e.GroupId, e.DisciplineId, e.SemesterNumber })
@@ -391,6 +396,49 @@ namespace ARK_Infrastructure.Data
                 entity.HasIndex(e => new { e.CurriculumItemId, e.SemesterNumber })
                       .IsUnique()
                       .HasDatabaseName("ux_curriculum_semester_load_item_semester");
+            });
+
+            // Нагрузка: закрепление дисциплины за преподавателем.
+            // Таблица workload уже существует в исходной схеме; добавляем
+            // в неё явную ссылку на дисциплину (discipline).
+            modelBuilder.Entity<Workload>(entity =>
+            {
+                entity.ToTable("workload");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_workload");
+                entity.Property(e => e.TeacherId).HasColumnName("users");
+                entity.Property(e => e.DisciplineId).HasColumnName("discipline");
+                entity.Property(e => e.CurriculumId).HasColumnName("curriculum");
+                entity.Property(e => e.GroupId).HasColumnName("group_");
+                entity.Property(e => e.SubgroupId).HasColumnName("subgroup");
+                entity.Property(e => e.TypeFasteningId).HasColumnName("type_fastening");
+                entity.Property(e => e.TypeLessonsId).HasColumnName("type_lessons");
+                entity.Property(e => e.SemesterId).HasColumnName("semester");
+                entity.Property(e => e.TotalQuantityHours).HasColumnName("total_quantity_hours");
+
+                entity.HasOne(e => e.Teacher)
+                      .WithMany()
+                      .HasForeignKey(e => e.TeacherId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.Discipline)
+                      .WithMany()
+                      .HasForeignKey(e => e.DisciplineId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.Curriculum)
+                      .WithMany()
+                      .HasForeignKey(e => e.CurriculumId)
+                      .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(e => e.Group)
+                      .WithMany()
+                      .HasForeignKey(e => e.GroupId)
+                      .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(e => e.Subgroup)
+                      .WithMany()
+                      .HasForeignKey(e => e.SubgroupId)
+                      .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasIndex(e => new { e.TeacherId, e.DisciplineId })
+                      .HasDatabaseName("idx_workload_teacher_discipline");
             });
         }
 

@@ -227,6 +227,7 @@ public class AdminApiTests
 
         var response = await client.PostAsJsonAsync("api/schedule", new
         {
+            Date = "2026-11-30",
             DayOfWeek = 1,
             LessonId = seed.Lesson1Id,
             GroupId = seed.Group1Id,
@@ -242,7 +243,7 @@ public class AdminApiTests
         Assert.True(await db.ScheduleEntries.AnyAsync(e =>
             e.GroupId == seed.Group1Id &&
             e.LessonId == seed.Lesson1Id &&
-            e.DayOfWeek == 1));
+            e.Date == new DateOnly(2026, 11, 30)));
     }
 
     [Fact]

@@ -13,6 +13,7 @@ namespace API_ARK.DTOs
     public class ScheduleEntryDto
     {
         public int Id { get; set; }
+        public string Date { get; set; } = string.Empty;
         public int DayOfWeek { get; set; }
         public int LessonId { get; set; }
         public int LessonNumber { get; set; }
@@ -83,6 +84,9 @@ namespace API_ARK.DTOs
 
     public class ScheduleEntryRequest
     {
+        /// <summary>Календарная дата урока. Сервер сохраняет именно её.</summary>
+        public DateOnly Date { get; set; }
+
         public int DayOfWeek { get; set; }
         public int LessonId { get; set; }
         public int GroupId { get; set; }
@@ -170,6 +174,7 @@ namespace API_ARK.DTOs
     /// <summary>Урок, предложенный генератором (ещё не сохранён в БД).</summary>
     public class GeneratedLessonDto
     {
+        public DateOnly Date { get; set; }
         public int DayOfWeek { get; set; }
         public int LessonId { get; set; }
         public int LessonNumber { get; set; }

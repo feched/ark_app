@@ -101,7 +101,7 @@ public class ScheduleEditorViewModelTests
         vm.GeneratorSemester = 1;
         vm.IsGeneratorOpen = true;
 
-        api.GenerateScheduleDraftAsync(1, 1).Returns(ScheduleDraftResult.Ok(new ScheduleDraftDto
+        api.GenerateScheduleDraftAsync(1, 1, Arg.Any<DateTime?>()).Returns(ScheduleDraftResult.Ok(new ScheduleDraftDto
         {
             GroupId = 1,
             GroupNumber = "101",
@@ -148,7 +148,7 @@ public class ScheduleEditorViewModelTests
         vm.GeneratorGroup = new GroupDto { Id = 1, NumberGroup = "101" };
         vm.IsGeneratorOpen = true;
 
-        api.GenerateScheduleDraftAsync(1, 1)
+        api.GenerateScheduleDraftAsync(1, 1, Arg.Any<DateTime?>())
             .Returns(ScheduleDraftResult.Fail("Учебный план группы не найден"));
 
         await vm.GenerateDraftCommand.ExecuteAsync(null);
@@ -199,6 +199,87 @@ public class ScheduleEditorViewModelTests
 
         vm.PreviousDayCommand.Execute(null);
         Assert.Equal(new DateTime(2026, 12, 2), vm.SelectedDate!.Value.Date);
+    }
+
+    [Fact]
+    public async Task Save_WithLessonCount_CreatesConsecutiveLessonsForSelectedDate()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.CreateScheduleEntryAsync(Arg.Any<ScheduleEntryRequest>())
+            .Returns(ScheduleSaveResult.Ok());
+
+        var vm = NewViewModel(api);
+        FillRequiredFields(vm);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
+        vm.Lessons = new System.Collections.ObjectModel.ObservableCollection<ScheduleLessonDto>
+        {
+            new() { Id = 1, Number = 1 },
+            new() { Id = 2, Number = 2 },
+            new() { Id = 3, Number = 3 }
+        };
+        vm.SelectedLesson = vm.Lessons[0];
+        vm.LessonCount = 3;
+        vm.IsEditorOpen = true;
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal("Создано уроков: 3.", vm.StatusMessage);
+        Assert.False(vm.IsEditorOpen);
+        await api.Received(3).CreateScheduleEntryAsync(
+            Arg.Is<ScheduleEntryRequest>(request =>
+                request.Date == new DateOnly(2026, 12, 10)));
+    }
+
+    [Fact]
+    public async Task Continue_DuplicatesEntryToNextFreeLessonOfSameGroup()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.CreateScheduleEntryAsync(Arg.Any<ScheduleEntryRequest>())
+            .Returns(ScheduleSaveResult.Ok());
+
+        var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
+
+        var source = new ScheduleEditorCellViewModel(vm.EditCell, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        {
+            DayOfWeek = 4,
+            GroupId = 1,
+            GroupNumber = "101",
+            Lesson = new ScheduleLessonDto { Id = 1, Number = 1 },
+            Entry = new ScheduleEntryDto
+            {
+                Id = 10,
+                DisciplineId = 3,
+                TeacherId = 4,
+                CabinetId = 5,
+                SemesterNumber = 2
+            }
+        };
+        var target = new ScheduleEditorCellViewModel(vm.EditCell, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        {
+            DayOfWeek = 4,
+            GroupId = 1,
+            GroupNumber = "101",
+            Lesson = new ScheduleLessonDto { Id = 2, Number = 2 }
+        };
+
+        vm.Rows = new System.Collections.ObjectModel.ObservableCollection<ScheduleEditorRowViewModel>
+        {
+            new() { LessonNumber = 1, Cells = new List<ScheduleEditorCellViewModel> { source } },
+            new() { LessonNumber = 2, Cells = new List<ScheduleEditorCellViewModel> { target } }
+        };
+
+        source.ContinueCommand.Execute(null);
+        await Task.Delay(100);
+
+        await api.Received(1).CreateScheduleEntryAsync(
+            Arg.Is<ScheduleEntryRequest>(request =>
+                request.GroupId == 1 &&
+                request.LessonId == 2 &&
+                request.TeacherId == 4 &&
+                request.CabinetId == 5 &&
+                request.DisciplineId == 3 &&
+                request.SemesterNumber == 2));
     }
 
     private static ScheduleEditorViewModel NewViewModel(IApiClient? api = null) =>

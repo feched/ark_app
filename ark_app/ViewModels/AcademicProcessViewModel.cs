@@ -25,6 +25,18 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
     [ObservableProperty] private ObservableCollection<DisciplineDto> _selectedDisciplines = new();
 
+    // Нагрузка преподавателей: дисциплины из учебных планов.
+    [ObservableProperty] private ObservableCollection<TeacherDto> _workloadTeachers = new();
+    [ObservableProperty] private TeacherDto? _selectedWorkloadTeacher;
+    [ObservableProperty] private ObservableCollection<CurriculumDto> _workloadCurricula = new();
+    [ObservableProperty] private CurriculumDto? _selectedWorkloadCurriculum;
+    [ObservableProperty] private ObservableCollection<CurriculumItemDto> _workloadDisciplines = new();
+    [ObservableProperty] private CurriculumItemDto? _selectedWorkloadDiscipline;
+    [ObservableProperty] private ObservableCollection<WorkloadDto> _workloads = new();
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedWorkload))]
+    private WorkloadDto? _selectedWorkload;
+
     // Группы
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedGroup))]
@@ -67,6 +79,7 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     public bool HasSelectedSubgroup => SelectedSubgroup is not null;
     public bool HasSelectedSpecialization => SelectedSpecialization is not null;
     public bool HasSelectedDiscipline => SelectedDiscipline is not null;
+    public bool HasSelectedWorkload => SelectedWorkload is not null;
     public bool HasSelectedGroups => SelectedGroups.Count > 0;
     public bool HasSelectedSubgroups => SelectedSubgroups.Count > 0;
     public bool HasSelectedSpecializations => SelectedSpecializations.Count > 0;
@@ -94,6 +107,9 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
             var courses = await _api.GetCoursesAsync() ?? new();
             var specializations = await _api.GetSpecializationsAsync() ?? new();
             var disciplines = await _api.GetDisciplinesAsync() ?? new();
+            var teachers = await _api.GetTeachersAsync() ?? new();
+            var curricula = await _api.GetCurriculaAsync() ?? new();
+            var workloads = await _api.GetWorkloadsAsync() ?? new();
 
             Groups.Clear();
             foreach (var group in groups)
@@ -119,10 +135,25 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
             foreach (var discipline in disciplines)
                 Disciplines.Add(discipline);
 
+            WorkloadTeachers.Clear();
+            foreach (var teacher in teachers)
+                WorkloadTeachers.Add(teacher);
+
+            WorkloadCurricula.Clear();
+            foreach (var curriculum in curricula)
+                WorkloadCurricula.Add(curriculum);
+
+            Workloads.Clear();
+            foreach (var workload in workloads)
+                Workloads.Add(workload);
+
             SelectedGroup = null;
             SelectedSubgroup = null;
             SelectedSpecialization = null;
             SelectedDiscipline = null;
+            SelectedWorkloadTeacher = WorkloadTeachers.FirstOrDefault();
+            SelectedWorkloadCurriculum = WorkloadCurricula.FirstOrDefault();
+            SelectedWorkload = null;
         }
         finally
         {
@@ -535,5 +566,97 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
                     await LoadAsync();
                 return result.Success;
             });
+    }
+
+    // --- Нагрузка преподавателей ---
+
+    partial void OnSelectedWorkloadCurriculumChanged(CurriculumDto? value)
+    {
+        _ = LoadWorkloadDisciplinesAsync(value?.Id);
+    }
+
+    private async Task LoadWorkloadDisciplinesAsync(int? curriculumId)
+    {
+        WorkloadDisciplines.Clear();
+        SelectedWorkloadDiscipline = null;
+
+        if (!curriculumId.HasValue)
+            return;
+
+        try
+        {
+            var detail = await _api.GetCurriculumAsync(curriculumId.Value);
+            if (detail is null)
+                return;
+
+            foreach (var item in detail.Items.OrderBy(item => item.Index))
+                WorkloadDisciplines.Add(item);
+
+            SelectedWorkloadDiscipline = WorkloadDisciplines.FirstOrDefault();
+        }
+        catch
+        {
+            // Список дисциплин плана не критичен: показываем то, что уже есть.
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddWorkloadAsync()
+    {
+        ErrorMessage = null;
+
+        if (SelectedWorkloadTeacher is null)
+        {
+            ErrorMessage = "Выберите преподавателя";
+            return;
+        }
+
+        if (SelectedWorkloadDiscipline is null)
+        {
+            ErrorMessage = "Выберите дисциплину из учебного плана";
+            return;
+        }
+
+        var request = new WorkloadRequest
+        {
+            TeacherId = SelectedWorkloadTeacher.Id,
+            DisciplineId = SelectedWorkloadDiscipline.DisciplineId,
+            CurriculumId = SelectedWorkloadCurriculum?.Id
+        };
+
+        var result = await _api.CreateWorkloadAsync(request);
+        if (!result.Success)
+        {
+            ErrorMessage = result.Error;
+            return;
+        }
+
+        await ReloadWorkloadsAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteWorkloadAsync()
+    {
+        if (SelectedWorkload is null)
+            return;
+
+        ErrorMessage = null;
+        var result = await _api.DeleteWorkloadAsync(SelectedWorkload.Id);
+        if (!result.Success)
+        {
+            ErrorMessage = result.Error;
+            return;
+        }
+
+        await ReloadWorkloadsAsync();
+    }
+
+    private async Task ReloadWorkloadsAsync()
+    {
+        var workloads = await _api.GetWorkloadsAsync() ?? new();
+        Workloads.Clear();
+        foreach (var workload in workloads)
+            Workloads.Add(workload);
+        SelectedWorkload = null;
     }
 }
