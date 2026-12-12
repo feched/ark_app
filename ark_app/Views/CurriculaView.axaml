@@ -51,6 +51,7 @@
                                 <StackPanel Spacing="2" Margin="2">
                                     <TextBlock Text="{Binding DisplayName}" FontSize="13"
                                                FontWeight="SemiBold"
+                                               TextWrapping="Wrap"
                                                Foreground="{StaticResource EduInkBrush}" />
                                     <TextBlock Text="{Binding Summary}" Classes="muted"
                                                FontSize="11" />
