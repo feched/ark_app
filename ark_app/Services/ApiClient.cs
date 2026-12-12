@@ -296,8 +296,11 @@ public sealed class ApiClient : IApiClient, IDisposable
     public async Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId) =>
         await _http.GetFromJsonAsync<List<ScheduleLessonDto>>($"api/lookups/lessons?corpusId={corpusId}");
 
-    public async Task<List<TeacherDto>?> GetTeachersAsync() =>
-        await _http.GetFromJsonAsync<List<TeacherDto>>("api/lookups/teachers");
+    public async Task<List<TeacherDto>?> GetTeachersAsync(int? disciplineId = null) =>
+        await _http.GetFromJsonAsync<List<TeacherDto>>(
+            disciplineId.HasValue
+                ? $"api/lookups/teachers?disciplineId={disciplineId.Value}"
+                : "api/lookups/teachers");
 
     public async Task<List<CabinetDto>?> GetLookupCabinetsAsync(int? corpusId = null) =>
         await _http.GetFromJsonAsync<List<CabinetDto>>(
@@ -317,12 +320,16 @@ public sealed class ApiClient : IApiClient, IDisposable
         return await ReadSaveResultAsync(response);
     }
 
-    public async Task<ScheduleDraftResult> GenerateScheduleDraftAsync(int groupId, int semester)
+    public async Task<ScheduleDraftResult> GenerateScheduleDraftAsync(
+        int groupId,
+        int semester,
+        DateTime? date = null)
     {
         var response = await _http.PostAsJsonAsync("api/schedule/generate-draft", new
         {
             groupId,
-            semesterNumber = semester
+            semesterNumber = semester,
+            date = date.HasValue ? DateOnly.FromDateTime(date.Value) : (DateOnly?)null
         });
 
         if (!response.IsSuccessStatusCode)
@@ -572,6 +579,26 @@ public sealed class ApiClient : IApiClient, IDisposable
         SendAsync(HttpMethod.Delete,
             $"api/{resource}/{id}?cascade={(cascade ? "true" : "false")}",
             null);
+
+    public async Task<List<WorkloadDto>?> GetWorkloadsAsync(
+        int? teacherId = null,
+        int? disciplineId = null)
+    {
+        var query = new List<string>();
+        if (teacherId.HasValue)
+            query.Add($"teacherId={teacherId.Value}");
+        if (disciplineId.HasValue)
+            query.Add($"disciplineId={disciplineId.Value}");
+
+        var suffix = query.Count > 0 ? $"?{string.Join("&", query)}" : string.Empty;
+        return await GetListAsync<WorkloadDto>($"api/workloads{suffix}");
+    }
+
+    public Task<ApiResult> CreateWorkloadAsync(WorkloadRequest request) =>
+        SendAsync(HttpMethod.Post, "api/workloads", request);
+
+    public Task<ApiResult> DeleteWorkloadAsync(int id) =>
+        SendAsync(HttpMethod.Delete, $"api/workloads/{id}", null);
 
     private async Task<List<T>?> GetListAsync<T>(string url)
     {

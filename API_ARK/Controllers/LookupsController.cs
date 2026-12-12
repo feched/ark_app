@@ -48,13 +48,34 @@ public class LookupsController : ControllerBase
         }));
     }
 
-    /// <summary>Преподаватели для редактора расписания.</summary>
+    /// <summary>
+    /// Преподаватели для редактора расписания. Если передан
+    /// <paramref name="disciplineId"/> и для дисциплины уже настроена
+    /// нагрузка, возвращаются только закреплённые преподаватели.
+    /// Если нагрузка не настроена, возвращаются все — чтобы расписание
+    /// можно было заполнить до настройки нагрузки.
+    /// </summary>
     [HttpGet("teachers")]
-    public async Task<IActionResult> GetTeachers()
+    public async Task<IActionResult> GetTeachers([FromQuery] int? disciplineId)
     {
-        var teachers = await _db.Users
+        var query = _db.Users
             .AsNoTracking()
-            .Where(u => u.Role != null && u.Role.NameRole == "Teacher")
+            .Where(u => u.Role != null && u.Role.NameRole == "Teacher");
+
+        if (disciplineId.HasValue)
+        {
+            var boundTeacherIds = await _db.Workloads
+                .AsNoTracking()
+                .Where(w => w.DisciplineId == disciplineId.Value && w.TeacherId != null)
+                .Select(w => w.TeacherId!.Value)
+                .Distinct()
+                .ToListAsync();
+
+            if (boundTeacherIds.Count > 0)
+                query = query.Where(u => boundTeacherIds.Contains(u.Id));
+        }
+
+        var teachers = await query
             .OrderBy(u => u.LastName)
             .ThenBy(u => u.FirstName)
             .ToListAsync();

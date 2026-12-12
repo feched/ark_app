@@ -127,6 +127,7 @@ public class ScheduleGeneratorApiTests
             {
                 new()
                 {
+                    Date = ScheduleTestData.WeekDate(3),
                     DayOfWeek = 3,
                     LessonId = seed.Lesson1Id,
                     GroupId = seed.Group1Id,
@@ -137,6 +138,7 @@ public class ScheduleGeneratorApiTests
                 },
                 new()
                 {
+                    Date = ScheduleTestData.WeekDate(4),
                     DayOfWeek = 4,
                     LessonId = seed.Lesson2Id,
                     GroupId = seed.Group1Id,
@@ -170,6 +172,7 @@ public class ScheduleGeneratorApiTests
             {
                 new()
                 {
+                    Date = ScheduleTestData.WeekDate(3),
                     DayOfWeek = 3,
                     LessonId = seed.Lesson1Id,
                     GroupId = seed.Group1Id,
@@ -180,6 +183,7 @@ public class ScheduleGeneratorApiTests
                 },
                 new()
                 {
+                    Date = ScheduleTestData.WeekDate(3),
                     DayOfWeek = 3,
                     LessonId = seed.Lesson1Id,
                     GroupId = seed.Group1Id,
@@ -221,6 +225,7 @@ public class ScheduleGeneratorApiTests
 
     private static ScheduleEntryRequest ToRequest(GeneratedLessonDto lesson) => new()
     {
+        Date = lesson.Date,
         DayOfWeek = lesson.DayOfWeek,
         LessonId = lesson.LessonId,
         GroupId = lesson.GroupId,

@@ -18,6 +18,15 @@ namespace ark_app.Models
     {
         public int Id { get; set; }
         public string NameDiscipline { get; set; } = string.Empty;
+
+        /// <summary>Сколько строк учебных планов ссылается на дисциплину.</summary>
+        public int CurriculumCount { get; set; }
+
+        public bool IsLinkedToCurriculum => CurriculumCount > 0;
+
+        public string CurriculumLabel => IsLinkedToCurriculum
+            ? $"Привязана к учебному плану ({CurriculumCount})"
+            : "—";
     }
 
 }

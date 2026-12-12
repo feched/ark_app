@@ -23,11 +23,11 @@ public interface IApiClient
     Task<ScheduleCurriculumDto?> GetScheduleCurriculumAsync(int groupId, int semester);
     Task<RemainingHoursDto?> GetRemainingHoursAsync(int groupId, int disciplineId, int semester);
     Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId);
-    Task<List<TeacherDto>?> GetTeachersAsync();
+    Task<List<TeacherDto>?> GetTeachersAsync(int? disciplineId = null);
     Task<List<CabinetDto>?> GetLookupCabinetsAsync(int? corpusId = null);
     Task<ScheduleSaveResult> CreateScheduleEntryAsync(ScheduleEntryRequest request);
     Task<ScheduleSaveResult> UpdateScheduleEntryAsync(int id, ScheduleEntryRequest request);
-    Task<ScheduleDraftResult> GenerateScheduleDraftAsync(int groupId, int semester);
+    Task<ScheduleDraftResult> GenerateScheduleDraftAsync(int groupId, int semester, DateTime? date = null);
     Task<ScheduleSaveResult> SaveScheduleDraftAsync(List<ScheduleEntryRequest> lessons);
     Task<bool> CreateGroupAsync(string numberGroup, int corpusId, int specId, int courseId);
     Task<bool> CreateCabinetAsync(string numCab);
@@ -81,4 +81,9 @@ public interface IApiClient
     // Общие операции удаления с предварительной проверкой зависимостей.
     Task<DependencyInfo?> GetDependenciesAsync(string resource, int id);
     Task<ApiResult> DeleteAsync(string resource, int id, bool cascade = false);
+
+    // Нагрузка преподавателей: закрепление дисциплин учебного плана.
+    Task<List<WorkloadDto>?> GetWorkloadsAsync(int? teacherId = null, int? disciplineId = null);
+    Task<ApiResult> CreateWorkloadAsync(WorkloadRequest request);
+    Task<ApiResult> DeleteWorkloadAsync(int id);
 }
