@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using Avalonia;
 using Avalonia.Controls;
@@ -11,6 +12,13 @@ namespace ark_app.Controls;
 /// </summary>
 public class MultiSelectDataGrid : DataGrid
 {
+    /// <summary>
+    /// Avalonia ищет ControlTheme по типу контрола. Без этого производный
+    /// класс не получает тему DataGrid и рисуется пустым (ни заголовков,
+    /// ни строк), поэтому явно сообщаем, что стиль нужно брать у DataGrid.
+    /// </summary>
+    protected override Type StyleKeyOverride => typeof(DataGrid);
+
     public static readonly StyledProperty<IList?> SelectedItemsListProperty =
         AvaloniaProperty.Register<MultiSelectDataGrid, IList?>(nameof(SelectedItemsList));
 
