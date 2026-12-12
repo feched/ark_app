@@ -39,7 +39,10 @@ public sealed class ApiClient : IApiClient, IDisposable
 
         var authHandler = new AuthMessageHandler(() => _accessToken, RefreshTokensAsync)
         {
-            InnerHandler = CreateHandler(ignoreSslErrors)
+            InnerHandler = new StartupResilienceHandler
+            {
+                InnerHandler = CreateHandler(ignoreSslErrors)
+            }
         };
 
         _http = new HttpClient(authHandler)

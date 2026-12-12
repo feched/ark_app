@@ -54,18 +54,42 @@ public partial class UsersViewModel : AdminPageViewModelBase
         {
             ErrorMessage = null;
 
-            var roles = await _api.GetRolesAsync() ?? new();
-            var users = await _api.GetUsersAsync() ?? new();
+            // При старте приложения клиент и API поднимаются одновременно:
+            // первый запрос может не успеть. Делаем одну повторную попытку.
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    var roles = await _api.GetRolesAsync();
+                    var users = await _api.GetUsersAsync();
 
-            Roles.Clear();
-            foreach (var role in roles)
-                Roles.Add(role);
+                    if (roles is null || users is null)
+                    {
+                        ErrorMessage = "Не удалось загрузить список пользователей. Нажмите «Обновить».";
+                        return;
+                    }
 
-            Users.Clear();
-            foreach (var user in users)
-                Users.Add(user);
+                    Roles.Clear();
+                    foreach (var role in roles)
+                        Roles.Add(role);
 
-            SelectedUser = null;
+                    Users.Clear();
+                    foreach (var user in users)
+                        Users.Add(user);
+
+                    SelectedUser = null;
+                    return;
+                }
+                catch when (attempt == 0)
+                {
+                    await Task.Delay(800);
+                }
+                catch
+                {
+                    ErrorMessage = "Не удалось загрузить список пользователей. Нажмите «Обновить».";
+                    return;
+                }
+            }
         }
         finally
         {
