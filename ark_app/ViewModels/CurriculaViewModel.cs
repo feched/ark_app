@@ -387,10 +387,11 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         }
 
         await LoadAsync();
-        SelectedCurriculum = Curricula.FirstOrDefault(c =>
-            c.SpecializationId == request.SpecializationId &&
-            c.Year == request.Year &&
-            (c.Name ?? string.Empty) == (request.Name ?? string.Empty));
+        SelectedCurriculum = Curricula
+            .Where(c => c.SpecializationId == request.SpecializationId &&
+                        c.Year == request.Year)
+            .OrderByDescending(c => c.Id)
+            .FirstOrDefault();
     }
 
     [RelayCommand]

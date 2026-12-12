@@ -143,6 +143,27 @@ public static class ScheduleTestData
         return curriculum.Id;
     }
 
+    public static async Task<int> AddEmptyCurriculumAsync(
+        ApiFactory factory,
+        int specializationId,
+        int year)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var curriculum = new Curriculum
+        {
+            SpecializationId = specializationId,
+            Year = year,
+            Name = "Пустой черновик плана",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        db.Curricula.Add(curriculum);
+        await db.SaveChangesAsync();
+        return curriculum.Id;
+    }
+
     public static async Task<int> AddEntryAsync(
         ApiFactory factory,
         int dayOfWeek,

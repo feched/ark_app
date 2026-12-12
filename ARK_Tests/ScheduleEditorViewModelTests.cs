@@ -282,6 +282,45 @@ public class ScheduleEditorViewModelTests
                 request.SemesterNumber == 2));
     }
 
+    [Fact]
+    public void DisciplineText_ExactName_SelectsDisciplineFromCatalog()
+    {
+        var vm = NewViewModel();
+        var math = new DisciplineDto { Id = 1, NameDiscipline = "Математика" };
+        var physics = new DisciplineDto { Id = 2, NameDiscipline = "Физика" };
+        vm.Disciplines = new System.Collections.ObjectModel.ObservableCollection<DisciplineDto>
+        {
+            math, physics
+        };
+        vm.SelectedDiscipline = math;
+
+        // Пользователь ввёл полное название, но не кликнул подсказку.
+        vm.DisciplineText = "физика";
+
+        Assert.Same(physics, vm.SelectedDiscipline);
+    }
+
+    [Fact]
+    public async Task Save_WithPartialDisciplineText_DoesNotSaveWrongDiscipline()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        FillRequiredFields(vm);
+        vm.Disciplines = new System.Collections.ObjectModel.ObservableCollection<DisciplineDto>
+        {
+            new() { Id = 1, NameDiscipline = "Математика" },
+            new() { Id = 2, NameDiscipline = "Физика" }
+        };
+        vm.DisciplineText = "Мате";
+        vm.IsEditorOpen = true;
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal("Выберите дисциплину из списка.", vm.ErrorMessage);
+        Assert.True(vm.IsEditorOpen);
+        await api.DidNotReceive().CreateScheduleEntryAsync(Arg.Any<ScheduleEntryRequest>());
+    }
+
     private static ScheduleEditorViewModel NewViewModel(IApiClient? api = null) =>
         new(api ?? Substitute.For<IApiClient>());
 

@@ -744,7 +744,11 @@ public class ScheduleController : ControllerBase
             .AsNoTracking()
             .Where(c => c.SpecializationId == group.SpecializationId &&
                         c.Year == group.YearAdmission.Year)
-            .OrderByDescending(c => c.Id)
+            // У специальности и года может быть несколько планов: пустой
+            // черновик не должен перекрывать заполненный план, иначе у группы
+            // внезапно «пропадают» все дисциплины.
+            .OrderByDescending(c => c.Items.Count)
+            .ThenByDescending(c => c.Id)
             .FirstOrDefaultAsync();
 
     /// <summary>

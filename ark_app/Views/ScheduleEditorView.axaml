@@ -294,6 +294,7 @@
                                            Foreground="{StaticResource EduMutedBrush}" />
                                 <AutoCompleteBox ItemsSource="{Binding Disciplines}"
                                                  SelectedItem="{Binding SelectedDiscipline}"
+                                                 Text="{Binding DisciplineText, Mode=TwoWay}"
                                                  ValueMemberBinding="{Binding NameDiscipline}"
                                                  FilterMode="Contains"
                                                  MinimumPrefixLength="1"

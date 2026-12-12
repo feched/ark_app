@@ -43,6 +43,13 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
     [ObservableProperty] private DisciplineDto? _selectedDiscipline;
 
+    /// <summary>
+    /// Текст в поле дисциплины. Нужен, чтобы введённое вручную название
+    /// (без клика по подсказке) всё равно превращалось в выбранную дисциплину.
+    /// </summary>
+    [ObservableProperty] private string _disciplineText = string.Empty;
+    private bool _syncingDisciplineText;
+
     [ObservableProperty] private ObservableCollection<int> _semesterOptions =
         new(Enumerable.Range(1, 12));
     [ObservableProperty] private int _selectedSemester = 1;
@@ -317,9 +324,13 @@ public partial class ScheduleEditorViewModel : ObservableObject
         {
             IsEditing = false;
             EditorTitle = "Новый урок";
-            SelectedDiscipline ??= Disciplines.FirstOrDefault();
+            // Не подставляем первую дисциплину каталога: у неё может быть
+            // 0 часов в этом семестре, и редактор сразу показывал бы
+            // «лимит исчерпан». Возьмём дисциплину из плана группы.
+            SelectedDiscipline = null;
             SelectedTeacher ??= Teachers.FirstOrDefault();
             SelectedCabinet ??= Cabinets.FirstOrDefault();
+            _ = SelectDefaultDisciplineAsync(cell.GroupId, SelectedSemester);
         }
         _suppressTeacherReload = false;
 
@@ -335,10 +346,39 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveAsync()
     {
+        // Пользователь мог ввести название дисциплины и не выбрать подсказку.
+        // Тогда закрепляем точное совпадение из справочника, а при неполном
+        // вводе — просим выбрать дисциплину, чтобы не сохранить чужую.
+        var typedDiscipline = DisciplineText?.Trim();
+        if (!string.IsNullOrEmpty(typedDiscipline))
+        {
+            var match = Disciplines.FirstOrDefault(d =>
+                string.Equals(d.NameDiscipline, typedDiscipline,
+                    StringComparison.OrdinalIgnoreCase));
+
+            if (match is not null)
+            {
+                SelectedDiscipline = match;
+            }
+            else if (SelectedDiscipline is null ||
+                     !string.Equals(SelectedDiscipline.NameDiscipline, typedDiscipline,
+                         StringComparison.OrdinalIgnoreCase))
+            {
+                SetError("Выберите дисциплину из списка.");
+                return;
+            }
+        }
+
         if (SelectedGroup is null || SelectedLesson is null ||
-            SelectedDiscipline is null || SelectedTeacher is null || SelectedCabinet is null)
+            SelectedTeacher is null || SelectedCabinet is null)
         {
             SetError("Заполните все поля урока.");
+            return;
+        }
+
+        if (SelectedDiscipline is null)
+        {
+            SetError("Выберите дисциплину из списка.");
             return;
         }
 
@@ -670,6 +710,37 @@ public partial class ScheduleEditorViewModel : ObservableObject
         return fromCatalog;
     }
 
+    /// <summary>
+    /// Подбирает для пустой ячейки дисциплину из учебного плана группы,
+    /// у которой ещё остались часы в выбранном семестре.
+    /// </summary>
+    private async Task SelectDefaultDisciplineAsync(int groupId, int semester)
+    {
+        try
+        {
+            var plan = await _api.GetScheduleCurriculumAsync(groupId, semester);
+            var candidate = plan?.Disciplines?
+                .FirstOrDefault(d => d.Remaining > 0);
+
+            if (candidate is null)
+                return;
+
+            // Пока план загружался, пользователь мог выбрать другую дисциплину
+            // или закрыть редактор — тогда ничего не меняем.
+            if (!IsEditorOpen || IsEditing || SelectedDiscipline is not null ||
+                SelectedGroup?.Id != groupId || SelectedSemester != semester)
+            {
+                return;
+            }
+
+            SelectedDiscipline = FindDiscipline(candidate.DisciplineId);
+        }
+        catch
+        {
+            // План недоступен — оставляем поле пустым, пользователь выберет сам.
+        }
+    }
+
     private async Task LoadRemainingAsync()
     {
         if (SelectedGroup is null || SelectedDiscipline is null)
@@ -886,6 +957,17 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
     partial void OnSelectedDisciplineChanged(DisciplineDto? value)
     {
+        if (!_syncingDisciplineText)
+        {
+            var name = value?.NameDiscipline ?? string.Empty;
+            if (!string.Equals(DisciplineText, name, StringComparison.Ordinal))
+            {
+                _syncingDisciplineText = true;
+                DisciplineText = name;
+                _syncingDisciplineText = false;
+            }
+        }
+
         if (_suppressTeacherReload && _suppressReload)
             return;
 
@@ -902,6 +984,28 @@ public partial class ScheduleEditorViewModel : ObservableObject
         }
 
         _ = LoadRemainingAsync();
+    }
+
+    partial void OnDisciplineTextChanged(string value)
+    {
+        if (_syncingDisciplineText)
+            return;
+
+        var text = value?.Trim();
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        // Точное совпадение названия закрепляет выбор, даже если пользователь
+        // не кликнул подсказку в AutoCompleteBox.
+        var exact = Disciplines.FirstOrDefault(d =>
+            string.Equals(d.NameDiscipline, text, StringComparison.OrdinalIgnoreCase));
+
+        if (exact is null || ReferenceEquals(exact, SelectedDiscipline))
+            return;
+
+        _syncingDisciplineText = true;
+        SelectedDiscipline = exact;
+        _syncingDisciplineText = false;
     }
 
     private async Task LoadTeachersAsync(int? disciplineId)

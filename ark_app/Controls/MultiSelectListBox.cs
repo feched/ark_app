@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using Avalonia;
 using Avalonia.Controls;
@@ -10,6 +11,12 @@ namespace ark_app.Controls;
 /// </summary>
 public class MultiSelectListBox : ListBox
 {
+    /// <summary>
+    /// Avalonia ищет тему по типу контрола. Производный класс без этой
+    /// подсказки остаётся без шаблона и рисуется пустым.
+    /// </summary>
+    protected override Type StyleKeyOverride => typeof(ListBox);
+
     public static readonly StyledProperty<IList?> SelectedItemsListProperty =
         AvaloniaProperty.Register<MultiSelectListBox, IList?>(nameof(SelectedItemsList));
 

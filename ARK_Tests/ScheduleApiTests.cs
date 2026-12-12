@@ -382,6 +382,33 @@ public class ScheduleApiTests
     }
 
     [Fact]
+    public async Task ScheduleCurriculum_IgnoresEmptyDraftPlanWithHigherId()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 4);
+
+        // Пользователь может создать пустой черновик плана на ту же
+        // специальность и год. Он не должен перекрывать заполненный план.
+        await ScheduleTestData.AddEmptyCurriculumAsync(
+            factory, seed.SpecializationId, seed.AdmissionYear);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var response = await client.GetAsync(
+            $"api/schedule/curriculum?groupId={seed.Group1Id}&semester=1");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleCurriculumDto>();
+        Assert.NotNull(body);
+        Assert.True(body!.HasPlan);
+        var discipline = Assert.Single(body.Disciplines);
+        Assert.Equal(seed.Discipline1Id, discipline.DisciplineId);
+    }
+
+    [Fact]
     public async Task GroupSchedule_CanBeFilteredBySemester()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
