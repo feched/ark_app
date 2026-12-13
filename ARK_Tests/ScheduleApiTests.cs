@@ -36,7 +36,7 @@ public class ScheduleApiTests
         Assert.Equal("09:00", entry.TimeStart);
         Assert.Equal("09:45", entry.TimeEnd);
         Assert.Equal("101", entry.Cabinet);
-        Assert.Equal("Е. А. Иванова", entry.Teacher);
+        Assert.Equal("Иванова Е. А.", entry.Teacher);
     }
 
     [Fact]

@@ -50,10 +50,11 @@ public class LookupsController : ControllerBase
 
     /// <summary>
     /// Преподаватели для редактора расписания. Если передан
-    /// <paramref name="disciplineId"/> и для дисциплины уже настроена
-    /// нагрузка, возвращаются только закреплённые преподаватели.
-    /// Если нагрузка не настроена, возвращаются все — чтобы расписание
-    /// можно было заполнить до настройки нагрузки.
+    /// <paramref name="disciplineId"/>, возвращаются преподаватели,
+    /// закреплённые за этой дисциплиной, а также преподаватели без
+    /// настроенной нагрузки — чтобы расписание можно было заполнить до
+    /// настройки нагрузки. Преподаватель, закреплённый за другими
+    /// дисциплинами, в список не попадает.
     /// </summary>
     [HttpGet("teachers")]
     public async Task<IActionResult> GetTeachers([FromQuery] int? disciplineId)
@@ -71,8 +72,16 @@ public class LookupsController : ControllerBase
                 .Distinct()
                 .ToListAsync();
 
-            if (boundTeacherIds.Count > 0)
-                query = query.Where(u => boundTeacherIds.Contains(u.Id));
+            var teachersWithAnyWorkload = await _db.Workloads
+                .AsNoTracking()
+                .Where(w => w.TeacherId != null)
+                .Select(w => w.TeacherId!.Value)
+                .Distinct()
+                .ToListAsync();
+
+            query = query.Where(u =>
+                boundTeacherIds.Contains(u.Id) ||
+                !teachersWithAnyWorkload.Contains(u.Id));
         }
 
         var teachers = await query
@@ -120,7 +129,8 @@ public class LookupsController : ControllerBase
             .Where(part => !string.IsNullOrWhiteSpace(part))
             .Select(part => $"{char.ToUpperInvariant(part![0])}."));
 
-        var name = $"{initials} {user.LastName}".Trim();
+        // Сначала фамилия, затем инициалы: «Иванова Е. А.».
+        var name = $"{user.LastName} {initials}".Trim();
         return string.IsNullOrWhiteSpace(name) ? user.Login : name;
     }
 }

@@ -141,7 +141,8 @@ public class WorkloadsController : ControllerBase
             .Where(part => !string.IsNullOrWhiteSpace(part))
             .Select(part => $"{char.ToUpperInvariant(part![0])}."));
 
-        var name = $"{initials} {user.LastName}".Trim();
+        // Сначала фамилия, затем инициалы: «Иванова Е. А.».
+        var name = $"{user.LastName} {initials}".Trim();
         return string.IsNullOrWhiteSpace(name) ? user.Login : name;
     }
 

@@ -120,6 +120,52 @@ public class ScheduleGeneratorServiceTests
     }
 
     [Fact]
+    public void Generate_RespectsDisciplineTeacherBindings()
+    {
+        var result = ScheduleGeneratorService.Generate(Input(
+            demands: new[] { new ScheduleDemand(1, 3), new ScheduleDemand(2, 2) },
+            slots: new[]
+            {
+                new ScheduleSlot(101, 1),
+                new ScheduleSlot(102, 2),
+                new ScheduleSlot(103, 3)
+            },
+            teachers: new[] { 7, 8, 9 },
+            cabinets: new[] { 21 },
+            teachersByDiscipline: new Dictionary<int, IReadOnlyList<int>>
+            {
+                [1] = new[] { 7 },
+                [2] = new[] { 8 }
+            }));
+
+        Assert.Empty(result.FailedLessons);
+        Assert.All(
+            result.GeneratedLessons.Where(e => e.DisciplineId == 1),
+            e => Assert.Equal(7, e.TeacherId));
+        Assert.All(
+            result.GeneratedLessons.Where(e => e.DisciplineId == 2),
+            e => Assert.Equal(8, e.TeacherId));
+    }
+
+    [Fact]
+    public void Generate_ReportsDisciplineWithoutTeacher()
+    {
+        var result = ScheduleGeneratorService.Generate(Input(
+            demands: new[] { new ScheduleDemand(1, 1) },
+            slots: new[] { new ScheduleSlot(101, 1) },
+            teachers: new[] { 7 },
+            cabinets: new[] { 21 },
+            teachersByDiscipline: new Dictionary<int, IReadOnlyList<int>>
+            {
+                [1] = Array.Empty<int>()
+            }));
+
+        Assert.Empty(result.GeneratedLessons);
+        var failure = Assert.Single(result.FailedLessons);
+        Assert.Contains("не закреплён", failure.Reason);
+    }
+
+    [Fact]
     public void Generate_PartiallyPlacesDisciplineAndReportsRemaining()
     {
         // Один звонок даёт шесть слотов (по дням). Седьмой урок ставить некуда.
@@ -141,7 +187,8 @@ public class ScheduleGeneratorServiceTests
         IReadOnlyList<ScheduleSlot> slots,
         IReadOnlyList<int> teachers,
         IReadOnlyList<int> cabinets,
-        IReadOnlyList<ScheduleEntry>? existing = null) =>
+        IReadOnlyList<ScheduleEntry>? existing = null,
+        IReadOnlyDictionary<int, IReadOnlyList<int>>? teachersByDiscipline = null) =>
         new(
             GroupId,
             Semester,
@@ -149,5 +196,6 @@ public class ScheduleGeneratorServiceTests
             slots,
             teachers,
             cabinets,
-            existing ?? Array.Empty<ScheduleEntry>());
+            existing ?? Array.Empty<ScheduleEntry>(),
+            teachersByDiscipline);
 }

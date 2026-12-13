@@ -3,6 +3,7 @@
              xmlns:vm="using:ark_app.ViewModels"
              xmlns:views="using:ark_app.Views"
              xmlns:controls="using:ark_app.Controls"
+             xmlns:models="using:ark_app.Models"
              x:Class="ark_app.Views.AcademicProcessView"
              x:DataType="vm:AcademicProcessViewModel">
 
@@ -178,10 +179,21 @@
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Spacing="4">
                                     <TextBlock Text="Дисциплина из плана" Classes="muted" FontSize="11" />
-                                    <ComboBox ItemsSource="{Binding WorkloadDisciplines}"
-                                              SelectedItem="{Binding SelectedWorkloadDiscipline}"
-                                              DisplayMemberBinding="{Binding DisciplineName}"
-                                              HorizontalAlignment="Stretch" Height="36" />
+                                    <AutoCompleteBox ItemsSource="{Binding WorkloadDisciplines}"
+                                                     SelectedItem="{Binding SelectedWorkloadDiscipline}"
+                                                     Text="{Binding WorkloadDisciplineText, Mode=TwoWay}"
+                                                     ValueMemberBinding="{Binding DisciplineName}"
+                                                     FilterMode="Contains"
+                                                     MinimumPrefixLength="1"
+                                                     IsTextCompletionEnabled="True"
+                                                     PlaceholderText="Начните вводить название"
+                                                     HorizontalAlignment="Stretch" Height="36" FontSize="12">
+                                        <AutoCompleteBox.ItemTemplate>
+                                            <DataTemplate x:DataType="models:CurriculumItemDto">
+                                                <TextBlock Text="{Binding DisciplineName}" FontSize="12" />
+                                            </DataTemplate>
+                                        </AutoCompleteBox.ItemTemplate>
+                                    </AutoCompleteBox>
                                 </StackPanel>
                                 <Button Grid.Column="3" Classes="primary" Content="Закрепить"
                                         Command="{Binding AddWorkloadCommand}"

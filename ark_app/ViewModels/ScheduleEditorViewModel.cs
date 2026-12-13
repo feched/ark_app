@@ -1093,12 +1093,9 @@ public partial class ScheduleEditorViewModel : ObservableObject
             return;
         }
 
-        // Если нагрузка для дисциплины не настроена, сервер вернёт всех
-        // преподавателей. Пустой ответ не должен обнулять уже загруженный
-        // список — оставляем прежние данные.
-        if (teachers.Count == 0)
-            return;
-
+        // Сервер отдаёт только преподавателей, закреплённых за этой
+        // дисциплиной (или вообще без нагрузки). Пустой список значит, что
+        // подходящих преподавателей нет, — тогда и выбор нужно сбросить.
         var current = SelectedTeacher;
         Teachers = new ObservableCollection<TeacherDto>(teachers);
         SelectedTeacher = current is not null && teachers.Any(t => t.Id == current.Id)

@@ -32,6 +32,8 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [ObservableProperty] private CurriculumDto? _selectedWorkloadCurriculum;
     [ObservableProperty] private ObservableCollection<CurriculumItemDto> _workloadDisciplines = new();
     [ObservableProperty] private CurriculumItemDto? _selectedWorkloadDiscipline;
+    [ObservableProperty] private string _workloadDisciplineText = string.Empty;
+    private bool _syncingWorkloadDisciplineText;
     [ObservableProperty] private ObservableCollection<WorkloadDto> _workloads = new();
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedWorkload))]
@@ -570,6 +572,40 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
 
     // --- Нагрузка преподавателей ---
 
+    partial void OnSelectedWorkloadDisciplineChanged(CurriculumItemDto? value)
+    {
+        if (_syncingWorkloadDisciplineText)
+            return;
+
+        var name = value?.DisciplineName ?? string.Empty;
+        if (string.Equals(WorkloadDisciplineText, name, System.StringComparison.Ordinal))
+            return;
+
+        _syncingWorkloadDisciplineText = true;
+        WorkloadDisciplineText = name;
+        _syncingWorkloadDisciplineText = false;
+    }
+
+    partial void OnWorkloadDisciplineTextChanged(string value)
+    {
+        if (_syncingWorkloadDisciplineText)
+            return;
+
+        var text = value?.Trim();
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        var exact = WorkloadDisciplines.FirstOrDefault(item =>
+            string.Equals(item.DisciplineName, text, System.StringComparison.OrdinalIgnoreCase));
+
+        if (exact is null || ReferenceEquals(exact, SelectedWorkloadDiscipline))
+            return;
+
+        _syncingWorkloadDisciplineText = true;
+        SelectedWorkloadDiscipline = exact;
+        _syncingWorkloadDisciplineText = false;
+    }
+
     partial void OnSelectedWorkloadCurriculumChanged(CurriculumDto? value)
     {
         _ = LoadWorkloadDisciplinesAsync(value?.Id);
@@ -609,6 +645,25 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
         {
             ErrorMessage = "Выберите преподавателя";
             return;
+        }
+
+        // Пользователь мог ввести название и не выбрать подсказку.
+        var typedDiscipline = WorkloadDisciplineText?.Trim();
+        if (!string.IsNullOrEmpty(typedDiscipline) &&
+            !string.Equals(typedDiscipline, SelectedWorkloadDiscipline?.DisciplineName,
+                System.StringComparison.OrdinalIgnoreCase))
+        {
+            var exact = WorkloadDisciplines.FirstOrDefault(item =>
+                string.Equals(item.DisciplineName, typedDiscipline,
+                    System.StringComparison.OrdinalIgnoreCase));
+
+            if (exact is null)
+            {
+                ErrorMessage = "Выберите дисциплину из списка";
+                return;
+            }
+
+            SelectedWorkloadDiscipline = exact;
         }
 
         if (SelectedWorkloadDiscipline is null)

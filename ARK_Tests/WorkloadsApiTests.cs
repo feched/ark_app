@@ -43,16 +43,64 @@ public class WorkloadsApiTests
         var filtered = await client.GetFromJsonAsync<List<TeacherLookup>>(
             $"api/lookups/teachers?disciplineId={seed.Discipline1Id}");
         Assert.NotNull(filtered);
-        var only = Assert.Single(filtered!);
-        Assert.Equal(seed.Teacher1Id, only.Id);
+        Assert.Contains(filtered!, teacher => teacher.Id == seed.Teacher1Id);
+
+        // Закреплённый преподаватель не должен предлагаться для чужой дисциплины.
+        var otherDiscipline = await client.GetFromJsonAsync<List<TeacherLookup>>(
+            $"api/lookups/teachers?disciplineId={seed.Discipline2Id}");
+        Assert.NotNull(otherDiscipline);
+        Assert.DoesNotContain(otherDiscipline!, teacher => teacher.Id == seed.Teacher1Id);
+        Assert.Contains(otherDiscipline!, teacher => teacher.Id == seed.Teacher2Id);
 
         var delete = await client.DeleteAsync($"api/workloads/{created.Id}");
         Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
 
         var afterDelete = await client.GetFromJsonAsync<List<TeacherLookup>>(
-            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}");
+            $"api/lookups/teachers?disciplineId={seed.Discipline2Id}");
         Assert.NotNull(afterDelete);
         Assert.Equal(totalTeachers, afterDelete!.Count);
+    }
+
+    [Fact]
+    public async Task BoundTeacher_CannotBeScheduledForAnotherDiscipline()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var curriculumId = await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 4);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var workload = await client.PostAsJsonAsync("api/workloads", new WorkloadRequest
+        {
+            TeacherId = seed.Teacher1Id,
+            DisciplineId = seed.Discipline1Id,
+            CurriculumId = curriculumId
+        });
+        Assert.Equal(HttpStatusCode.Created, workload.StatusCode);
+
+        var request = new ScheduleEntryRequest
+        {
+            Date = ScheduleTestData.WeekDate(3),
+            DayOfWeek = 3,
+            LessonId = seed.Lesson1Id,
+            GroupId = seed.Group1Id,
+            TeacherId = seed.Teacher1Id,
+            CabinetId = seed.Cabinet1Id,
+            DisciplineId = seed.Discipline2Id,
+            SemesterNumber = 1
+        };
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("не закреплён", body);
+
+        request.DisciplineId = seed.Discipline1Id;
+        var allowed = await client.PostAsJsonAsync("api/schedule", request);
+        Assert.Equal(HttpStatusCode.Created, allowed.StatusCode);
     }
 
     [Fact]

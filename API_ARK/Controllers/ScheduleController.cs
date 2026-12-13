@@ -421,6 +421,42 @@ public class ScheduleController : ControllerBase
             .Select(c => c.Id)
             .ToListAsync();
 
+        // Генератор тоже учитывает нагрузку: преподаватель, закреплённый за
+        // дисциплинами, не должен попадать на чужие дисциплины.
+        var workloadRows = await _db.Workloads
+            .AsNoTracking()
+            .Where(w => w.TeacherId != null && w.DisciplineId != null)
+            .Select(w => new
+            {
+                TeacherId = w.TeacherId!.Value,
+                DisciplineId = w.DisciplineId!.Value
+            })
+            .ToListAsync();
+
+        var teachersWithWorkload = workloadRows
+            .Select(w => w.TeacherId)
+            .ToHashSet();
+
+        var unboundTeacherIds = teacherIds
+            .Where(id => !teachersWithWorkload.Contains(id))
+            .ToList();
+
+        var boundByDiscipline = workloadRows
+            .GroupBy(w => w.DisciplineId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(w => w.TeacherId).Distinct().ToList());
+
+        var teachersByDiscipline = new Dictionary<int, IReadOnlyList<int>>();
+        foreach (var disciplineId in demands.Select(d => d.DisciplineId).Distinct())
+        {
+            var eligible = boundByDiscipline.TryGetValue(disciplineId, out var bound)
+                ? bound.Concat(unboundTeacherIds).Distinct().ToList()
+                : unboundTeacherIds;
+
+            teachersByDiscipline[disciplineId] = eligible;
+        }
+
         var result = ScheduleGeneratorService.Generate(new ScheduleGeneratorInput(
             group.Id,
             request.SemesterNumber,
@@ -428,7 +464,8 @@ public class ScheduleController : ControllerBase
             slots,
             teacherIds,
             cabinetIds,
-            existing));
+            existing,
+            teachersByDiscipline));
 
         var disciplineNames = items
             .GroupBy(i => i.DisciplineId)
@@ -714,6 +751,22 @@ public class ScheduleController : ControllerBase
             .FirstOrDefaultAsync(d => d.Id == request.DisciplineId);
         if (discipline is null)
             return "Дисциплина не найдена";
+
+        // Если для преподавателя настроена нагрузка, он может вести только
+        // закреплённые за ним дисциплины. Без нагрузки ограничение не
+        // применяется — так старые данные и черновики остаются рабочими.
+        var workloadDisciplineIds = await _db.Workloads.AsNoTracking()
+            .Where(w => w.TeacherId == request.TeacherId && w.DisciplineId != null)
+            .Select(w => w.DisciplineId!.Value)
+            .Distinct()
+            .ToListAsync();
+
+        if (workloadDisciplineIds.Count > 0 &&
+            !workloadDisciplineIds.Contains(request.DisciplineId))
+        {
+            return $"Преподаватель не закреплён за дисциплиной «{discipline.NameDiscipline}». " +
+                   "Выберите другого преподавателя или добавьте дисциплину в нагрузку.";
+        }
 
         if (lesson.CorpusId != group.CorpusId)
             return "Звонок относится к другому корпусу";
@@ -1175,13 +1228,15 @@ public class ScheduleController : ControllerBase
             .Where(part => !string.IsNullOrWhiteSpace(part))
             .Select(part => $"{char.ToUpperInvariant(part![0])}."));
 
-        var name = $"{initials} {user.LastName}".Trim();
+        // Сначала фамилия, затем инициалы: «Иванова Е. А.».
+        var name = $"{user.LastName} {initials}".Trim();
         return string.IsNullOrWhiteSpace(name) ? user.Login : name;
     }
 
     private static string FormatTeacherFullName(User user)
     {
-        var name = string.Join(" ", new[] { user.FirstName, user.Patronymic, user.LastName }
+        // Сначала фамилия, затем имя и отчество.
+        var name = string.Join(" ", new[] { user.LastName, user.FirstName, user.Patronymic }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
 
         return string.IsNullOrWhiteSpace(name) ? user.Login : name;

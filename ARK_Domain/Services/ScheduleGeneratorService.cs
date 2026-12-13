@@ -16,7 +16,8 @@ public sealed record ScheduleGeneratorInput(
     IReadOnlyList<ScheduleSlot> Slots,
     IReadOnlyList<int> TeacherIds,
     IReadOnlyList<int> CabinetIds,
-    IReadOnlyList<ScheduleEntry> ExistingEntries);
+    IReadOnlyList<ScheduleEntry> ExistingEntries,
+    IReadOnlyDictionary<int, IReadOnlyList<int>>? TeacherIdsByDiscipline = null);
 
 /// <summary>Дисциплина, которую не удалось расставить полностью.</summary>
 public sealed record ScheduleGenerationFailure(
@@ -46,6 +47,7 @@ public static class ScheduleGeneratorService
 
     private const string NoSlotsReason = "в сетке группы не осталось свободных слотов";
     private const string NoTeachersReason = "в системе нет преподавателей";
+    private const string NoTeachersForDisciplineReason = "за дисциплиной не закреплён преподаватель";
     private const string NoCabinetsReason = "нет свободных аудиторий в корпусе";
     private const string NoTeacherWindowReason = "нет свободного окна у преподавателя";
     private const string NoBellsReason = "в корпусе не настроены звонки";
@@ -108,7 +110,23 @@ public static class ScheduleGeneratorService
             var placed = 0;
             int? preferredTeacher = null;
 
-            var teacherOrder = BuildTeacherOrder(input.TeacherIds, index);
+            var demandTeacherIds = input.TeacherIdsByDiscipline is not null &&
+                                   input.TeacherIdsByDiscipline.TryGetValue(
+                                       demand.DisciplineId, out var mappedTeachers)
+                ? mappedTeachers
+                : input.TeacherIds;
+
+            if (demandTeacherIds.Count == 0)
+            {
+                failures.Add(new ScheduleGenerationFailure(
+                    demand.DisciplineId,
+                    demand.RequiredLessons,
+                    0,
+                    NoTeachersForDisciplineReason));
+                continue;
+            }
+
+            var teacherOrder = BuildTeacherOrder(demandTeacherIds, index);
 
             for (var lesson = 0; lesson < demand.RequiredLessons; lesson++)
             {
