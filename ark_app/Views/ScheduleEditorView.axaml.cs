@@ -38,6 +38,13 @@ public partial class ScheduleEditorView : UserControl
             }
         }
 
+        if (e.Key == Key.Escape && vm.IsDeleteConfirmOpen)
+        {
+            vm.CancelDeleteLessonCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape && vm.IsPasteConfirmOpen)
         {
             vm.CancelPasteCommand.Execute(null);
@@ -53,7 +60,8 @@ public partial class ScheduleEditorView : UserControl
         }
 
         // Enter сохраняет открытую форму урока, если фокус не в выпадающем списке.
-        if (e.Key == Key.Enter && vm.IsEditorOpen && !vm.IsSaving)
+        if (e.Key == Key.Enter && vm.IsEditorOpen && !vm.IsSaving &&
+            !vm.IsDeleteConfirmOpen && !vm.IsPasteConfirmOpen)
         {
             vm.SaveCommand.Execute(null);
             e.Handled = true;

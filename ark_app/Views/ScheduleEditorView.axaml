@@ -398,6 +398,13 @@
                                     Command="{Binding CancelCommand}"
                                     HorizontalAlignment="Stretch"
                                     HorizontalContentAlignment="Center" />
+                            <Button Classes="secondary" Content="Удалить урок"
+                                    Command="{Binding RequestDeleteLessonCommand}"
+                                    IsVisible="{Binding IsEditing}"
+                                    Foreground="#B42318"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    ToolTip.Tip="Удалить урок из расписания" />
                             <TextBlock Text="Подсказка: Enter — сохранить, Esc — закрыть."
                                        FontSize="9" Foreground="{StaticResource EduMutedBrush}"
                                        HorizontalAlignment="Center" />
@@ -546,6 +553,28 @@
                                 Command="{Binding CancelPasteCommand}" />
                         <Button Classes="primary" Content="Вставить"
                                 Command="{Binding ConfirmPasteCommand}"
+                                IsEnabled="{Binding !IsSaving}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+        <!-- Подтверждение удаления урока -->
+        <Grid Grid.ColumnSpan="2" IsVisible="{Binding IsDeleteConfirmOpen}" Background="#99000000">
+            <Border Classes="card" Width="460" Padding="22"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Удалить урок?" FontSize="18" FontWeight="Bold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <TextBlock Text="{Binding DeleteSummary}" FontSize="12"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10"
+                                HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelDeleteLessonCommand}" />
+                        <Button Classes="primary" Content="Удалить"
+                                Background="#B42318" BorderBrush="#B42318"
+                                Command="{Binding ConfirmDeleteLessonCommand}"
                                 IsEnabled="{Binding !IsSaving}" />
                     </StackPanel>
                 </StackPanel>

@@ -89,6 +89,10 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private bool _isPasteConfirmOpen;
     [ObservableProperty] private string _pasteSummary = string.Empty;
 
+    // Удаление урока с подтверждением.
+    [ObservableProperty] private bool _isDeleteConfirmOpen;
+    [ObservableProperty] private string _deleteSummary = string.Empty;
+
     // Генератор черновика расписания.
     [ObservableProperty] private bool _isGeneratorOpen;
     [ObservableProperty] private bool _isGenerating;
@@ -479,6 +483,71 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private void Cancel()
     {
         IsEditorOpen = false;
+        SetError(null);
+        SetConflict(null);
+    }
+
+    // --- Удаление урока ---
+
+    [RelayCommand]
+    private void RequestDeleteLesson()
+    {
+        if (!IsEditing || !_editingEntryId.HasValue)
+            return;
+
+        var discipline = SelectedDiscipline?.NameDiscipline;
+        DeleteSummary = string.IsNullOrWhiteSpace(discipline)
+            ? $"Удалить урок: {EditorSubtitle}?"
+            : $"Удалить «{discipline}»: {EditorSubtitle}?";
+
+        IsDeleteConfirmOpen = true;
+        SetError(null);
+        SetConflict(null);
+    }
+
+    [RelayCommand]
+    private async Task ConfirmDeleteLessonAsync()
+    {
+        if (!_editingEntryId.HasValue)
+        {
+            IsDeleteConfirmOpen = false;
+            return;
+        }
+
+        var entryId = _editingEntryId.Value;
+        IsSaving = true;
+        try
+        {
+            var result = await _api.DeleteScheduleEntryAsync(entryId);
+            if (!result.Success)
+            {
+                IsDeleteConfirmOpen = false;
+                SetError(result.Error ?? "Не удалось удалить урок.");
+                return;
+            }
+
+            IsDeleteConfirmOpen = false;
+            IsEditorOpen = false;
+            _editingEntryId = null;
+            _selectedCell = null;
+            await LoadDayAsync();
+            SetStatus("Урок удалён.");
+        }
+        catch
+        {
+            IsDeleteConfirmOpen = false;
+            SetError("Не удалось удалить урок. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelDeleteLesson()
+    {
+        IsDeleteConfirmOpen = false;
         SetError(null);
         SetConflict(null);
     }

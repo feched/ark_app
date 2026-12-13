@@ -512,6 +512,29 @@ public class ScheduleApiTests
         Assert.Equal(4, saved.DayOfWeek);
     }
 
+    [Fact]
+    public async Task DeleteEntry_RemovesLessonAndReturnsNotFoundOnRepeat()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var entryId = await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var response = await client.DeleteAsync($"api/schedule/{entryId}");
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        var schedule = await client.GetFromJsonAsync<GroupScheduleDto>(
+            $"api/schedule/group/{seed.Group1Id}?date={Wednesday}");
+        Assert.DoesNotContain(
+            schedule!.Days.SelectMany(day => day.Entries),
+            entry => entry.Id == entryId);
+
+        var repeat = await client.DeleteAsync($"api/schedule/{entryId}");
+        Assert.Equal(HttpStatusCode.NotFound, repeat.StatusCode);
+    }
+
     private static async Task<HttpClient> MethodistClientAsync(ApiFactory factory)
     {
         var client = ApiTestHelpers.CreateClient(factory);

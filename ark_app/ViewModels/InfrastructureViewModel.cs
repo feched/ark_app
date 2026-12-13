@@ -70,10 +70,20 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
 
     partial void OnCabinetNumberChanged(string value)
     {
-        // Номер кабинета состоит только из цифр.
-        var digits = new string((value ?? string.Empty).Where(char.IsDigit).ToArray());
-        if (!string.Equals(digits, value, System.StringComparison.Ordinal))
-            CabinetNumber = digits;
+        // Допускаем не только цифры, но и тире, дробь и буквы:
+        // кабинеты бывают «2-4», «12а», «1/2».
+        var normalized = (value ?? string.Empty)
+            .Replace('–', '-')
+            .Replace('—', '-')
+            .Replace('−', '-');
+
+        var filtered = new string(normalized
+            .Where(ch => char.IsLetterOrDigit(ch) ||
+                         ch is '-' or '/' or '.' or ' ' or '№')
+            .ToArray());
+
+        if (!string.Equals(filtered, value, System.StringComparison.Ordinal))
+            CabinetNumber = filtered;
     }
 
     [RelayCommand]

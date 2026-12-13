@@ -605,6 +605,44 @@ public class AdminApiTests
     }
 
     [Fact]
+    public async Task Cabinets_AllowDashInNumber_OnCreateAndUpdate()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var created = await client.PostAsJsonAsync("api/cabinets", new
+        {
+            NumCab = "2-4",
+            CorpusId = seed.CorpusId
+        });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+
+        var cabinet = await created.Content.ReadFromJsonAsync<CabinetResponse>();
+        Assert.NotNull(cabinet);
+
+        var updated = await client.PutAsJsonAsync($"api/cabinets/{cabinet!.Id}", new
+        {
+            NumCab = "2-4а",
+            CorpusId = seed.CorpusId
+        });
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.True(await db.Cabinets.AnyAsync(c => c.Id == cabinet.Id && c.NumCab == "2-4а"));
+    }
+
+    private sealed class CabinetResponse
+    {
+        public int Id { get; set; }
+        public string NumCab { get; set; } = string.Empty;
+    }
+
+    [Fact]
     public async Task Disciplines_GetAll_ReportsCurriculumUsage_AndDeleteIsBlocked()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();

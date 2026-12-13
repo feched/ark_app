@@ -323,6 +323,9 @@ public sealed class ApiClient : IApiClient, IDisposable
         return await ReadSaveResultAsync(response);
     }
 
+    public Task<ApiResult> DeleteScheduleEntryAsync(int id) =>
+        SendAsync(HttpMethod.Delete, $"api/schedule/{id}", null);
+
     public async Task<ScheduleDraftResult> GenerateScheduleDraftAsync(
         int groupId,
         int semester,

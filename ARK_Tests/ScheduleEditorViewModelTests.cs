@@ -321,6 +321,74 @@ public class ScheduleEditorViewModelTests
         await api.DidNotReceive().CreateScheduleEntryAsync(Arg.Any<ScheduleEntryRequest>());
     }
 
+    [Fact]
+    public async Task DeleteLesson_Confirmed_RemovesEntryAndClosesEditor()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        vm.Disciplines = new System.Collections.ObjectModel.ObservableCollection<DisciplineDto>
+        {
+            new() { Id = 3, NameDiscipline = "Математика" }
+        };
+        vm.Teachers = new System.Collections.ObjectModel.ObservableCollection<TeacherDto>
+        {
+            new() { Id = 4, FullName = "Иванова Е. А." }
+        };
+        vm.Cabinets = new System.Collections.ObjectModel.ObservableCollection<CabinetDto>
+        {
+            new() { Id = 5, NumCab = "12" }
+        };
+        vm.Groups = new System.Collections.ObjectModel.ObservableCollection<GroupDto>
+        {
+            new() { Id = 1, NumberGroup = "102" }
+        };
+        vm.Lessons = new System.Collections.ObjectModel.ObservableCollection<ScheduleLessonDto>
+        {
+            new() { Id = 1, Number = 1 }
+        };
+
+        var cell = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        {
+            GroupId = 1,
+            GroupNumber = "102",
+            Lesson = new ScheduleLessonDto { Id = 1, Number = 1 },
+            Entry = new ScheduleEntryDto
+            {
+                Id = 77,
+                DisciplineId = 3,
+                Discipline = "Математика",
+                TeacherId = 4,
+                CabinetId = 5
+            }
+        };
+
+        vm.EditCell(cell);
+        api.DeleteScheduleEntryAsync(77).Returns(ApiResult.Ok());
+
+        vm.RequestDeleteLessonCommand.Execute(null);
+        Assert.True(vm.IsDeleteConfirmOpen);
+        Assert.Contains("Математика", vm.DeleteSummary);
+
+        await vm.ConfirmDeleteLessonCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsDeleteConfirmOpen);
+        Assert.False(vm.IsEditorOpen);
+        await api.Received(1).DeleteScheduleEntryAsync(77);
+    }
+
+    [Fact]
+    public void RequestDeleteLesson_ForNewLesson_DoesNothing()
+    {
+        var vm = NewViewModel();
+        vm.IsEditorOpen = true;
+        vm.IsEditing = false;
+
+        vm.RequestDeleteLessonCommand.Execute(null);
+
+        Assert.False(vm.IsDeleteConfirmOpen);
+    }
+
     private static ScheduleEditorViewModel NewViewModel(IApiClient? api = null) =>
         new(api ?? Substitute.For<IApiClient>());
 

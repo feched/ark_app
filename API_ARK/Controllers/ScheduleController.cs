@@ -667,6 +667,19 @@ public class ScheduleController : ControllerBase
         return Ok(new { id = entry.Id });
     }
 
+    [Authorize(Roles = "Methodologist,Admin")]
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> DeleteEntry(int id)
+    {
+        var entry = await _db.ScheduleEntries.FirstOrDefaultAsync(e => e.Id == id);
+        if (entry is null)
+            return NotFound(new { message = "Урок не найден" });
+
+        _db.ScheduleEntries.Remove(entry);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
     // --- Вспомогательные методы ---
 
     private async Task<string?> ValidateRequestAsync(ScheduleEntryRequest request)
