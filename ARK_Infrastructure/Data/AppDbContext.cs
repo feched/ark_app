@@ -30,6 +30,7 @@ namespace ARK_Infrastructure.Data
         public DbSet<CurriculumItem> CurriculumItems => Set<CurriculumItem>();
         public DbSet<SemesterLoad> SemesterLoads => Set<SemesterLoad>();
         public DbSet<Workload> Workloads => Set<Workload>();
+        public DbSet<TeacherSpecialization> TeacherSpecializations => Set<TeacherSpecialization>();
 
 
 
@@ -439,6 +440,32 @@ namespace ARK_Infrastructure.Data
 
                 entity.HasIndex(e => new { e.TeacherId, e.DisciplineId })
                       .HasDatabaseName("idx_workload_teacher_discipline");
+            });
+
+            // Допуск преподавателя к специальностям: если за преподавателем
+            // закреплена хотя бы одна специальность, он может вести только
+            // группы этих специальностей.
+            modelBuilder.Entity<TeacherSpecialization>(entity =>
+            {
+                entity.ToTable("teacher_specialization");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_teacher_specialization");
+                entity.Property(e => e.TeacherId).HasColumnName("users");
+                entity.Property(e => e.SpecializationId).HasColumnName("specialization");
+
+                entity.HasOne(e => e.Teacher)
+                      .WithMany()
+                      .HasForeignKey(e => e.TeacherId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Specialization)
+                      .WithMany()
+                      .HasForeignKey(e => e.SpecializationId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(e => new { e.TeacherId, e.SpecializationId })
+                      .IsUnique()
+                      .HasDatabaseName("ux_teacher_specialization");
             });
         }
 

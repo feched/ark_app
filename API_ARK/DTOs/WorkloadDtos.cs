@@ -27,4 +27,23 @@ namespace API_ARK.DTOs
         public int? GroupId { get; set; }
         public int? TotalQuantityHours { get; set; }
     }
+
+    /// <summary>Закрепление специальности за преподавателем.</summary>
+    public class TeacherSpecializationDto
+    {
+        public int Id { get; set; }
+        public int TeacherId { get; set; }
+        public string TeacherName { get; set; } = string.Empty;
+        public int SpecializationId { get; set; }
+        public string CodeSpecialization { get; set; } = string.Empty;
+        public string NameSpecialization { get; set; } = string.Empty;
+        public string DisplayName => $"{CodeSpecialization} — {NameSpecialization}";
+    }
+
+    /// <summary>Запрос на закрепление специальности за преподавателем.</summary>
+    public class TeacherSpecializationRequest
+    {
+        public int TeacherId { get; set; }
+        public int SpecializationId { get; set; }
+    }
 }

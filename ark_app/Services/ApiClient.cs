@@ -299,11 +299,19 @@ public sealed class ApiClient : IApiClient, IDisposable
     public async Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId) =>
         await _http.GetFromJsonAsync<List<ScheduleLessonDto>>($"api/lookups/lessons?corpusId={corpusId}");
 
-    public async Task<List<TeacherDto>?> GetTeachersAsync(int? disciplineId = null) =>
-        await _http.GetFromJsonAsync<List<TeacherDto>>(
-            disciplineId.HasValue
-                ? $"api/lookups/teachers?disciplineId={disciplineId.Value}"
-                : "api/lookups/teachers");
+    public async Task<List<TeacherDto>?> GetTeachersAsync(
+        int? disciplineId = null,
+        int? groupId = null)
+    {
+        var query = new List<string>();
+        if (disciplineId.HasValue)
+            query.Add($"disciplineId={disciplineId.Value}");
+        if (groupId.HasValue)
+            query.Add($"groupId={groupId.Value}");
+
+        var suffix = query.Count > 0 ? $"?{string.Join("&", query)}" : string.Empty;
+        return await _http.GetFromJsonAsync<List<TeacherDto>>($"api/lookups/teachers{suffix}");
+    }
 
     public async Task<List<CabinetDto>?> GetLookupCabinetsAsync(int? corpusId = null) =>
         await _http.GetFromJsonAsync<List<CabinetDto>>(
@@ -605,6 +613,19 @@ public sealed class ApiClient : IApiClient, IDisposable
 
     public Task<ApiResult> DeleteWorkloadAsync(int id) =>
         SendAsync(HttpMethod.Delete, $"api/workloads/{id}", null);
+
+    public Task<List<TeacherSpecializationDto>?> GetTeacherSpecializationsAsync(
+        int? teacherId = null) =>
+        GetListAsync<TeacherSpecializationDto>(teacherId.HasValue
+            ? $"api/workloads/specializations?teacherId={teacherId.Value}"
+            : "api/workloads/specializations");
+
+    public Task<ApiResult> CreateTeacherSpecializationAsync(
+        TeacherSpecializationRequest request) =>
+        SendAsync(HttpMethod.Post, "api/workloads/specializations", request);
+
+    public Task<ApiResult> DeleteTeacherSpecializationAsync(int id) =>
+        SendAsync(HttpMethod.Delete, $"api/workloads/specializations/{id}", null);
 
     private async Task<List<T>?> GetListAsync<T>(string url)
     {

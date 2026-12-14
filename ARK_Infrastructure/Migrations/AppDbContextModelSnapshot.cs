@@ -509,6 +509,34 @@ namespace ARK_Infrastructure.Migrations
                     b.ToTable("subgroup", (string)null);
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.TeacherSpecialization", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_teacher_specialization");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("SpecializationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("specialization");
+
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("integer")
+                        .HasColumnName("users");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SpecializationId");
+
+                    b.HasIndex("TeacherId", "SpecializationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_teacher_specialization");
+
+                    b.ToTable("teacher_specialization", (string)null);
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.TypeCabinet", b =>
                 {
                     b.Property<int>("Id")
@@ -846,6 +874,25 @@ namespace ARK_Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.TeacherSpecialization", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.Specialization", "Specialization")
+                        .WithMany()
+                        .HasForeignKey("SpecializationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.User", "Teacher")
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Specialization");
+
+                    b.Navigation("Teacher");
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.User", b =>

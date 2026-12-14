@@ -23,7 +23,7 @@ public interface IApiClient
     Task<ScheduleCurriculumDto?> GetScheduleCurriculumAsync(int groupId, int semester);
     Task<RemainingHoursDto?> GetRemainingHoursAsync(int groupId, int disciplineId, int semester);
     Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId);
-    Task<List<TeacherDto>?> GetTeachersAsync(int? disciplineId = null);
+    Task<List<TeacherDto>?> GetTeachersAsync(int? disciplineId = null, int? groupId = null);
     Task<List<CabinetDto>?> GetLookupCabinetsAsync(int? corpusId = null);
     Task<ScheduleSaveResult> CreateScheduleEntryAsync(ScheduleEntryRequest request);
     Task<ScheduleSaveResult> UpdateScheduleEntryAsync(int id, ScheduleEntryRequest request);
@@ -87,4 +87,7 @@ public interface IApiClient
     Task<List<WorkloadDto>?> GetWorkloadsAsync(int? teacherId = null, int? disciplineId = null);
     Task<ApiResult> CreateWorkloadAsync(WorkloadRequest request);
     Task<ApiResult> DeleteWorkloadAsync(int id);
+    Task<List<TeacherSpecializationDto>?> GetTeacherSpecializationsAsync(int? teacherId = null);
+    Task<ApiResult> CreateTeacherSpecializationAsync(TeacherSpecializationRequest request);
+    Task<ApiResult> DeleteTeacherSpecializationAsync(int id);
 }

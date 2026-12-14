@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using API_ARK.DTOs;
+using ARK_Domain.Entities;
+using ARK_Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ARK_Tests;
 
@@ -137,6 +141,126 @@ public class WorkloadsApiTests
 
         var second = await client.PostAsJsonAsync("api/workloads", request);
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+    }
+
+    [Fact]
+    public async Task TeacherSpecialization_FiltersTeachersByGroupSpecialization()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var otherGroupId = await AddGroupWithOtherSpecializationAsync(factory, seed);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var created = await client.PostAsJsonAsync("api/workloads/specializations",
+            new TeacherSpecializationRequest
+            {
+                TeacherId = seed.Teacher1Id,
+                SpecializationId = seed.SpecializationId
+            });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var binding = await created.Content.ReadFromJsonAsync<TeacherSpecializationDto>();
+        Assert.NotNull(binding);
+        Assert.Equal(seed.Teacher1Id, binding!.TeacherId);
+        Assert.Equal(seed.SpecializationId, binding.SpecializationId);
+
+        var duplicate = await client.PostAsJsonAsync("api/workloads/specializations",
+            new TeacherSpecializationRequest
+            {
+                TeacherId = seed.Teacher1Id,
+                SpecializationId = seed.SpecializationId
+            });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+
+        var byTeacher = await client.GetFromJsonAsync<List<TeacherSpecializationDto>>(
+            $"api/workloads/specializations?teacherId={seed.Teacher1Id}");
+        Assert.NotNull(byTeacher);
+        Assert.Single(byTeacher!);
+
+        var allowed = await client.GetFromJsonAsync<List<TeacherLookup>>(
+            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}&groupId={seed.Group1Id}");
+        Assert.NotNull(allowed);
+        Assert.Contains(allowed!, teacher => teacher.Id == seed.Teacher1Id);
+
+        var blocked = await client.GetFromJsonAsync<List<TeacherLookup>>(
+            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}&groupId={otherGroupId}");
+        Assert.NotNull(blocked);
+        Assert.DoesNotContain(blocked!, teacher => teacher.Id == seed.Teacher1Id);
+
+        var delete = await client.DeleteAsync(
+            $"api/workloads/specializations/{binding.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+
+        var afterDelete = await client.GetFromJsonAsync<List<TeacherLookup>>(
+            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}&groupId={otherGroupId}");
+        Assert.NotNull(afterDelete);
+        Assert.Contains(afterDelete!, teacher => teacher.Id == seed.Teacher1Id);
+    }
+
+    [Fact]
+    public async Task TeacherSpecialization_BlocksSchedulingForAnotherSpecialization()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var otherGroupId = await AddGroupWithOtherSpecializationAsync(factory, seed);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var created = await client.PostAsJsonAsync("api/workloads/specializations",
+            new TeacherSpecializationRequest
+            {
+                TeacherId = seed.Teacher1Id,
+                SpecializationId = seed.SpecializationId
+            });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var request = new ScheduleEntryRequest
+        {
+            Date = ScheduleTestData.WeekDate(3),
+            DayOfWeek = 3,
+            LessonId = seed.Lesson1Id,
+            GroupId = otherGroupId,
+            TeacherId = seed.Teacher1Id,
+            CabinetId = seed.Cabinet1Id,
+            DisciplineId = seed.Discipline1Id,
+            SemesterNumber = 1
+        };
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("специальностью", body);
+
+        request.GroupId = seed.Group1Id;
+        var allowed = await client.PostAsJsonAsync("api/schedule", request);
+        Assert.Equal(HttpStatusCode.Created, allowed.StatusCode);
+    }
+
+    private static async Task<int> AddGroupWithOtherSpecializationAsync(
+        ApiFactory factory,
+        ScheduleSeed seed)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var source = await db.Groups.AsNoTracking().FirstAsync(g => g.Id == seed.Group1Id);
+        var group = new Group
+        {
+            NumberGroup = "100",
+            CorpusId = seed.CorpusId,
+            CourseId = source.CourseId,
+            YearAdmission = source.YearAdmission,
+            Specialization = new Specialization
+            {
+                CodeSpecialization = "09.02.11",
+                NameSpecialization = "Сетевое и системное администрирование"
+            }
+        };
+
+        db.Groups.Add(group);
+        await db.SaveChangesAsync();
+        return group.Id;
     }
 
     private static async Task<HttpClient> MethodistClientAsync(ApiFactory factory)

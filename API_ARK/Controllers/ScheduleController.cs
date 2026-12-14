@@ -447,12 +447,33 @@ public class ScheduleController : ControllerBase
                 g => g.Key,
                 g => g.Select(w => w.TeacherId).Distinct().ToList());
 
+        // Учитываем и допуск к специальностям: преподаватель с закреплёнными
+        // специальностями не должен попадать в группы другой специальности.
+        var specializationRows = await _db.TeacherSpecializations
+            .AsNoTracking()
+            .Select(ts => new { ts.TeacherId, ts.SpecializationId })
+            .ToListAsync();
+
+        var teachersWithSpecialization = specializationRows
+            .Select(ts => ts.TeacherId)
+            .ToHashSet();
+
+        var teachersForGroupSpecialization = specializationRows
+            .Where(ts => ts.SpecializationId == group.SpecializationId)
+            .Select(ts => ts.TeacherId)
+            .ToHashSet();
+
         var teachersByDiscipline = new Dictionary<int, IReadOnlyList<int>>();
         foreach (var disciplineId in demands.Select(d => d.DisciplineId).Distinct())
         {
             var eligible = boundByDiscipline.TryGetValue(disciplineId, out var bound)
                 ? bound.Concat(unboundTeacherIds).Distinct().ToList()
                 : unboundTeacherIds;
+
+            eligible = eligible
+                .Where(id => teachersForGroupSpecialization.Contains(id) ||
+                             !teachersWithSpecialization.Contains(id))
+                .ToList();
 
             teachersByDiscipline[disciplineId] = eligible;
         }
@@ -733,6 +754,7 @@ public class ScheduleController : ControllerBase
             return "Урок (звонок) не найден";
 
         var group = await _db.Groups.AsNoTracking()
+            .Include(g => g.Specialization)
             .FirstOrDefaultAsync(g => g.Id == request.GroupId);
         if (group is null)
             return "Группа не найдена";
@@ -766,6 +788,23 @@ public class ScheduleController : ControllerBase
         {
             return $"Преподаватель не закреплён за дисциплиной «{discipline.NameDiscipline}». " +
                    "Выберите другого преподавателя или добавьте дисциплину в нагрузку.";
+        }
+
+        // Если за преподавателем закреплены специальности, он может вести
+        // занятия только у групп этих специальностей.
+        var teacherSpecializationIds = await _db.TeacherSpecializations.AsNoTracking()
+            .Where(ts => ts.TeacherId == request.TeacherId)
+            .Select(ts => ts.SpecializationId)
+            .Distinct()
+            .ToListAsync();
+
+        if (teacherSpecializationIds.Count > 0 &&
+            !teacherSpecializationIds.Contains(group.SpecializationId))
+        {
+            var code = group.Specialization?.CodeSpecialization ?? "выбранной";
+            return $"Преподаватель не закреплён за специальностью «{code}». " +
+                   "Выберите другого преподавателя или добавьте специальность " +
+                   "в закрепления преподавателя.";
         }
 
         if (lesson.CorpusId != group.CorpusId)

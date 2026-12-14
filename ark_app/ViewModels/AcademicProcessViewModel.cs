@@ -39,6 +39,13 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     [NotifyPropertyChangedFor(nameof(HasSelectedWorkload))]
     private WorkloadDto? _selectedWorkload;
 
+    // Специальности преподавателей: допуск к группам специальностей.
+    [ObservableProperty] private ObservableCollection<TeacherSpecializationDto> _teacherSpecializations = new();
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedTeacherSpecialization))]
+    private TeacherSpecializationDto? _selectedTeacherSpecialization;
+    [ObservableProperty] private SpecializationDto? _selectedTeacherSpecializationToAdd;
+
     // Группы
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedGroup))]
@@ -82,6 +89,7 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
     public bool HasSelectedSpecialization => SelectedSpecialization is not null;
     public bool HasSelectedDiscipline => SelectedDiscipline is not null;
     public bool HasSelectedWorkload => SelectedWorkload is not null;
+    public bool HasSelectedTeacherSpecialization => SelectedTeacherSpecialization is not null;
     public bool HasSelectedGroups => SelectedGroups.Count > 0;
     public bool HasSelectedSubgroups => SelectedSubgroups.Count > 0;
     public bool HasSelectedSpecializations => SelectedSpecializations.Count > 0;
@@ -112,6 +120,7 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
             var teachers = await _api.GetTeachersAsync() ?? new();
             var curricula = await _api.GetCurriculaAsync() ?? new();
             var workloads = await _api.GetWorkloadsAsync() ?? new();
+            var teacherSpecializations = await _api.GetTeacherSpecializationsAsync() ?? new();
 
             Groups.Clear();
             foreach (var group in groups)
@@ -149,6 +158,10 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
             foreach (var workload in workloads)
                 Workloads.Add(workload);
 
+            TeacherSpecializations.Clear();
+            foreach (var binding in teacherSpecializations)
+                TeacherSpecializations.Add(binding);
+
             SelectedGroup = null;
             SelectedSubgroup = null;
             SelectedSpecialization = null;
@@ -156,6 +169,8 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
             SelectedWorkloadTeacher = WorkloadTeachers.FirstOrDefault();
             SelectedWorkloadCurriculum = WorkloadCurricula.FirstOrDefault();
             SelectedWorkload = null;
+            SelectedTeacherSpecialization = null;
+            SelectedTeacherSpecializationToAdd = Specializations.FirstOrDefault();
         }
         finally
         {
@@ -713,5 +728,67 @@ public partial class AcademicProcessViewModel : AdminPageViewModelBase
         foreach (var workload in workloads)
             Workloads.Add(workload);
         SelectedWorkload = null;
+    }
+
+    // --- Специальности преподавателей ---
+
+    [RelayCommand]
+    private async Task AddTeacherSpecializationAsync()
+    {
+        ErrorMessage = null;
+
+        if (SelectedWorkloadTeacher is null)
+        {
+            ErrorMessage = "Выберите преподавателя";
+            return;
+        }
+
+        if (SelectedTeacherSpecializationToAdd is null)
+        {
+            ErrorMessage = "Выберите специальность";
+            return;
+        }
+
+        var request = new TeacherSpecializationRequest
+        {
+            TeacherId = SelectedWorkloadTeacher.Id,
+            SpecializationId = SelectedTeacherSpecializationToAdd.Id
+        };
+
+        var result = await _api.CreateTeacherSpecializationAsync(request);
+        if (!result.Success)
+        {
+            ErrorMessage = result.Error;
+            return;
+        }
+
+        await ReloadTeacherSpecializationsAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteTeacherSpecializationAsync()
+    {
+        if (SelectedTeacherSpecialization is null)
+            return;
+
+        ErrorMessage = null;
+        var result = await _api.DeleteTeacherSpecializationAsync(
+            SelectedTeacherSpecialization.Id);
+        if (!result.Success)
+        {
+            ErrorMessage = result.Error;
+            return;
+        }
+
+        await ReloadTeacherSpecializationsAsync();
+    }
+
+    private async Task ReloadTeacherSpecializationsAsync()
+    {
+        var bindings = await _api.GetTeacherSpecializationsAsync() ?? new();
+        TeacherSpecializations.Clear();
+        foreach (var binding in bindings)
+            TeacherSpecializations.Add(binding);
+        SelectedTeacherSpecialization = null;
     }
 }

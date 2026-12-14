@@ -118,6 +118,87 @@ public class WorkloadsController : ControllerBase
         return NoContent();
     }
 
+    // --- Допуск преподавателей к специальностям ---
+
+    [HttpGet("specializations")]
+    public async Task<IActionResult> GetSpecializations([FromQuery] int? teacherId)
+    {
+        var query = _db.TeacherSpecializations
+            .AsNoTracking()
+            .Include(ts => ts.Teacher)
+            .Include(ts => ts.Specialization)
+            .AsQueryable();
+
+        if (teacherId.HasValue)
+            query = query.Where(ts => ts.TeacherId == teacherId.Value);
+
+        var bindings = await query
+            .OrderBy(ts => ts.Teacher!.LastName)
+            .ThenBy(ts => ts.Specialization!.CodeSpecialization)
+            .ToListAsync();
+
+        return Ok(bindings.Select(MapTeacherSpecialization));
+    }
+
+    [HttpPost("specializations")]
+    public async Task<IActionResult> CreateSpecialization(
+        [FromBody] TeacherSpecializationRequest request)
+    {
+        if (request.TeacherId <= 0)
+            return BadRequest(new { message = "Выберите преподавателя" });
+        if (request.SpecializationId <= 0)
+            return BadRequest(new { message = "Выберите специальность" });
+
+        var teacher = await _db.Users
+            .AsNoTracking()
+            .Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Id == request.TeacherId);
+        if (teacher is null || teacher.Role?.NameRole != "Teacher")
+            return BadRequest(new { message = "Преподаватель не найден" });
+
+        if (!await _db.Specializations.AsNoTracking()
+                .AnyAsync(s => s.Id == request.SpecializationId))
+        {
+            return BadRequest(new { message = "Специальность не найдена" });
+        }
+
+        var duplicate = await _db.TeacherSpecializations
+            .AsNoTracking()
+            .AnyAsync(ts => ts.TeacherId == request.TeacherId &&
+                            ts.SpecializationId == request.SpecializationId);
+        if (duplicate)
+            return Conflict(new { message = "Эта специальность уже закреплена за преподавателем" });
+
+        var binding = new TeacherSpecialization
+        {
+            TeacherId = request.TeacherId,
+            SpecializationId = request.SpecializationId
+        };
+
+        _db.TeacherSpecializations.Add(binding);
+        await _db.SaveChangesAsync();
+
+        var created = await _db.TeacherSpecializations
+            .AsNoTracking()
+            .Include(ts => ts.Teacher)
+            .Include(ts => ts.Specialization)
+            .FirstAsync(ts => ts.Id == binding.Id);
+
+        return StatusCode(StatusCodes.Status201Created, MapTeacherSpecialization(created));
+    }
+
+    [HttpDelete("specializations/{id:int}")]
+    public async Task<IActionResult> DeleteSpecialization(int id)
+    {
+        var binding = await _db.TeacherSpecializations.FirstOrDefaultAsync(ts => ts.Id == id);
+        if (binding is null)
+            return NotFound(new { message = "Закрепление специальности не найдено" });
+
+        _db.TeacherSpecializations.Remove(binding);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
     private static WorkloadDto MapWorkload(Workload workload) => new()
     {
         Id = workload.Id,
@@ -130,6 +211,17 @@ public class WorkloadsController : ControllerBase
         GroupId = workload.GroupId,
         GroupName = workload.Group?.NumberGroup ?? string.Empty,
         TotalQuantityHours = workload.TotalQuantityHours
+    };
+
+    private static TeacherSpecializationDto MapTeacherSpecialization(
+        TeacherSpecialization binding) => new()
+    {
+        Id = binding.Id,
+        TeacherId = binding.TeacherId,
+        TeacherName = FormatTeacherName(binding.Teacher),
+        SpecializationId = binding.SpecializationId,
+        CodeSpecialization = binding.Specialization?.CodeSpecialization ?? string.Empty,
+        NameSpecialization = binding.Specialization?.NameSpecialization ?? string.Empty
     };
 
     private static string FormatTeacherName(User? user)

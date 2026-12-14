@@ -24,6 +24,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private List<DisciplineDto> _allDisciplines = new();
     private bool _suppressReload;
     private bool _suppressTeacherReload;
+    private int _teacherLoadVersion;
     private int? _editingEntryId;
 
     private ScheduleEntryRequest? _clipboard;
@@ -1077,21 +1078,34 @@ public partial class ScheduleEditorViewModel : ObservableObject
         _syncingDisciplineText = false;
     }
 
+    partial void OnSelectedGroupChanged(GroupDto? value)
+    {
+        if (_suppressTeacherReload || SelectedDiscipline is null)
+            return;
+
+        _ = LoadTeachersAsync(SelectedDiscipline.Id);
+    }
+
     private async Task LoadTeachersAsync(int? disciplineId)
     {
         if (!disciplineId.HasValue)
             return;
 
+        var version = ++_teacherLoadVersion;
         List<TeacherDto> teachers;
         try
         {
-            teachers = await _api.GetTeachersAsync(disciplineId.Value)
+            teachers = await _api.GetTeachersAsync(disciplineId.Value, SelectedGroup?.Id)
                        ?? new List<TeacherDto>();
         }
         catch
         {
             return;
         }
+
+        // Пока шёл запрос, могли выбрать другую группу или дисциплину.
+        if (version != _teacherLoadVersion)
+            return;
 
         // Сервер отдаёт только преподавателей, закреплённых за этой
         // дисциплиной (или вообще без нагрузки). Пустой список значит, что

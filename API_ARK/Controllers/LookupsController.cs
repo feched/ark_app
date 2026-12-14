@@ -55,9 +55,13 @@ public class LookupsController : ControllerBase
     /// настроенной нагрузки — чтобы расписание можно было заполнить до
     /// настройки нагрузки. Преподаватель, закреплённый за другими
     /// дисциплинами, в список не попадает.
+    /// Если передан <paramref name="groupId"/>, аналогично учитываются
+    /// закреплённые за преподавателем специальности.
     /// </summary>
     [HttpGet("teachers")]
-    public async Task<IActionResult> GetTeachers([FromQuery] int? disciplineId)
+    public async Task<IActionResult> GetTeachers(
+        [FromQuery] int? disciplineId,
+        [FromQuery] int? groupId)
     {
         var query = _db.Users
             .AsNoTracking()
@@ -82,6 +86,35 @@ public class LookupsController : ControllerBase
             query = query.Where(u =>
                 boundTeacherIds.Contains(u.Id) ||
                 !teachersWithAnyWorkload.Contains(u.Id));
+        }
+
+        if (groupId.HasValue)
+        {
+            var specializationId = await _db.Groups
+                .AsNoTracking()
+                .Where(g => g.Id == groupId.Value)
+                .Select(g => (int?)g.SpecializationId)
+                .FirstOrDefaultAsync();
+
+            if (specializationId.HasValue)
+            {
+                var boundTeacherIds = await _db.TeacherSpecializations
+                    .AsNoTracking()
+                    .Where(ts => ts.SpecializationId == specializationId.Value)
+                    .Select(ts => ts.TeacherId)
+                    .Distinct()
+                    .ToListAsync();
+
+                var teachersWithAnySpecialization = await _db.TeacherSpecializations
+                    .AsNoTracking()
+                    .Select(ts => ts.TeacherId)
+                    .Distinct()
+                    .ToListAsync();
+
+                query = query.Where(u =>
+                    boundTeacherIds.Contains(u.Id) ||
+                    !teachersWithAnySpecialization.Contains(u.Id));
+            }
         }
 
         var teachers = await query
