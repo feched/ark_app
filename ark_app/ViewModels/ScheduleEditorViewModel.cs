@@ -18,6 +18,9 @@ namespace ark_app.ViewModels;
 /// </summary>
 public partial class ScheduleEditorViewModel : ObservableObject
 {
+    /// <summary>С какого процента начинать предупреждать о близком лимите.</summary>
+    private const double RemainingWarningThreshold = 85;
+
     private readonly IApiClient _api;
 
     private CorpusScheduleDto? _day;
@@ -25,6 +28,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private bool _suppressReload;
     private bool _suppressTeacherReload;
     private int _teacherLoadVersion;
+    private int _remainingLoadVersion;
     private int? _editingEntryId;
 
     private ScheduleEntryRequest? _clipboard;
@@ -56,9 +60,13 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private int _selectedSemester = 1;
 
     [ObservableProperty] private bool _hasRemainingInfo;
+    [ObservableProperty] private bool _isRemainingLoading;
     [ObservableProperty] private bool _isRemainingNormal;
+    [ObservableProperty] private bool _isRemainingWarning;
     [ObservableProperty] private bool _isRemainingExceeded;
+    [ObservableProperty] private bool _isRemainingNoPlan;
     [ObservableProperty] private string _remainingText = string.Empty;
+    [ObservableProperty] private string _remainingPercentText = string.Empty;
     [ObservableProperty] private double _remainingProgress;
 
     [ObservableProperty] private ObservableCollection<TeacherDto> _teachers = new();
@@ -457,6 +465,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             if (saved > 0)
             {
                 await LoadDayAsync();
+                await LoadRemainingAsync();
                 SetStatus($"Создано уроков: {saved} из {requests.Count}.");
             }
 
@@ -815,19 +824,24 @@ public partial class ScheduleEditorViewModel : ObservableObject
     {
         if (SelectedGroup is null || SelectedDiscipline is null)
         {
-            ClearRemaining();
+            _remainingLoadVersion++;
+            ShowRemainingIdle();
             return;
         }
 
+        var version = ++_remainingLoadVersion;
         var groupId = SelectedGroup.Id;
         var disciplineId = SelectedDiscipline.Id;
         var semester = SelectedSemester;
+
+        ShowRemainingLoading();
 
         try
         {
             var remaining = await _api.GetRemainingHoursAsync(groupId, disciplineId, semester);
 
-            if (SelectedGroup?.Id != groupId ||
+            if (version != _remainingLoadVersion ||
+                SelectedGroup?.Id != groupId ||
                 SelectedDiscipline?.Id != disciplineId ||
                 SelectedSemester != semester)
             {
@@ -838,35 +852,110 @@ public partial class ScheduleEditorViewModel : ObservableObject
         }
         catch
         {
-            ClearRemaining();
+            if (version == _remainingLoadVersion)
+            {
+                ShowRemainingNoPlan(
+                    "Не удалось загрузить часы по учебному плану. " +
+                    "Проверьте подключение к API и обновите страницу.");
+            }
         }
+    }
+
+    private void ShowRemainingIdle()
+    {
+        HasRemainingInfo = true;
+        IsRemainingLoading = false;
+        IsRemainingNormal = false;
+        IsRemainingWarning = false;
+        IsRemainingExceeded = false;
+        IsRemainingNoPlan = true;
+        RemainingText = "Выберите дисциплину, чтобы увидеть часы по учебному плану.";
+        RemainingPercentText = string.Empty;
+        RemainingProgress = 0;
+    }
+
+    private void ShowRemainingLoading()
+    {
+        HasRemainingInfo = true;
+        IsRemainingLoading = true;
+        IsRemainingNormal = false;
+        IsRemainingWarning = false;
+        IsRemainingExceeded = false;
+        IsRemainingNoPlan = true;
+        RemainingText = "Загружаем часы по учебному плану…";
+        RemainingPercentText = string.Empty;
+        RemainingProgress = 0;
     }
 
     private void ApplyRemaining(RemainingHoursDto? remaining)
     {
-        if (remaining is null || !remaining.HasPlan)
+        if (remaining is null)
         {
-            ClearRemaining();
+            ShowRemainingNoPlan("Не удалось получить данные учебного плана.");
             return;
         }
 
+        if (!remaining.HasPlan)
+        {
+            ShowRemainingNoPlan(
+                "Для этой группы и семестра учебный план не найден — " +
+                "ограничение по часам не действует.");
+            return;
+        }
+
+        var planned = Math.Max(0, remaining.Planned);
+        var scheduled = Math.Max(0, remaining.Scheduled);
+
         HasRemainingInfo = true;
-        IsRemainingExceeded = remaining.Remaining <= 0;
-        IsRemainingNormal = !IsRemainingExceeded;
-        RemainingProgress = remaining.Planned > 0
-            ? Math.Min(100, remaining.Scheduled * 100.0 / remaining.Planned)
+        IsRemainingLoading = false;
+        IsRemainingNoPlan = false;
+
+        RemainingProgress = planned > 0
+            ? Math.Clamp(scheduled * 100.0 / planned, 0, 100)
             : 100;
-        RemainingText =
-            $"План: {remaining.Planned} ч · запланировано: {remaining.Scheduled} ч · " +
-            $"осталось: {remaining.Remaining} ч ({remaining.LessonsRemaining} ур.)";
+        RemainingPercentText = planned > 0
+            ? $"{Math.Round(RemainingProgress)}%"
+            : "—";
+
+        IsRemainingExceeded = remaining.Remaining <= 0;
+        IsRemainingWarning = !IsRemainingExceeded &&
+                             RemainingProgress >= RemainingWarningThreshold;
+        IsRemainingNormal = !IsRemainingExceeded && !IsRemainingWarning;
+
+        if (planned == 0)
+        {
+            RemainingText =
+                "На этот семестр часы не выделены — уроки будут отклонены.";
+        }
+        else if (remaining.Remaining < 0)
+        {
+            RemainingText =
+                $"План: {planned} ч · запланировано: {scheduled} ч · " +
+                $"перерасход: {-remaining.Remaining} ч";
+        }
+        else if (remaining.Remaining == 0)
+        {
+            RemainingText =
+                $"План: {planned} ч · запланировано: {scheduled} ч · лимит исчерпан";
+        }
+        else
+        {
+            RemainingText =
+                $"План: {planned} ч · запланировано: {scheduled} ч · " +
+                $"осталось: {remaining.Remaining} ч ({remaining.LessonsRemaining} ур.)";
+        }
     }
 
-    private void ClearRemaining()
+    private void ShowRemainingNoPlan(string message)
     {
-        HasRemainingInfo = false;
+        HasRemainingInfo = true;
+        IsRemainingLoading = false;
         IsRemainingNormal = false;
+        IsRemainingWarning = false;
         IsRemainingExceeded = false;
-        RemainingText = string.Empty;
+        IsRemainingNoPlan = true;
+        RemainingText = message;
+        RemainingPercentText = string.Empty;
         RemainingProgress = 0;
     }
 
@@ -984,6 +1073,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             _suppressReload = false;
 
             await LoadDayAsync();
+            await LoadRemainingAsync();
             SetStatus($"Черновик сохранён: {savedCount} ур.");
         }
         catch
@@ -1015,7 +1105,11 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private void Today() => SelectedDate = DateTimeOffset.Now.Date;
 
     [RelayCommand]
-    private async Task RefreshAsync() => await LoadDayAsync();
+    private async Task RefreshAsync()
+    {
+        await LoadDayAsync();
+        await LoadRemainingAsync();
+    }
 
     partial void OnSelectedCorpusChanged(CorpusDto? value)
     {
@@ -1049,7 +1143,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
         if (value is null)
         {
-            ClearRemaining();
+            ShowRemainingIdle();
             return;
         }
 
@@ -1080,10 +1174,12 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
     partial void OnSelectedGroupChanged(GroupDto? value)
     {
-        if (_suppressTeacherReload || SelectedDiscipline is null)
+        if (_suppressReload || _suppressTeacherReload || SelectedDiscipline is null)
             return;
 
+        // При смене группы меняются и допуск преподавателей, и часы плана.
         _ = LoadTeachersAsync(SelectedDiscipline.Id);
+        _ = LoadRemainingAsync();
     }
 
     private async Task LoadTeachersAsync(int? disciplineId)
@@ -1133,6 +1229,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             return;
 
         _ = LoadDayAsync();
+        _ = LoadRemainingAsync();
     }
 
     private void UpdateDateHeader()

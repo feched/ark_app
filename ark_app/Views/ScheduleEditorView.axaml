@@ -7,6 +7,44 @@
              x:DataType="vm:ScheduleEditorViewModel"
              KeyDown="OnKeyDown">
 
+    <UserControl.Styles>
+        <!-- Единый стиль прогресса часов: цвет зависит от состояния. -->
+        <Style Selector="Border.hoursCard">
+            <Setter Property="Background" Value="#F1F8F5" />
+            <Setter Property="BorderBrush" Value="#CFE6DF" />
+        </Style>
+        <Style Selector="Border.hoursCard.warning">
+            <Setter Property="Background" Value="#FFF8E8" />
+            <Setter Property="BorderBrush" Value="#F0D9A8" />
+        </Style>
+        <Style Selector="Border.hoursCard.exceeded">
+            <Setter Property="Background" Value="#FDECEC" />
+            <Setter Property="BorderBrush" Value="#F5C2BE" />
+        </Style>
+        <Style Selector="Border.hoursCard.empty">
+            <Setter Property="Background" Value="#F4F8F7" />
+            <Setter Property="BorderBrush" Value="#E2ECE9" />
+        </Style>
+
+        <Style Selector="ProgressBar.hours">
+            <Setter Property="Height" Value="6" />
+            <Setter Property="Foreground" Value="{StaticResource EduTealBrush}" />
+            <Setter Property="Background" Value="#DCEBE7" />
+        </Style>
+        <Style Selector="ProgressBar.hours.warning">
+            <Setter Property="Foreground" Value="#D98B00" />
+            <Setter Property="Background" Value="#F7E8CE" />
+        </Style>
+        <Style Selector="ProgressBar.hours.exceeded">
+            <Setter Property="Foreground" Value="#C0392B" />
+            <Setter Property="Background" Value="#F5D9D5" />
+        </Style>
+        <Style Selector="ProgressBar.hours.empty">
+            <Setter Property="Foreground" Value="#B9CBC6" />
+            <Setter Property="Background" Value="#E8F0EE" />
+        </Style>
+    </UserControl.Styles>
+
     <Grid ColumnDefinitions="*,360" Background="#F7FAF9">
 
         <!-- Сетка редактора -->
@@ -322,30 +360,40 @@
                                                ToolTip.Tip="Создать несколько подряд идущих уроков с теми же данными" />
                             </StackPanel>
 
-                            <!-- Часы учебного плана: норма и перерасход -->
-                            <Border IsVisible="{Binding IsRemainingNormal}" Background="#F1F8F5"
-                                    CornerRadius="8" Padding="10" BorderBrush="#CFE6DF"
+                            <!-- Часы учебного плана. Панель видна всегда: при
+                                 отсутствии плана показывается нейтральное состояние. -->
+                            <Border Classes="hoursCard"
+                                    Classes.warning="{Binding IsRemainingWarning}"
+                                    Classes.exceeded="{Binding IsRemainingExceeded}"
+                                    Classes.empty="{Binding IsRemainingNoPlan}"
+                                    CornerRadius="8" Padding="10"
                                     BorderThickness="1">
                                 <StackPanel Spacing="5">
-                                    <TextBlock Text="Часы по учебному плану" FontWeight="SemiBold"
-                                               FontSize="10" Foreground="{StaticResource EduInkBrush}" />
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="Часы по учебному плану"
+                                                   FontWeight="SemiBold" FontSize="10"
+                                                   Foreground="{StaticResource EduInkBrush}" />
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding RemainingPercentText}"
+                                                   FontWeight="SemiBold" FontSize="10"
+                                                   Foreground="{StaticResource EduMutedBrush}" />
+                                    </Grid>
                                     <TextBlock Text="{Binding RemainingText}" FontSize="10"
                                                Foreground="{StaticResource EduMutedBrush}"
                                                TextWrapping="Wrap" />
-                                    <ProgressBar Minimum="0" Maximum="100"
-                                                 Value="{Binding RemainingProgress}" Height="5" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border IsVisible="{Binding IsRemainingExceeded}" Background="#FDECEC"
-                                    CornerRadius="8" Padding="10" BorderBrush="#F5C2BE"
-                                    BorderThickness="1">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="Лимит часов исчерпан" FontWeight="SemiBold"
-                                               FontSize="10" Foreground="#B42318" />
-                                    <TextBlock Text="{Binding RemainingText}" FontSize="10"
-                                               Foreground="#B42318" TextWrapping="Wrap" />
+                                    <ProgressBar Classes="hours"
+                                                 Classes.warning="{Binding IsRemainingWarning}"
+                                                 Classes.exceeded="{Binding IsRemainingExceeded}"
+                                                 Classes.empty="{Binding IsRemainingNoPlan}"
+                                                 IsIndeterminate="{Binding IsRemainingLoading}"
+                                                 Minimum="0" Maximum="100"
+                                                 Value="{Binding RemainingProgress}" />
+                                    <TextBlock Text="Приближается к лимиту часов."
+                                               IsVisible="{Binding IsRemainingWarning}"
+                                               FontSize="9" Foreground="#9A6200"
+                                               TextWrapping="Wrap" />
                                     <TextBlock Text="Новый урок будет отклонён сервером."
+                                               IsVisible="{Binding IsRemainingExceeded}"
                                                FontSize="9" Foreground="#B42318"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
