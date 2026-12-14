@@ -263,7 +263,7 @@ public class CurriculumDto
         ? $"{SpecializationName} · {Year}"
         : $"{Name} · {SpecializationName} · {Year}";
 
-    public string Summary => $"{ItemCount} дисциплин · {TotalHours} ч.";
+    public string Summary => $"{Year} год · {ItemCount} дисциплин · {TotalHours} ч.";
 }
 
 public class CurriculumDetailDto : CurriculumDto

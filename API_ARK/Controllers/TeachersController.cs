@@ -77,7 +77,8 @@ public class TeachersController : ControllerBase
 
     internal static string FormatFullName(User user)
     {
-        var parts = new[] { user.FirstName, user.Patronymic, user.LastName }
+        // Сначала фамилия, затем имя и отчество.
+        var parts = new[] { user.LastName, user.FirstName, user.Patronymic }
             .Where(part => !string.IsNullOrWhiteSpace(part));
         return string.Join(" ", parts);
     }

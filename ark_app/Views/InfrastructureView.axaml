@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ark_app.ViewModels"
              xmlns:views="using:ark_app.Views"
+             xmlns:controls="using:ark_app.Controls"
              x:Class="ark_app.Views.InfrastructureView"
              x:DataType="vm:InfrastructureViewModel">
 
@@ -35,12 +36,14 @@
                                     IsEnabled="{Binding HasSelectedBuilding}" />
                             <Button Classes="secondary" Content="Удалить"
                                     Command="{Binding DeleteBuildingCommand}"
-                                    IsEnabled="{Binding HasSelectedBuilding}" />
+                                    IsEnabled="{Binding HasSelectedBuildings}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
-                            <DataGrid ItemsSource="{Binding Buildings}"
+                            <controls:MultiSelectDataGrid ItemsSource="{Binding Buildings}"
                                       SelectedItem="{Binding SelectedBuilding, Mode=TwoWay}"
+                                      SelectedItemsList="{Binding SelectedBuildings}"
+                                      SelectionMode="Extended"
                                       IsReadOnly="True" AutoGenerateColumns="False"
                                       GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
@@ -55,7 +58,7 @@
                                     <DataGridTextColumn Header="Звонков"
                                                         Binding="{Binding LessonCount}" Width="*" />
                                 </DataGrid.Columns>
-                            </DataGrid>
+                            </controls:MultiSelectDataGrid>
                         </Border>
                     </Grid>
                 </TabItem>
@@ -71,12 +74,14 @@
                                     IsEnabled="{Binding HasSelectedCabinet}" />
                             <Button Classes="secondary" Content="Удалить"
                                     Command="{Binding DeleteCabinetCommand}"
-                                    IsEnabled="{Binding HasSelectedCabinet}" />
+                                    IsEnabled="{Binding HasSelectedCabinets}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
-                            <DataGrid ItemsSource="{Binding Cabinets}"
+                            <controls:MultiSelectDataGrid ItemsSource="{Binding Cabinets}"
                                       SelectedItem="{Binding SelectedCabinet, Mode=TwoWay}"
+                                      SelectedItemsList="{Binding SelectedCabinets}"
+                                      SelectionMode="Extended"
                                       IsReadOnly="True" AutoGenerateColumns="False"
                                       GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
@@ -87,7 +92,7 @@
                                     <DataGridTextColumn Header="Тип"
                                                         Binding="{Binding TypeName}" Width="2*" />
                                 </DataGrid.Columns>
-                            </DataGrid>
+                            </controls:MultiSelectDataGrid>
                         </Border>
                     </Grid>
                 </TabItem>
@@ -103,12 +108,14 @@
                                     IsEnabled="{Binding HasSelectedLesson}" />
                             <Button Classes="secondary" Content="Удалить"
                                     Command="{Binding DeleteLessonCommand}"
-                                    IsEnabled="{Binding HasSelectedLesson}" />
+                                    IsEnabled="{Binding HasSelectedLessons}" />
                         </StackPanel>
 
                         <Border Grid.Row="1" Classes="card" ClipToBounds="True">
-                            <DataGrid ItemsSource="{Binding Lessons}"
+                            <controls:MultiSelectDataGrid ItemsSource="{Binding Lessons}"
                                       SelectedItem="{Binding SelectedLesson, Mode=TwoWay}"
+                                      SelectedItemsList="{Binding SelectedLessons}"
+                                      SelectionMode="Extended"
                                       IsReadOnly="True" AutoGenerateColumns="False"
                                       GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
@@ -121,7 +128,7 @@
                                     <DataGridTextColumn Header="Окончание"
                                                         Binding="{Binding TimeEnd}" Width="*" />
                                 </DataGrid.Columns>
-                            </DataGrid>
+                            </controls:MultiSelectDataGrid>
                         </Border>
                     </Grid>
                 </TabItem>

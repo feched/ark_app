@@ -40,7 +40,7 @@ public class TeacherScheduleApiTests
         var body = await response.Content.ReadFromJsonAsync<TeacherScheduleDto>();
         Assert.NotNull(body);
         Assert.Equal(teacherId, body!.TeacherId);
-        Assert.Equal("teacher Тестов", body.TeacherFullName);
+        Assert.Equal("Тестов teacher", body.TeacherFullName);
         Assert.Equal(1, body.SemesterNumber);
         Assert.Equal(6, body.Days.Count);
         Assert.Contains("Математика", body.Disciplines);

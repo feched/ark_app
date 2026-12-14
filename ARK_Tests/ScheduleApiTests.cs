@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using API_ARK.DTOs;
+using ARK_Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ARK_Tests;
 
@@ -33,7 +36,7 @@ public class ScheduleApiTests
         Assert.Equal("09:00", entry.TimeStart);
         Assert.Equal("09:45", entry.TimeEnd);
         Assert.Equal("101", entry.Cabinet);
-        Assert.Equal("Е. А. Иванова", entry.Teacher);
+        Assert.Equal("Иванова Е. А.", entry.Teacher);
     }
 
     [Fact]
@@ -379,6 +382,33 @@ public class ScheduleApiTests
     }
 
     [Fact]
+    public async Task ScheduleCurriculum_IgnoresEmptyDraftPlanWithHigherId()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 4);
+
+        // Пользователь может создать пустой черновик плана на ту же
+        // специальность и год. Он не должен перекрывать заполненный план.
+        await ScheduleTestData.AddEmptyCurriculumAsync(
+            factory, seed.SpecializationId, seed.AdmissionYear);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var response = await client.GetAsync(
+            $"api/schedule/curriculum?groupId={seed.Group1Id}&semester=1");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleCurriculumDto>();
+        Assert.NotNull(body);
+        Assert.True(body!.HasPlan);
+        var discipline = Assert.Single(body.Disciplines);
+        Assert.Equal(seed.Discipline1Id, discipline.DisciplineId);
+    }
+
+    [Fact]
     public async Task GroupSchedule_CanBeFilteredBySemester()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
@@ -428,6 +458,83 @@ public class ScheduleApiTests
         Assert.Equal(2, body.RemainingHours);
     }
 
+    [Fact]
+    public async Task GroupSchedule_SeparatesSameWeekdayInDifferentWeeks()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+
+        var firstWeek = new DateOnly(2026, 12, 2);  // среда
+        var secondWeek = new DateOnly(2026, 12, 9); // следующая среда
+
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id, date: firstWeek);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id, date: secondWeek);
+
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var first = await client.GetFromJsonAsync<GroupScheduleDto>(
+            $"api/schedule/group/{seed.Group1Id}?date=2026-12-02");
+        var second = await client.GetFromJsonAsync<GroupScheduleDto>(
+            $"api/schedule/group/{seed.Group1Id}?date=2026-12-09");
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+
+        var firstEntry = Assert.Single(first!.Days.Single(d => d.DayOfWeek == 3).Entries);
+        var secondEntry = Assert.Single(second!.Days.Single(d => d.DayOfWeek == 3).Entries);
+
+        // Каждая неделя показывает только свой урок, несмотря на одинаковый день недели.
+        Assert.NotEqual(firstEntry.Id, secondEntry.Id);
+    }
+
+    [Fact]
+    public async Task CreateEntry_StoresRequestedDate()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 4, group: seed.Group1Id);
+        request.Date = new DateOnly(2026, 12, 10); // четверг
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var saved = await db.ScheduleEntries.SingleAsync();
+
+        Assert.Equal(new DateOnly(2026, 12, 10), saved.Date);
+        Assert.Equal(4, saved.DayOfWeek);
+    }
+
+    [Fact]
+    public async Task DeleteEntry_RemovesLessonAndReturnsNotFoundOnRepeat()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var entryId = await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id, seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var response = await client.DeleteAsync($"api/schedule/{entryId}");
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        var schedule = await client.GetFromJsonAsync<GroupScheduleDto>(
+            $"api/schedule/group/{seed.Group1Id}?date={Wednesday}");
+        Assert.DoesNotContain(
+            schedule!.Days.SelectMany(day => day.Entries),
+            entry => entry.Id == entryId);
+
+        var repeat = await client.DeleteAsync($"api/schedule/{entryId}");
+        Assert.Equal(HttpStatusCode.NotFound, repeat.StatusCode);
+    }
+
     private static async Task<HttpClient> MethodistClientAsync(ApiFactory factory)
     {
         var client = ApiTestHelpers.CreateClient(factory);
@@ -438,6 +545,7 @@ public class ScheduleApiTests
 
     private static ScheduleEntryRequest Request(ScheduleSeed seed, int day, int group) => new()
     {
+        Date = ScheduleTestData.WeekDate(day),
         DayOfWeek = day,
         LessonId = seed.Lesson1Id,
         GroupId = group,

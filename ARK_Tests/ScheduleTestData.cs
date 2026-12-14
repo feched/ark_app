@@ -143,6 +143,27 @@ public static class ScheduleTestData
         return curriculum.Id;
     }
 
+    public static async Task<int> AddEmptyCurriculumAsync(
+        ApiFactory factory,
+        int specializationId,
+        int year)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var curriculum = new Curriculum
+        {
+            SpecializationId = specializationId,
+            Year = year,
+            Name = "Пустой черновик плана",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        db.Curricula.Add(curriculum);
+        await db.SaveChangesAsync();
+        return curriculum.Id;
+    }
+
     public static async Task<int> AddEntryAsync(
         ApiFactory factory,
         int dayOfWeek,
@@ -151,14 +172,17 @@ public static class ScheduleTestData
         int teacherId,
         int cabinetId,
         int disciplineId,
-        int semesterNumber = 1)
+        int semesterNumber = 1,
+        DateOnly? date = null)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+        var entryDate = date ?? WeekDate(dayOfWeek);
         var entry = new ScheduleEntry
         {
-            DayOfWeek = dayOfWeek,
+            Date = entryDate,
+            DayOfWeek = ((int)entryDate.DayOfWeek + 6) % 7 + 1,
             LessonId = lessonId,
             GroupId = groupId,
             TeacherId = teacherId,
@@ -172,6 +196,13 @@ public static class ScheduleTestData
         await db.SaveChangesAsync();
         return entry.Id;
     }
+
+    /// <summary>
+    /// Дата дня недели в тестовой неделе. 2026-12-02 — среда, поэтому
+    /// понедельник этой недели — 2026-11-30.
+    /// </summary>
+    public static DateOnly WeekDate(int dayOfWeek) =>
+        new DateOnly(2026, 11, 30).AddDays(dayOfWeek - 1);
 
     private static User NewTeacher(Role role, string login, string lastName, string firstName, string patronymic) => new()
     {

@@ -46,6 +46,7 @@ public class ScheduleController : ControllerBase
             return NotFound(new { message = "Группа не найдена" });
 
         var weekStart = GetWeekStart(date ?? DateOnly.FromDateTime(DateTime.UtcNow));
+        var weekEnd = GetWeekEnd(weekStart);
 
         var lessons = await _db.Lessons
             .AsNoTracking()
@@ -61,10 +62,10 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
             .Include(e => e.Discipline)
             .Where(e => e.GroupId == groupId &&
-                        e.DayOfWeek >= FirstStudyDay &&
-                        e.DayOfWeek <= LastStudyDay &&
+                        e.Date >= weekStart &&
+                        e.Date <= weekEnd &&
                         (!semester.HasValue || e.SemesterNumber == semester.Value))
-            .OrderBy(e => e.DayOfWeek)
+            .OrderBy(e => e.Date)
             .ThenBy(e => e.Lesson!.NumberLesson)
             .ToListAsync();
 
@@ -165,9 +166,10 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
             .Include(e => e.Discipline)
             .Where(e => groupIds.Contains(e.GroupId) &&
-                        e.DayOfWeek == dayOfWeek &&
+                        e.Date == day &&
                         (!semester.HasValue || e.SemesterNumber == semester.Value))
-            .OrderBy(e => e.Lesson!.NumberLesson)
+            .OrderBy(e => e.Date)
+            .ThenBy(e => e.Lesson!.NumberLesson)
             .ToListAsync();
 
         var entriesByGroup = entries
@@ -344,8 +346,11 @@ public class ScheduleController : ControllerBase
             .OrderBy(i => i.Index)
             .ToListAsync();
 
+        var weekEnd = GetWeekEnd(weekStart);
+
         var existing = await _db.ScheduleEntries
             .AsNoTracking()
+            .Where(e => e.Date >= weekStart && e.Date <= weekEnd)
             .ToListAsync();
 
         var scheduledCounts = existing
@@ -416,6 +421,63 @@ public class ScheduleController : ControllerBase
             .Select(c => c.Id)
             .ToListAsync();
 
+        // Генератор тоже учитывает нагрузку: преподаватель, закреплённый за
+        // дисциплинами, не должен попадать на чужие дисциплины.
+        var workloadRows = await _db.Workloads
+            .AsNoTracking()
+            .Where(w => w.TeacherId != null && w.DisciplineId != null)
+            .Select(w => new
+            {
+                TeacherId = w.TeacherId!.Value,
+                DisciplineId = w.DisciplineId!.Value
+            })
+            .ToListAsync();
+
+        var teachersWithWorkload = workloadRows
+            .Select(w => w.TeacherId)
+            .ToHashSet();
+
+        var unboundTeacherIds = teacherIds
+            .Where(id => !teachersWithWorkload.Contains(id))
+            .ToList();
+
+        var boundByDiscipline = workloadRows
+            .GroupBy(w => w.DisciplineId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(w => w.TeacherId).Distinct().ToList());
+
+        // Учитываем и допуск к специальностям: преподаватель с закреплёнными
+        // специальностями не должен попадать в группы другой специальности.
+        var specializationRows = await _db.TeacherSpecializations
+            .AsNoTracking()
+            .Select(ts => new { ts.TeacherId, ts.SpecializationId })
+            .ToListAsync();
+
+        var teachersWithSpecialization = specializationRows
+            .Select(ts => ts.TeacherId)
+            .ToHashSet();
+
+        var teachersForGroupSpecialization = specializationRows
+            .Where(ts => ts.SpecializationId == group.SpecializationId)
+            .Select(ts => ts.TeacherId)
+            .ToHashSet();
+
+        var teachersByDiscipline = new Dictionary<int, IReadOnlyList<int>>();
+        foreach (var disciplineId in demands.Select(d => d.DisciplineId).Distinct())
+        {
+            var eligible = boundByDiscipline.TryGetValue(disciplineId, out var bound)
+                ? bound.Concat(unboundTeacherIds).Distinct().ToList()
+                : unboundTeacherIds;
+
+            eligible = eligible
+                .Where(id => teachersForGroupSpecialization.Contains(id) ||
+                             !teachersWithSpecialization.Contains(id))
+                .ToList();
+
+            teachersByDiscipline[disciplineId] = eligible;
+        }
+
         var result = ScheduleGeneratorService.Generate(new ScheduleGeneratorInput(
             group.Id,
             request.SemesterNumber,
@@ -423,7 +485,8 @@ public class ScheduleController : ControllerBase
             slots,
             teacherIds,
             cabinetIds,
-            existing));
+            existing,
+            teachersByDiscipline));
 
         var disciplineNames = items
             .GroupBy(i => i.DisciplineId)
@@ -449,6 +512,7 @@ public class ScheduleController : ControllerBase
                 var lesson = lessonById.GetValueOrDefault(e.LessonId);
                 return new GeneratedLessonDto
                 {
+                    Date = weekStart.AddDays(e.DayOfWeek - FirstStudyDay),
                     DayOfWeek = e.DayOfWeek,
                     LessonId = e.LessonId,
                     LessonNumber = ParseLessonNumber(lesson?.NumberLesson),
@@ -512,7 +576,8 @@ public class ScheduleController : ControllerBase
 
         var entries = request.Lessons.Select(lesson => new ScheduleEntry
         {
-            DayOfWeek = lesson.DayOfWeek,
+            Date = lesson.Date,
+            DayOfWeek = ToIsoDayOfWeek(lesson.Date),
             LessonId = lesson.LessonId,
             GroupId = lesson.GroupId,
             TeacherId = lesson.TeacherId,
@@ -571,7 +636,8 @@ public class ScheduleController : ControllerBase
 
         var entry = new ScheduleEntry
         {
-            DayOfWeek = request.DayOfWeek,
+            Date = request.Date,
+            DayOfWeek = ToIsoDayOfWeek(request.Date),
             LessonId = request.LessonId,
             GroupId = request.GroupId,
             TeacherId = request.TeacherId,
@@ -626,7 +692,8 @@ public class ScheduleController : ControllerBase
         if (conflict is not null)
             return conflict;
 
-        entry.DayOfWeek = request.DayOfWeek;
+        entry.Date = request.Date;
+        entry.DayOfWeek = ToIsoDayOfWeek(request.Date);
         entry.LessonId = request.LessonId;
         entry.GroupId = request.GroupId;
         entry.TeacherId = request.TeacherId;
@@ -658,12 +725,25 @@ public class ScheduleController : ControllerBase
         return Ok(new { id = entry.Id });
     }
 
+    [Authorize(Roles = "Methodologist,Admin")]
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> DeleteEntry(int id)
+    {
+        var entry = await _db.ScheduleEntries.FirstOrDefaultAsync(e => e.Id == id);
+        if (entry is null)
+            return NotFound(new { message = "Урок не найден" });
+
+        _db.ScheduleEntries.Remove(entry);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
     // --- Вспомогательные методы ---
 
     private async Task<string?> ValidateRequestAsync(ScheduleEntryRequest request)
     {
-        if (request.DayOfWeek is < FirstStudyDay or > 7)
-            return "Некорректный день недели";
+        if (request.Date == default)
+            return "Не указана дата урока";
 
         if (request.SemesterNumber is < MinSemester or > MaxSemester)
             return "Некорректный номер семестра";
@@ -674,6 +754,7 @@ public class ScheduleController : ControllerBase
             return "Урок (звонок) не найден";
 
         var group = await _db.Groups.AsNoTracking()
+            .Include(g => g.Specialization)
             .FirstOrDefaultAsync(g => g.Id == request.GroupId);
         if (group is null)
             return "Группа не найдена";
@@ -692,6 +773,39 @@ public class ScheduleController : ControllerBase
             .FirstOrDefaultAsync(d => d.Id == request.DisciplineId);
         if (discipline is null)
             return "Дисциплина не найдена";
+
+        // Если для преподавателя настроена нагрузка, он может вести только
+        // закреплённые за ним дисциплины. Без нагрузки ограничение не
+        // применяется — так старые данные и черновики остаются рабочими.
+        var workloadDisciplineIds = await _db.Workloads.AsNoTracking()
+            .Where(w => w.TeacherId == request.TeacherId && w.DisciplineId != null)
+            .Select(w => w.DisciplineId!.Value)
+            .Distinct()
+            .ToListAsync();
+
+        if (workloadDisciplineIds.Count > 0 &&
+            !workloadDisciplineIds.Contains(request.DisciplineId))
+        {
+            return $"Преподаватель не закреплён за дисциплиной «{discipline.NameDiscipline}». " +
+                   "Выберите другого преподавателя или добавьте дисциплину в нагрузку.";
+        }
+
+        // Если за преподавателем закреплены специальности, он может вести
+        // занятия только у групп этих специальностей.
+        var teacherSpecializationIds = await _db.TeacherSpecializations.AsNoTracking()
+            .Where(ts => ts.TeacherId == request.TeacherId)
+            .Select(ts => ts.SpecializationId)
+            .Distinct()
+            .ToListAsync();
+
+        if (teacherSpecializationIds.Count > 0 &&
+            !teacherSpecializationIds.Contains(group.SpecializationId))
+        {
+            var code = group.Specialization?.CodeSpecialization ?? "выбранной";
+            return $"Преподаватель не закреплён за специальностью «{code}». " +
+                   "Выберите другого преподавателя или добавьте специальность " +
+                   "в закрепления преподавателя.";
+        }
 
         if (lesson.CorpusId != group.CorpusId)
             return "Звонок относится к другому корпусу";
@@ -735,7 +849,11 @@ public class ScheduleController : ControllerBase
             .AsNoTracking()
             .Where(c => c.SpecializationId == group.SpecializationId &&
                         c.Year == group.YearAdmission.Year)
-            .OrderByDescending(c => c.Id)
+            // У специальности и года может быть несколько планов: пустой
+            // черновик не должен перекрывать заполненный план, иначе у группы
+            // внезапно «пропадают» все дисциплины.
+            .OrderByDescending(c => c.Items.Count)
+            .ThenByDescending(c => c.Id)
             .FirstOrDefaultAsync();
 
     /// <summary>
@@ -837,14 +955,14 @@ public class ScheduleController : ControllerBase
     private async Task<IActionResult?> FindDraftConflictsResponseAsync(
         IReadOnlyList<ScheduleEntryRequest> lessons)
     {
-        var semesters = lessons.Select(l => l.SemesterNumber).Distinct().ToList();
+        var dates = lessons.Select(l => l.Date).Distinct().ToList();
 
         var existing = await _db.ScheduleEntries
             .AsNoTracking()
             .Include(e => e.Group)
             .Include(e => e.Teacher)
             .Include(e => e.Cabinet)
-            .Where(e => semesters.Contains(e.SemesterNumber))
+            .Where(e => dates.Contains(e.Date))
             .ToListAsync();
 
         var groupNumbers = await _db.Groups
@@ -868,12 +986,13 @@ public class ScheduleController : ControllerBase
             var lesson = lessons[index];
 
             var relevant = existing
-                .Where(e => e.SemesterNumber == lesson.SemesterNumber)
-                .Concat(accepted.Where(e => e.SemesterNumber == lesson.SemesterNumber));
+                .Where(e => e.Date == lesson.Date && e.SemesterNumber == lesson.SemesterNumber)
+                .Concat(accepted.Where(e =>
+                    e.Date == lesson.Date && e.SemesterNumber == lesson.SemesterNumber));
 
             var conflicts = ScheduleConflictChecker.FindConflicts(
                 null,
-                lesson.DayOfWeek,
+                lesson.Date,
                 lesson.LessonId,
                 lesson.GroupId,
                 lesson.TeacherId,
@@ -929,7 +1048,8 @@ public class ScheduleController : ControllerBase
             accepted.Add(new ScheduleEntry
             {
                 Id = -(index + 1),
-                DayOfWeek = lesson.DayOfWeek,
+                Date = lesson.Date,
+                DayOfWeek = ToIsoDayOfWeek(lesson.Date),
                 LessonId = lesson.LessonId,
                 GroupId = lesson.GroupId,
                 TeacherId = lesson.TeacherId,
@@ -966,7 +1086,7 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Group)
             .Include(e => e.Teacher)
             .Include(e => e.Cabinet)
-            .Where(e => e.DayOfWeek == request.DayOfWeek &&
+            .Where(e => e.Date == request.Date &&
                         e.LessonId == request.LessonId &&
                         e.SemesterNumber == request.SemesterNumber &&
                         (!currentEntryId.HasValue || e.Id != currentEntryId.Value))
@@ -974,7 +1094,7 @@ public class ScheduleController : ControllerBase
 
         var conflicts = ScheduleConflictChecker.FindConflicts(
             currentEntryId,
-            request.DayOfWeek,
+            request.Date,
             request.LessonId,
             request.GroupId,
             request.TeacherId,
@@ -1021,6 +1141,7 @@ public class ScheduleController : ControllerBase
         int? semester)
     {
         var weekStart = GetWeekStart(date ?? DateOnly.FromDateTime(DateTime.UtcNow));
+        var weekEnd = GetWeekEnd(weekStart);
 
         var entries = await _db.ScheduleEntries
             .AsNoTracking()
@@ -1030,10 +1151,10 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
             .Include(e => e.Discipline)
             .Where(e => e.TeacherId == teacher.Id &&
-                        e.DayOfWeek >= FirstStudyDay &&
-                        e.DayOfWeek <= LastStudyDay &&
+                        e.Date >= weekStart &&
+                        e.Date <= weekEnd &&
                         (!semester.HasValue || e.SemesterNumber == semester.Value))
-            .OrderBy(e => e.DayOfWeek)
+            .OrderBy(e => e.Date)
             .ThenBy(e => e.Lesson!.NumberLesson)
             .ToListAsync();
 
@@ -1067,20 +1188,21 @@ public class ScheduleController : ControllerBase
 
     private static List<ScheduleDayDto> BuildDays(IEnumerable<ScheduleEntry> entries, DateOnly weekStart)
     {
-        var byDay = entries
-            .GroupBy(e => e.DayOfWeek)
+        var byDate = entries
+            .GroupBy(e => e.Date)
             .ToDictionary(g => g.Key, g => g.OrderBy(e => e.Lesson!.NumberLesson)
                                             .Select(MapEntry)
                                             .ToList());
 
         var days = new List<ScheduleDayDto>();
-        for (var day = FirstStudyDay; day <= LastStudyDay; day++)
+        for (var offset = 0; offset <= LastStudyDay - FirstStudyDay; offset++)
         {
+            var date = weekStart.AddDays(offset);
             days.Add(new ScheduleDayDto
             {
-                DayOfWeek = day,
-                Date = FormatDate(weekStart.AddDays(day - FirstStudyDay)),
-                Entries = byDay.GetValueOrDefault(day) ?? new List<ScheduleEntryDto>()
+                DayOfWeek = ToIsoDayOfWeek(date),
+                Date = FormatDate(date),
+                Entries = byDate.GetValueOrDefault(date) ?? new List<ScheduleEntryDto>()
             });
         }
 
@@ -1098,6 +1220,7 @@ public class ScheduleController : ControllerBase
     private static ScheduleEntryDto MapEntry(ScheduleEntry entry) => new()
     {
         Id = entry.Id,
+        Date = FormatDate(entry.Date),
         DayOfWeek = entry.DayOfWeek,
         LessonId = entry.LessonId,
         LessonNumber = ParseLessonNumber(entry.Lesson?.NumberLesson),
@@ -1127,6 +1250,9 @@ public class ScheduleController : ControllerBase
         return date.AddDays(-offset);
     }
 
+    private static DateOnly GetWeekEnd(DateOnly weekStart) =>
+        weekStart.AddDays(LastStudyDay - FirstStudyDay);
+
     private static int ToIsoDayOfWeek(DateOnly date) => ((int)date.DayOfWeek + 6) % 7 + 1;
 
     private static string FormatDate(DateOnly date) =>
@@ -1141,13 +1267,15 @@ public class ScheduleController : ControllerBase
             .Where(part => !string.IsNullOrWhiteSpace(part))
             .Select(part => $"{char.ToUpperInvariant(part![0])}."));
 
-        var name = $"{initials} {user.LastName}".Trim();
+        // Сначала фамилия, затем инициалы: «Иванова Е. А.».
+        var name = $"{user.LastName} {initials}".Trim();
         return string.IsNullOrWhiteSpace(name) ? user.Login : name;
     }
 
     private static string FormatTeacherFullName(User user)
     {
-        var name = string.Join(" ", new[] { user.FirstName, user.Patronymic, user.LastName }
+        // Сначала фамилия, затем имя и отчество.
+        var name = string.Join(" ", new[] { user.LastName, user.FirstName, user.Patronymic }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
 
         return string.IsNullOrWhiteSpace(name) ? user.Login : name;
