@@ -349,21 +349,48 @@
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Дисциплина" FontSize="10"
                                            Foreground="{StaticResource EduMutedBrush}" />
-                                <AutoCompleteBox ItemsSource="{Binding Disciplines}"
-                                                 SelectedItem="{Binding SelectedDiscipline}"
-                                                 Text="{Binding DisciplineText, Mode=TwoWay}"
-                                                 ValueMemberBinding="{Binding NameDiscipline}"
-                                                 FilterMode="Contains"
-                                                 MinimumPrefixLength="1"
-                                                 IsTextCompletionEnabled="True"
-                                                 PlaceholderText="Начните вводить название"
-                                                 HorizontalAlignment="Stretch" Height="34" FontSize="12">
-                                    <AutoCompleteBox.ItemTemplate>
-                                        <DataTemplate x:DataType="models:DisciplineDto">
-                                            <TextBlock Text="{Binding NameDiscipline}" FontSize="12" />
-                                        </DataTemplate>
-                                    </AutoCompleteBox.ItemTemplate>
-                                </AutoCompleteBox>
+                                <TextBox x:Name="DisciplineSearchBox"
+                                         Text="{Binding DisciplineText, Mode=TwoWay}"
+                                         PlaceholderText="Индекс или название: мдк 02 02"
+                                         HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                                <Popup IsOpen="{Binding IsDisciplineSuggestionsOpen, Mode=TwoWay}"
+                                       PlacementTarget="{Binding #DisciplineSearchBox}"
+                                       Placement="Bottom"
+                                       HorizontalOffset="0" VerticalOffset="2"
+                                       IsLightDismissEnabled="True">
+                                    <Border Background="White" BorderBrush="{StaticResource EduLineBrush}"
+                                            BorderThickness="1" CornerRadius="8"
+                                            MinWidth="300"
+                                            Width="{Binding #DisciplineSearchBox.Bounds.Width}"
+                                            MaxHeight="200">
+                                        <ScrollViewer MaxHeight="200"
+                                                      VerticalScrollBarVisibility="Auto"
+                                                      HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding DisciplineSuggestions}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:DisciplineDto">
+                                                        <Button Background="Transparent"
+                                                                BorderThickness="0"
+                                                                Padding="10,7"
+                                                                HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Left"
+                                                                Click="OnDisciplineSuggestionClick">
+                                                            <StackPanel Spacing="1">
+                                                                <TextBlock Text="{Binding SearchLabel}"
+                                                                           FontSize="11" TextWrapping="Wrap"
+                                                                           Foreground="{StaticResource EduInkBrush}" />
+                                                                <TextBlock Text="{Binding SplitLabel}"
+                                                                           FontSize="9"
+                                                                           Foreground="#0C7A55"
+                                                                           IsVisible="{Binding IsSplitIntoSubgroups}" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Border>
+                                </Popup>
                             </StackPanel>
 
                             <StackPanel Spacing="4">

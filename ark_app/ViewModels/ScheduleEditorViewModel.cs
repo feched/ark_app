@@ -49,6 +49,10 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
     [ObservableProperty] private DisciplineDto? _selectedDiscipline;
 
+    /// <summary>Подсказки поиска дисциплины по индексу и названию.</summary>
+    [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplineSuggestions = new();
+    [ObservableProperty] private bool _isDisciplineSuggestionsOpen;
+
     /// <summary>Выбранная подгруппа для урока.</summary>
     [ObservableProperty] private ObservableCollection<SubgroupDto> _subgroups = new();
     [ObservableProperty] private SubgroupDto? _selectedSubgroup;
@@ -442,6 +446,20 @@ public partial class ScheduleEditorViewModel : ObservableObject
             var match = Disciplines.FirstOrDefault(d =>
                 string.Equals(d.NameDiscipline, typedDiscipline,
                     StringComparison.OrdinalIgnoreCase));
+
+            // Введён индекс («мдк 02 02») или название с другими разделителями:
+            // принимаем единственное совпадение после нормализации.
+            if (match is null)
+            {
+                var normalized = SearchText.Normalize(typedDiscipline);
+                var normalizedMatches = Disciplines
+                    .Where(d => SearchText.Normalize(d.NameDiscipline) == normalized ||
+                                SearchText.Normalize(d.Code) == normalized)
+                    .ToList();
+
+                if (normalizedMatches.Count == 1)
+                    match = normalizedMatches[0];
+            }
 
             if (match is not null)
             {
@@ -1218,6 +1236,12 @@ public partial class ScheduleEditorViewModel : ObservableObject
             }
         }
 
+        if (value is not null)
+        {
+            IsDisciplineSuggestionsOpen = false;
+            DisciplineSuggestions = new ObservableCollection<DisciplineDto>();
+        }
+
         if (!IsEditing && value?.IsSplitIntoSubgroups == true)
         {
             IsLessonBySubgroups = true;
@@ -1246,6 +1270,9 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
     partial void OnDisciplineTextChanged(string value)
     {
+        if (!_syncingDisciplineText)
+            UpdateDisciplineSuggestions(value);
+
         if (_syncingDisciplineText)
             return;
 
@@ -1264,6 +1291,44 @@ public partial class ScheduleEditorViewModel : ObservableObject
         _syncingDisciplineText = true;
         SelectedDiscipline = exact;
         _syncingDisciplineText = false;
+    }
+
+    private void UpdateDisciplineSuggestions(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            DisciplineSuggestions = new ObservableCollection<DisciplineDto>();
+            IsDisciplineSuggestionsOpen = false;
+            return;
+        }
+
+        var matches = _allDisciplines
+            .Where(d => SearchText.Matches(query, d.NameDiscipline, d.Code))
+            .Take(12)
+            .ToList();
+
+        DisciplineSuggestions = new ObservableCollection<DisciplineDto>(matches);
+        IsDisciplineSuggestionsOpen = matches.Count > 0;
+    }
+
+    [RelayCommand]
+    private void SelectDisciplineSuggestion(DisciplineDto? discipline)
+    {
+        if (discipline is null)
+            return;
+
+        _syncingDisciplineText = true;
+        DisciplineText = discipline.NameDiscipline;
+        SelectedDiscipline = discipline;
+        _syncingDisciplineText = false;
+        IsDisciplineSuggestionsOpen = false;
+        DisciplineSuggestions = new ObservableCollection<DisciplineDto>();
+    }
+
+    [RelayCommand]
+    private void CloseDisciplineSuggestions()
+    {
+        IsDisciplineSuggestionsOpen = false;
     }
 
     partial void OnSelectedGroupChanged(GroupDto? value)
