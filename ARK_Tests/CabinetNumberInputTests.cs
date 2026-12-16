@@ -12,6 +12,19 @@ public class CabinetNumberInputTests
 {
     [Theory]
     [InlineData("2-4", "2-4")]
+    [InlineData("204а", "204а")]
+    [InlineData("12 / 3", "12 / 3")]
+    [InlineData("каб. № 2-4", "каб. № 2-4")]
+    [InlineData("2–4", "2-4")]
+    [InlineData("2#4", "24")]
+    [InlineData("", "")]
+    public void Sanitize_KeepsLettersDigitsAndSeparators(string input, string expected)
+    {
+        Assert.Equal(expected, CabinetNumberInput.Sanitize(input));
+    }
+
+    [Theory]
+    [InlineData("2-4", "2-4")]
     [InlineData("2–4", "2-4")]
     [InlineData("12а", "12а")]
     [InlineData("1/2", "1/2")]
