@@ -151,6 +151,9 @@
                                                     </Grid>
                                                 </Expander.Header>
                                                 <StackPanel Spacing="6" Margin="8,4,8,10">
+                                                    <TextBlock Text="{Binding LabsSummary}"
+                                                               FontSize="11"
+                                                               Foreground="{StaticResource EduInkBrush}" />
                                                     <ItemsControl ItemsSource="{Binding SemesterLoads}">
                                                         <ItemsControl.ItemsPanel>
                                                             <ItemsPanelTemplate>

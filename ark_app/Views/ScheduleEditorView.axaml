@@ -397,18 +397,6 @@
                                 </Popup>
                             </StackPanel>
 
-                            <StackPanel Spacing="4">
-                                <CheckBox Content="Урок по подгруппам"
-                                          IsChecked="{Binding IsLessonBySubgroups}"
-                                          FontSize="11" />
-                                <ComboBox ItemsSource="{Binding Subgroups}"
-                                          SelectedItem="{Binding SelectedSubgroup}"
-                                          DisplayMemberBinding="{Binding NumberSubgroup}"
-                                          IsVisible="{Binding IsLessonBySubgroups}"
-                                          HorizontalAlignment="Stretch" Height="34" FontSize="12"
-                                          PlaceholderText="Выберите подгруппу" />
-                            </StackPanel>
-
                             <!-- Количество подряд идущих уроков при создании -->
                             <StackPanel Spacing="4" IsVisible="{Binding !IsEditing}">
                                 <TextBlock Text="Количество уроков" FontSize="10"
@@ -496,6 +484,23 @@
                                 <TextBlock Text="{Binding ErrorMessage}" FontSize="10"
                                            Foreground="#8A4B08" TextWrapping="Wrap" />
                             </Border>
+
+                            <!-- Свойства урока: подгруппы вынесены в нижнюю часть формы -->
+                            <Border Height="1" Background="#D9E2DF"
+                                    HorizontalAlignment="Stretch" Margin="0,2,0,0" />
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Свойства" FontSize="10" FontWeight="SemiBold"
+                                           Foreground="{StaticResource EduMutedBrush}" />
+                                <CheckBox Content="Урок по подгруппам"
+                                          IsChecked="{Binding IsLessonBySubgroups}"
+                                          FontSize="11" />
+                                <ComboBox ItemsSource="{Binding Subgroups}"
+                                          SelectedItem="{Binding SelectedSubgroup}"
+                                          DisplayMemberBinding="{Binding NumberSubgroup}"
+                                          IsVisible="{Binding IsLessonBySubgroups}"
+                                          HorizontalAlignment="Stretch" Height="34" FontSize="12"
+                                          PlaceholderText="Выберите подгруппу" />
+                            </StackPanel>
 
                             <ProgressBar IsIndeterminate="True" Height="3"
                                          IsVisible="{Binding IsSaving}" />
