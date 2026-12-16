@@ -254,7 +254,7 @@
                     </Grid>
 
                     <CheckBox Content="Делится на подгруппы"
-                              IsChecked="{Binding ItemIsSplitIntoSubgroups}"
+                              IsChecked="{Binding ItemIsSubgrouped}"
                               FontSize="12"
                               ToolTip.Tip="В расписании допускаются параллельные уроки для подгрупп 1 и 2" />
 

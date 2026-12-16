@@ -102,6 +102,17 @@ public class TeacherDisciplineItemDto
     public int DisciplineId { get; set; }
     public string Discipline { get; set; } = string.Empty;
     public List<string> Groups { get; set; } = new();
+    public int? TotalHours { get; set; }
+    public bool IsSubgrouped { get; set; }
+
+    public bool HasHours => TotalHours.HasValue;
+    public string HoursValueLabel => TotalHours.HasValue
+        ? $"{TotalHours.Value} ч."
+        : string.Empty;
+    public string HoursLabel => TotalHours.HasValue
+        ? $"{TotalHours.Value} ч." + (IsSubgrouped ? " · по подгруппам" : string.Empty)
+        : string.Empty;
+    public string SubgroupMarker => IsSubgrouped ? "по подгруппам" : string.Empty;
 
     public string GroupsLine =>
         Groups.Count == 0 ? "Группы не закреплены" : $"Группы: {string.Join(", ", Groups)}";
@@ -147,7 +158,7 @@ public class RemainingHoursDto
     public int LessonsScheduled { get; set; }
     public int LessonsRemaining { get; set; }
     public int HoursPerLesson { get; set; }
-    public bool IsSplitIntoSubgroups { get; set; }
+    public bool IsSubgrouped { get; set; }
 }
 
 public class ScheduleCurriculumDisciplineDto
@@ -155,7 +166,7 @@ public class ScheduleCurriculumDisciplineDto
     public int DisciplineId { get; set; }
     public string DisciplineName { get; set; } = string.Empty;
     public string? Code { get; set; }
-    public bool IsSplitIntoSubgroups { get; set; }
+    public bool IsSubgrouped { get; set; }
     public int Planned { get; set; }
     public int Scheduled { get; set; }
     public int Remaining { get; set; }

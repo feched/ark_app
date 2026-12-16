@@ -1,4 +1,4 @@
-﻿using API_ARK.DTOs;
+using API_ARK.DTOs;
 using API_ARK.Services;
 using ARK_Domain.Entities;
 using ARK_Infrastructure.Data;
@@ -32,8 +32,8 @@ namespace API_ARK.Controllers
                         .OrderBy(i => i.Code)
                         .Select(i => i.Code)
                         .FirstOrDefault(),
-                    IsSplitIntoSubgroups = _db.CurriculumItems
-                        .Any(i => i.DisciplineId == d.Id && i.IsSplitIntoSubgroups)
+                    IsSubgrouped = _db.CurriculumItems
+                        .Any(i => i.DisciplineId == d.Id && i.IsSubgrouped)
                 })
                 .ToListAsync();
 

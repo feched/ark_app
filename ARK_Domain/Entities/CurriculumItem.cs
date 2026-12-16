@@ -29,7 +29,7 @@ namespace ARK_Domain.Entities
         /// Дисциплина делится на подгруппы: в расписании допускаются
         /// параллельные занятия для подгрупп 1 и 2.
         /// </summary>
-        public bool IsSplitIntoSubgroups { get; set; }
+        public bool IsSubgrouped { get; set; }
 
         /// <summary>Общая нагрузка по строке плана (колонка F в Excel).</summary>
         public int TotalLoad { get; set; }

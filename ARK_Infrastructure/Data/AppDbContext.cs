@@ -367,8 +367,8 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.Code)
                       .HasColumnName("code")
                       .HasMaxLength(32);
-                entity.Property(e => e.IsSplitIntoSubgroups)
-                      .HasColumnName("is_split_into_subgroups")
+                entity.Property(e => e.IsSubgrouped)
+                      .HasColumnName("is_subgrouped")
                       .HasDefaultValue(false);
                 entity.Property(e => e.TotalLoad).HasColumnName("total_load");
                 entity.Property(e => e.IndependentWork).HasColumnName("independent_work");

@@ -57,7 +57,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [ObservableProperty] private int? _editingItemId;
     [ObservableProperty] private string _itemIndex = "1";
     [ObservableProperty] private DisciplineDto? _itemDiscipline;
-    [ObservableProperty] private bool _itemIsSplitIntoSubgroups;
+    [ObservableProperty] private bool _itemIsSubgrouped;
     [ObservableProperty] private ObservableCollection<SemesterInput> _semesterInputs = new();
 
     // Импорт из Excel (M9)
@@ -457,7 +457,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         EditingItemId = null;
         ItemIndex = (Items.Count + 1).ToString(CultureInfo.InvariantCulture);
         ItemDiscipline = Disciplines.FirstOrDefault();
-        ItemIsSplitIntoSubgroups = false;
+        ItemIsSubgrouped = false;
         SemesterInputs = BuildSemesterInputs(null);
         IsItemEditorOpen = true;
     }
@@ -472,7 +472,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         EditingItemId = SelectedItem.Id;
         ItemIndex = SelectedItem.Index.ToString(CultureInfo.InvariantCulture);
         ItemDiscipline = Disciplines.FirstOrDefault(d => d.Id == SelectedItem.DisciplineId);
-        ItemIsSplitIntoSubgroups = SelectedItem.IsSplitIntoSubgroups;
+        ItemIsSubgrouped = SelectedItem.IsSubgrouped;
         SemesterInputs = BuildSemesterInputs(SelectedItem);
         IsItemEditorOpen = true;
     }
@@ -510,7 +510,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
             Index = index,
             Code = EditingItemId.HasValue ? SelectedItem?.Code : null,
             DisciplineId = ItemDiscipline.Id,
-            IsSplitIntoSubgroups = ItemIsSplitIntoSubgroups,
+            IsSubgrouped = ItemIsSubgrouped,
             SemesterLoads = loads
         };
 

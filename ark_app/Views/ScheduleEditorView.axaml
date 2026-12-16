@@ -386,7 +386,7 @@
                                                                 <TextBlock Text="{Binding SplitLabel}"
                                                                            FontSize="9"
                                                                            Foreground="#0C7A55"
-                                                                           IsVisible="{Binding IsSplitIntoSubgroups}" />
+                                                                           IsVisible="{Binding IsSubgrouped}" />
                                                             </StackPanel>
                                                         </Button>
                                                     </DataTemplate>

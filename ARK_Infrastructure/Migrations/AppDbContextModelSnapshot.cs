@@ -177,11 +177,11 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("idx");
 
-                    b.Property<bool>("IsSplitIntoSubgroups")
+                    b.Property<bool>("IsSubgrouped")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
-                        .HasColumnName("is_split_into_subgroups");
+                        .HasColumnName("is_subgrouped");
 
                     b.Property<int>("Labs")
                         .HasColumnType("integer")

@@ -119,7 +119,7 @@ namespace API_ARK.DTOs
         public List<SemesterLoadRequest> SemesterLoads { get; set; } = new();
 
         /// <summary>Дисциплина делится на подгруппы.</summary>
-        public bool IsSplitIntoSubgroups { get; set; }
+        public bool IsSubgrouped { get; set; }
 
         /// <summary>Общая нагрузка (колонка F). 0 — не передан, сохраняется текущее значение.</summary>
         public int TotalLoad { get; set; }
@@ -153,7 +153,7 @@ namespace API_ARK.DTOs
         public List<SemesterLoadDto> SemesterLoads { get; set; } = new();
 
         /// <summary>Дисциплина делится на подгруппы.</summary>
-        public bool IsSplitIntoSubgroups { get; set; }
+        public bool IsSubgrouped { get; set; }
 
         public int TotalLoad { get; set; }
         public int IndependentWork { get; set; }

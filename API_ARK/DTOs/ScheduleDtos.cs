@@ -121,7 +121,7 @@ namespace API_ARK.DTOs
         public int HoursPerLesson { get; set; }
 
         /// <summary>Дисциплина в плане делится на подгруппы.</summary>
-        public bool IsSplitIntoSubgroups { get; set; }
+        public bool IsSubgrouped { get; set; }
     }
 
     /// <summary>Дисциплина плана, доступная для выбранной группы и семестра.</summary>
@@ -130,7 +130,7 @@ namespace API_ARK.DTOs
         public int DisciplineId { get; set; }
         public string DisciplineName { get; set; } = string.Empty;
         public string? Code { get; set; }
-        public bool IsSplitIntoSubgroups { get; set; }
+        public bool IsSubgrouped { get; set; }
 
         [JsonPropertyName("planned")]
         public int PlannedHours { get; set; }

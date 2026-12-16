@@ -23,7 +23,7 @@ namespace ark_app.Models
         public string? Code { get; set; }
 
         /// <summary>Дисциплина делится на подгруппы.</summary>
-        public bool IsSplitIntoSubgroups { get; set; }
+        public bool IsSubgrouped { get; set; }
 
         /// <summary>Сколько строк учебных планов ссылается на дисциплину.</summary>
         public int CurriculumCount { get; set; }
@@ -39,7 +39,7 @@ namespace ark_app.Models
             ? NameDiscipline
             : $"{Code} — {NameDiscipline}";
 
-        public string SplitLabel => IsSplitIntoSubgroups ? "Делится на подгруппы" : string.Empty;
+        public string SplitLabel => IsSubgrouped ? "Делится на подгруппы" : string.Empty;
     }
 
 }

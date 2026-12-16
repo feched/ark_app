@@ -226,7 +226,7 @@ public class ScheduleController : ControllerBase
             DisciplineId = disciplineId,
             SemesterNumber = semester,
             HasPlan = plan.DisciplineInPlan,
-            IsSplitIntoSubgroups = plan.IsSplitIntoSubgroups,
+            IsSubgrouped = plan.IsSubgrouped,
             PlannedHours = plan.PlannedHours,
             ScheduledHours = scheduledHours,
             RemainingHours = CurriculumValidationService.CalculateRemainingHours(
@@ -298,7 +298,7 @@ public class ScheduleController : ControllerBase
                     DisciplineId = x.Item.DisciplineId,
                     DisciplineName = x.Item.Discipline?.NameDiscipline ?? string.Empty,
                     Code = x.Item.Code,
-                    IsSplitIntoSubgroups = x.Item.IsSplitIntoSubgroups,
+                    IsSubgrouped = x.Item.IsSubgrouped,
                     PlannedHours = x.Planned,
                     ScheduledHours = CurriculumValidationService.CalculateScheduledHours(lessons),
                     RemainingHours = CurriculumValidationService.CalculateRemainingHours(
@@ -899,7 +899,7 @@ public class ScheduleController : ControllerBase
                            load.SemesterNumber == semester)
             .SumAsync(load => (int?)load.Hours) ?? 0;
 
-        return new PlannedHoursInfo(curriculum, true, planned, item.IsSplitIntoSubgroups);
+        return new PlannedHoursInfo(curriculum, true, planned, item.IsSubgrouped);
     }
 
     /// <summary>
@@ -1098,7 +1098,7 @@ public class ScheduleController : ControllerBase
         Curriculum? Curriculum,
         bool DisciplineInPlan,
         int PlannedHours,
-        bool IsSplitIntoSubgroups = false);
+        bool IsSubgrouped = false);
 
     private async Task<IActionResult?> FindConflictsResponseAsync(int? currentEntryId, ScheduleEntryRequest request)
     {

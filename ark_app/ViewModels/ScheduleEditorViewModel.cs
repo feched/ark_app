@@ -1242,7 +1242,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             DisciplineSuggestions = new ObservableCollection<DisciplineDto>();
         }
 
-        if (!IsEditing && value?.IsSplitIntoSubgroups == true)
+        if (!IsEditing && value?.IsSubgrouped == true)
         {
             IsLessonBySubgroups = true;
             SelectedSubgroup ??= Subgroups.FirstOrDefault();
