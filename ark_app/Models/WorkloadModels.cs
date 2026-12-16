@@ -14,6 +14,21 @@ public class WorkloadDto
     public string GroupName { get; set; } = string.Empty;
     public int? TotalQuantityHours { get; set; }
 
+    /// <summary>Дисциплина в плане делится на подгруппы.</summary>
+    public bool IsSubgrouped { get; set; }
+
+    /// <summary>Лабораторные/практические часы строки плана.</summary>
+    public int PracticalHours { get; set; }
+
+    /// <summary>Базовая нагрузка строки плана до удвоения подгрупп.</summary>
+    public int BaseHours { get; set; }
+
+    public bool HasHours => TotalQuantityHours.HasValue;
+    public string HoursLabel => TotalQuantityHours.HasValue
+        ? $"{TotalQuantityHours.Value} ч." + (IsSubgrouped ? " · по подгруппам" : string.Empty)
+        : "—";
+    public string SubgroupMarker => IsSubgrouped ? "по подгруппам" : string.Empty;
+
     public string Summary => string.IsNullOrWhiteSpace(CurriculumName)
         ? DisciplineName
         : $"{DisciplineName} · {CurriculumName}";

@@ -165,6 +165,22 @@
                                                            Foreground="{StaticResource EduMutedBrush}"
                                                            TextWrapping="Wrap" />
                                             </StackPanel>
+                                            <StackPanel Grid.Column="2"
+                                                        VerticalAlignment="Center"
+                                                        HorizontalAlignment="Right" Spacing="2">
+                                                <TextBlock Text="{Binding HoursValueLabel}"
+                                                           IsVisible="{Binding HasHours}"
+                                                           FontSize="12" FontWeight="SemiBold"
+                                                           HorizontalAlignment="Right"
+                                                           Foreground="{StaticResource EduInkBrush}" />
+                                                <Border IsVisible="{Binding IsSubgrouped}"
+                                                        Background="#E7F4F0" CornerRadius="6"
+                                                        Padding="7,2" HorizontalAlignment="Right">
+                                                    <TextBlock Text="по подгруппам"
+                                                               FontSize="9" FontWeight="SemiBold"
+                                                               Foreground="#0C7A55" />
+                                                </Border>
+                                            </StackPanel>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>

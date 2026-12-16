@@ -1,5 +1,6 @@
 using API_ARK.DTOs;
 using ARK_Domain.Entities;
+using ARK_Domain.Services;
 using ARK_Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -50,7 +51,9 @@ public class WorkloadsController : ControllerBase
             .ThenBy(w => w.Discipline!.NameDiscipline)
             .ToListAsync();
 
-        return Ok(workloads.Select(MapWorkload));
+        var items = await LoadCurriculumItemsAsync(workloads);
+        return Ok(workloads.Select(w =>
+            MapWorkload(w, ResolveCurriculumItem(w, items))));
     }
 
     [HttpPost]
@@ -83,13 +86,19 @@ public class WorkloadsController : ControllerBase
         if (duplicate)
             return Conflict(new { message = "Эта дисциплина уже закреплена за преподавателем" });
 
+        var item = await ResolveCurriculumItemAsync(
+            request.CurriculumId, request.DisciplineId, request.GroupId);
+        var totalHours = item is not null
+            ? WorkloadHoursCalculator.GetTotalHours(item)
+            : request.TotalQuantityHours;
+
         var workload = new Workload
         {
             TeacherId = request.TeacherId,
             DisciplineId = request.DisciplineId,
             CurriculumId = request.CurriculumId,
             GroupId = request.GroupId,
-            TotalQuantityHours = request.TotalQuantityHours
+            TotalQuantityHours = totalHours
         };
 
         _db.Workloads.Add(workload);
@@ -103,7 +112,7 @@ public class WorkloadsController : ControllerBase
             .Include(w => w.Group)
             .FirstAsync(w => w.Id == workload.Id);
 
-        return StatusCode(StatusCodes.Status201Created, MapWorkload(created));
+        return StatusCode(StatusCodes.Status201Created, MapWorkload(created, item));
     }
 
     [HttpDelete("{id:int}")]
@@ -199,19 +208,135 @@ public class WorkloadsController : ControllerBase
         return NoContent();
     }
 
-    private static WorkloadDto MapWorkload(Workload workload) => new()
+    private async Task<List<CurriculumItem>> LoadCurriculumItemsAsync(
+        IReadOnlyCollection<Workload> workloads)
     {
-        Id = workload.Id,
-        TeacherId = workload.TeacherId,
-        TeacherName = FormatTeacherName(workload.Teacher),
-        DisciplineId = workload.DisciplineId,
-        DisciplineName = workload.Discipline?.NameDiscipline ?? string.Empty,
-        CurriculumId = workload.CurriculumId,
-        CurriculumName = FormatCurriculumName(workload.Curriculum),
-        GroupId = workload.GroupId,
-        GroupName = workload.Group?.NumberGroup ?? string.Empty,
-        TotalQuantityHours = workload.TotalQuantityHours
-    };
+        var disciplineIds = workloads
+            .Where(w => w.DisciplineId.HasValue)
+            .Select(w => w.DisciplineId!.Value)
+            .Distinct()
+            .ToList();
+
+        if (disciplineIds.Count == 0)
+            return new List<CurriculumItem>();
+
+        return await _db.CurriculumItems
+            .AsNoTracking()
+            .Include(i => i.SemesterLoads)
+            .Where(i => disciplineIds.Contains(i.DisciplineId))
+            .OrderBy(i => i.Index)
+            .ThenBy(i => i.Id)
+            .ToListAsync();
+    }
+
+    private static CurriculumItem? ResolveCurriculumItem(
+        Workload workload,
+        IReadOnlyCollection<CurriculumItem> items)
+    {
+        if (!workload.DisciplineId.HasValue)
+            return null;
+
+        var candidates = items
+            .Where(i => i.DisciplineId == workload.DisciplineId.Value)
+            .ToList();
+
+        if (candidates.Count == 0)
+            return null;
+
+        if (workload.CurriculumId.HasValue)
+        {
+            return candidates.FirstOrDefault(i =>
+                i.CurriculumId == workload.CurriculumId.Value);
+        }
+
+        // Старые закрепления могли не хранить учебный план: берём строку
+        // с наибольшей рассчитанной нагрузкой, чтобы не потерять часы.
+        return candidates
+            .OrderByDescending(WorkloadHoursCalculator.GetTotalHours)
+            .ThenBy(i => i.Index)
+            .First();
+    }
+
+    private async Task<CurriculumItem?> ResolveCurriculumItemAsync(
+        int? curriculumId,
+        int disciplineId,
+        int? groupId)
+    {
+        var candidates = await _db.CurriculumItems
+            .AsNoTracking()
+            .Include(i => i.SemesterLoads)
+            .Where(i => i.DisciplineId == disciplineId)
+            .OrderBy(i => i.Index)
+            .ThenBy(i => i.Id)
+            .ToListAsync();
+
+        if (candidates.Count == 0)
+            return null;
+
+        if (curriculumId.HasValue)
+        {
+            return candidates.FirstOrDefault(i =>
+                i.CurriculumId == curriculumId.Value);
+        }
+
+        if (groupId.HasValue)
+        {
+            var group = await _db.Groups.AsNoTracking()
+                .FirstOrDefaultAsync(g => g.Id == groupId.Value);
+            if (group is not null)
+            {
+                var groupCurriculumId = await _db.Curricula.AsNoTracking()
+                    .Where(c => c.SpecializationId == group.SpecializationId &&
+                                c.Year == group.YearAdmission.Year)
+                    .OrderByDescending(c => c.Items.Count)
+                    .ThenByDescending(c => c.Id)
+                    .Select(c => (int?)c.Id)
+                    .FirstOrDefaultAsync();
+
+                if (groupCurriculumId.HasValue)
+                {
+                    var exact = candidates.FirstOrDefault(i =>
+                        i.CurriculumId == groupCurriculumId.Value);
+                    if (exact is not null)
+                        return exact;
+                }
+            }
+        }
+
+        return candidates
+            .OrderByDescending(WorkloadHoursCalculator.GetTotalHours)
+            .ThenBy(i => i.Index)
+            .First();
+    }
+
+    private static WorkloadDto MapWorkload(Workload workload, CurriculumItem? item = null)
+    {
+        var totalHours = item is not null
+            ? WorkloadHoursCalculator.GetTotalHours(item)
+            : workload.TotalQuantityHours;
+        var baseHours = item is not null
+            ? WorkloadHoursCalculator.GetBaseHours(item)
+            : workload.TotalQuantityHours ?? 0;
+
+        return new WorkloadDto
+        {
+            Id = workload.Id,
+            TeacherId = workload.TeacherId,
+            TeacherName = FormatTeacherName(workload.Teacher),
+            DisciplineId = workload.DisciplineId,
+            DisciplineName = workload.Discipline?.NameDiscipline ?? string.Empty,
+            CurriculumId = workload.CurriculumId,
+            CurriculumName = FormatCurriculumName(workload.Curriculum),
+            GroupId = workload.GroupId,
+            GroupName = workload.Group?.NumberGroup ?? string.Empty,
+            TotalQuantityHours = totalHours,
+            IsSubgrouped = item?.IsSubgrouped ?? false,
+            PracticalHours = item is not null
+                ? WorkloadHoursCalculator.GetPracticalHours(item)
+                : 0,
+            BaseHours = baseHours
+        };
+    }
 
     private static TeacherSpecializationDto MapTeacherSpecialization(
         TeacherSpecialization binding) => new()
