@@ -90,4 +90,12 @@ public interface IApiClient
     Task<List<TeacherSpecializationDto>?> GetTeacherSpecializationsAsync(int? teacherId = null);
     Task<ApiResult> CreateTeacherSpecializationAsync(TeacherSpecializationRequest request);
     Task<ApiResult> DeleteTeacherSpecializationAsync(int id);
+
+    // Сообщения преподавателей методистам.
+    Task<List<NoteRecipientDto>?> GetNoteRecipientsAsync();
+    Task<ApiResult> SendNoteAsync(int recipientId, string text);
+    Task<NoteInboxDto?> GetNoteInboxAsync();
+    Task<List<NoteDto>?> GetSentNotesAsync();
+    Task<int> GetUnreadNoteCountAsync();
+    Task<ApiResult> MarkNoteReadAsync(int id);
 }

@@ -28,6 +28,7 @@ namespace ARK_Infrastructure.Data
         public DbSet<ScheduleEntry> ScheduleEntries => Set<ScheduleEntry>();
         public DbSet<Curriculum> Curricula => Set<Curriculum>();
         public DbSet<CurriculumItem> CurriculumItems => Set<CurriculumItem>();
+        public DbSet<Note> Notes => Set<Note>();
         public DbSet<SemesterLoad> SemesterLoads => Set<SemesterLoad>();
         public DbSet<Workload> Workloads => Set<Workload>();
         public DbSet<TeacherSpecialization> TeacherSpecializations => Set<TeacherSpecialization>();
@@ -483,6 +484,37 @@ namespace ARK_Infrastructure.Data
                 entity.HasIndex(e => new { e.TeacherId, e.SpecializationId })
                       .IsUnique()
                       .HasDatabaseName("ux_teacher_specialization");
+            });
+
+            // Сообщения преподавателей методистам (таблица note уже есть
+            // в исходной схеме).
+            modelBuilder.Entity<Note>(entity =>
+            {
+                entity.ToTable("note");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_note");
+                entity.Property(e => e.SenderId).HasColumnName("sender");
+                entity.Property(e => e.RecipientId).HasColumnName("recipient");
+                entity.Property(e => e.Description).HasColumnName("description");
+                entity.Property(e => e.CreatedAt)
+                      .HasColumnName("created_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasConversion(utcDateTime);
+                entity.Property(e => e.Status).HasColumnName("status_note").HasDefaultValue(0);
+
+                entity.HasOne(e => e.Sender)
+                      .WithMany()
+                      .HasForeignKey(e => e.SenderId)
+                      .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(e => e.Recipient)
+                      .WithMany()
+                      .HasForeignKey(e => e.RecipientId)
+                      .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasIndex(e => e.RecipientId)
+                      .HasDatabaseName("idx_note_recipient");
+                entity.HasIndex(e => new { e.RecipientId, e.Status })
+                      .HasDatabaseName("idx_note_recipient_status");
             });
         }
 

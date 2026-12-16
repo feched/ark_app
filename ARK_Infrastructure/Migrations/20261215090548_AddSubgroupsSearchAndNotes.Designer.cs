@@ -316,6 +316,50 @@ namespace ARK_Infrastructure.Migrations
                     b.ToTable("lessons", (string)null);
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.Note", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_note");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<int?>("RecipientId")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipient");
+
+                    b.Property<int?>("SenderId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sender");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("status_note");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientId")
+                        .HasDatabaseName("idx_note_recipient");
+
+                    b.HasIndex("SenderId");
+
+                    b.HasIndex("RecipientId", "Status")
+                        .HasDatabaseName("idx_note_recipient_status");
+
+                    b.ToTable("note", (string)null);
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -824,6 +868,23 @@ namespace ARK_Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Corpus");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.Note", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.User", "Recipient")
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ARK_Domain.Entities.User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Recipient");
+
+                    b.Navigation("Sender");
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.ScheduleEntry", b =>
