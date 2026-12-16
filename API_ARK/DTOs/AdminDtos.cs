@@ -105,6 +105,9 @@ namespace API_ARK.DTOs
     {
         public int SemesterNumber { get; set; }
         public int Hours { get; set; }
+        public bool IsExam { get; set; }
+        public bool IsTest { get; set; }
+        public bool IsDiffTest { get; set; }
     }
 
     public class CurriculumItemRequest
@@ -114,6 +117,17 @@ namespace API_ARK.DTOs
         public string? Code { get; set; }
         public int DisciplineId { get; set; }
         public List<SemesterLoadRequest> SemesterLoads { get; set; } = new();
+
+        /// <summary>Общая нагрузка (колонка F). 0 — не передан, сохраняется текущее значение.</summary>
+        public int TotalLoad { get; set; }
+        public int IndependentWork { get; set; }
+        public int TotalClasses { get; set; }
+        public int Theory { get; set; }
+        public int Labs { get; set; }
+        public int Coursework { get; set; }
+        public int Practice { get; set; }
+        public int Consultations { get; set; }
+        public int Attestation { get; set; }
     }
 
     public class SemesterLoadDto
@@ -121,6 +135,9 @@ namespace API_ARK.DTOs
         public int Id { get; set; }
         public int SemesterNumber { get; set; }
         public int Hours { get; set; }
+        public bool IsExam { get; set; }
+        public bool IsTest { get; set; }
+        public bool IsDiffTest { get; set; }
     }
 
     public class CurriculumItemDto
@@ -131,7 +148,22 @@ namespace API_ARK.DTOs
         public int DisciplineId { get; set; }
         public string DisciplineName { get; set; } = string.Empty;
         public List<SemesterLoadDto> SemesterLoads { get; set; } = new();
-        public int TotalHours => SemesterLoads.Sum(load => load.Hours);
+
+        public int TotalLoad { get; set; }
+        public int IndependentWork { get; set; }
+        public int TotalClasses { get; set; }
+        public int Theory { get; set; }
+        public int Labs { get; set; }
+        public int Coursework { get; set; }
+        public int Practice { get; set; }
+        public int Consultations { get; set; }
+        public int Attestation { get; set; }
+
+        public int SemesterTotal => SemesterLoads.Sum(load => load.Hours);
+        public int TotalHours => TotalLoad > 0 ? TotalLoad : SemesterTotal;
+        public int ComputedTotal => SemesterTotal + IndependentWork + Consultations + Attestation;
+        public bool HasConvergenceWarning => TotalLoad > 0 && ComputedTotal != TotalLoad;
+
         public string LoadsSummary => string.Join(", ",
             SemesterLoads.OrderBy(load => load.SemesterNumber)
                          .Select(load => $"{load.SemesterNumber} сем.: {load.Hours} ч."));
@@ -161,6 +193,9 @@ namespace API_ARK.DTOs
         /// <summary>Удалить текущие строки плана перед импортом.</summary>
         public bool ReplaceExisting { get; set; } = true;
 
+        /// <summary>Итоговая нагрузка из Excel (строка «Всего»), если найдена.</summary>
+        public int? TotalLoad { get; set; }
+
         public List<CurriculumImportConfirmItem> Items { get; set; } = new();
     }
 
@@ -171,6 +206,16 @@ namespace API_ARK.DTOs
         public string? Code { get; set; }
         public string Name { get; set; } = string.Empty;
         public List<SemesterLoadRequest> SemesterLoads { get; set; } = new();
+
+        public int TotalLoad { get; set; }
+        public int IndependentWork { get; set; }
+        public int TotalClasses { get; set; }
+        public int Theory { get; set; }
+        public int Labs { get; set; }
+        public int Coursework { get; set; }
+        public int Practice { get; set; }
+        public int Consultations { get; set; }
+        public int Attestation { get; set; }
     }
 
     public class CurriculumImportConfirmResultDto

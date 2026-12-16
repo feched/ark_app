@@ -18,7 +18,7 @@ public class TeacherViewModelTests
         await vm.InitializeAsync();
 
         Assert.False(vm.HasError);
-        Assert.Equal("Елена Александровна Иванова", vm.TeacherFullName);
+        Assert.Equal("Иванова Елена Александровна", vm.TeacherFullName);
         Assert.Contains("Математика", vm.TeacherDisciplineLine);
         Assert.Contains("Информатика", vm.TeacherDisciplineLine);
         Assert.Equal(6, vm.Days.Count);
@@ -237,8 +237,8 @@ public class TeacherViewModelTests
         return new TeacherScheduleDto
         {
             TeacherId = 7,
-            TeacherName = "Е. А. Иванова",
-            TeacherFullName = "Елена Александровна Иванова",
+            TeacherName = "Иванова Е. А.",
+            TeacherFullName = "Иванова Елена Александровна",
             Disciplines = new List<string> { "Математика", "Информатика" },
             SemesterNumber = 1,
             WeekStart = "2026-12-07",

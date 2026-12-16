@@ -25,6 +25,33 @@ namespace ARK_Domain.Entities
         /// </summary>
         public string? Code { get; set; }
 
+        /// <summary>Общая нагрузка по строке плана (колонка F в Excel).</summary>
+        public int TotalLoad { get; set; }
+
+        /// <summary>Самостоятельная учебная работа (колонка G).</summary>
+        public int IndependentWork { get; set; }
+
+        /// <summary>Нагрузка во взаимодействии с преподавателем (колонка H).</summary>
+        public int TotalClasses { get; set; }
+
+        /// <summary>Теоретическое обучение (колонка I).</summary>
+        public int Theory { get; set; }
+
+        /// <summary>Лабораторные и практические занятия (колонка J).</summary>
+        public int Labs { get; set; }
+
+        /// <summary>Курсовые работы и проекты (колонка K).</summary>
+        public int Coursework { get; set; }
+
+        /// <summary>Учебная и производственная практики (колонка L).</summary>
+        public int Practice { get; set; }
+
+        /// <summary>Консультации (колонка M).</summary>
+        public int Consultations { get; set; }
+
+        /// <summary>Промежуточная аттестация (колонка N).</summary>
+        public int Attestation { get; set; }
+
         public ICollection<SemesterLoad> SemesterLoads { get; set; } = new List<SemesterLoad>();
     }
 }

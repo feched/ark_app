@@ -21,7 +21,12 @@ namespace API_ARK.Controllers
             Ok(await _db.Disciplines
                 .AsNoTracking()
                 .OrderBy(d => d.NameDiscipline)
-                .Select(d => new { d.Id, d.NameDiscipline })
+                .Select(d => new
+                {
+                    d.Id,
+                    d.NameDiscipline,
+                    CurriculumCount = _db.CurriculumItems.Count(i => i.DisciplineId == d.Id)
+                })
                 .ToListAsync());
 
         [Authorize(Roles = "Admin")]
@@ -85,24 +90,31 @@ namespace API_ARK.Controllers
             if (discipline is null)
                 return NotFound(new { message = "Дисциплина не найдена" });
 
-            var dependencies = await CountDependenciesAsync(id);
-            if (dependencies.Count > 0 && !cascade)
-                return Conflict(dependencies);
+            // Дисциплину, которая используется в учебном плане, удалять нельзя:
+            // иначе пострадает сам план. Сначала её нужно убрать из плана.
+            var items = await _db.CurriculumItems
+                .Where(i => i.DisciplineId == id)
+                .ToListAsync();
 
-            var entries = await _db.ScheduleEntries.Where(e => e.DisciplineId == id).ToListAsync();
-            _db.ScheduleEntries.RemoveRange(entries);
-
-            var items = await _db.CurriculumItems.Where(i => i.DisciplineId == id).ToListAsync();
             if (items.Count > 0)
             {
-                var itemIds = items.Select(i => i.Id).ToList();
-                var loads = await _db.SemesterLoads
-                    .Where(load => itemIds.Contains(load.CurriculumItemId))
-                    .ToListAsync();
-                _db.SemesterLoads.RemoveRange(loads);
-                _db.CurriculumItems.RemoveRange(items);
+                return Conflict(new
+                {
+                    message =
+                        $"Дисциплина «{discipline.NameDiscipline}» привязана к учебному плану " +
+                        "и не может быть удалена. Сначала удалите её из учебного плана.",
+                    curriculumItems = items.Count
+                });
             }
 
+            var entries = await _db.ScheduleEntries.Where(e => e.DisciplineId == id).ToListAsync();
+            if (entries.Count > 0 && !cascade)
+            {
+                return Conflict(DependencyHelper.Build(
+                    ("уроков в расписании", entries.Count)));
+            }
+
+            _db.ScheduleEntries.RemoveRange(entries);
             _db.Disciplines.Remove(discipline);
             await _db.SaveChangesAsync();
             return NoContent();

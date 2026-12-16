@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
@@ -17,6 +18,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     private readonly IApiClient _api;
 
     [ObservableProperty] private ObservableCollection<CurriculumDto> _curricula = new();
+    [ObservableProperty] private ObservableCollection<CurriculumDto> _selectedCurricula = new();
     [ObservableProperty] private ObservableCollection<SpecializationDto> _specializations = new();
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
 
@@ -25,6 +27,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     private CurriculumDto? _selectedCurriculum;
     [ObservableProperty] private CurriculumDetailDto? _currentDetail;
     [ObservableProperty] private ObservableCollection<CurriculumItemDto> _items = new();
+    [ObservableProperty] private ObservableCollection<CurriculumItemDto> _selectedPlanItems = new();
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedItem))]
     private CurriculumItemDto? _selectedItem;
@@ -33,6 +36,8 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     public bool HasNoCurrentDetail => CurrentDetail is null;
     public bool HasSelectedCurriculum => SelectedCurriculum is not null;
     public bool HasSelectedItem => SelectedItem is not null;
+    public bool HasSelectedCurricula => SelectedCurricula.Count > 0;
+    public bool HasSelectedPlanItems => SelectedPlanItems.Count > 0;
 
     partial void OnCurrentDetailChanged(CurriculumDetailDto? value)
     {
@@ -62,6 +67,9 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [ObservableProperty] private ObservableCollection<CurriculumImportRowEditor> _importRows = new();
     [ObservableProperty] private ObservableCollection<string> _importWarnings = new();
     [ObservableProperty] private bool _replaceExistingOnImport = true;
+    [ObservableProperty] private int _importTotalHours;
+    [ObservableProperty] private int _importSemesterTotal;
+    [ObservableProperty] private int _importRowTotalLoad;
 
     public bool HasImportRows => ImportRows.Count > 0;
     public bool HasImportWarnings => ImportWarnings.Count > 0;
@@ -76,6 +84,10 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     public string ImportSummary =>
         $"К сохранению: {ImportIncludedCount} из {ImportRows.Count}" +
         (ImportExcludedCount > 0 ? $" · исключено: {ImportExcludedCount}" : string.Empty);
+    public string ImportTotalCaption =>
+        $"Итого в Excel: {ImportTotalHours} ч. · по семестрам: {ImportSemesterTotal} ч. · " +
+        $"по колонке F: {ImportRowTotalLoad} ч.";
+    public bool HasImportTotal => ImportTotalHours > 0;
     public string ImportHint => HasImportInvalidRows
         ? "У включённых строк заполните наименование и часы или снимите «Включить»."
         : "Индекс, наименование и часы можно править двойным кликом по ячейке. Разделы и итоговые строки снимите галочкой «Включить».";
@@ -106,6 +118,15 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     partial void OnImportWarningsChanged(ObservableCollection<string> value) =>
         OnPropertyChanged(nameof(HasImportWarnings));
 
+    partial void OnImportTotalHoursChanged(int value) =>
+        OnPropertyChanged(nameof(ImportTotalCaption));
+
+    partial void OnImportSemesterTotalChanged(int value) =>
+        OnPropertyChanged(nameof(ImportTotalCaption));
+
+    partial void OnImportRowTotalLoadChanged(int value) =>
+        OnPropertyChanged(nameof(ImportTotalCaption));
+
     partial void OnImportSheetNameChanged(string value) =>
         OnPropertyChanged(nameof(ImportSheetCaption));
 
@@ -115,6 +136,8 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     public CurriculaViewModel(IApiClient api)
     {
         _api = api;
+        SelectedCurricula.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSelectedCurricula));
+        SelectedPlanItems.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSelectedPlanItems));
         _ = LoadAsync();
     }
 
@@ -218,6 +241,9 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
                     .OrderBy(row => row.RowNumber)
                     .Select(row => new CurriculumImportRowEditor(row)));
             ImportWarnings = new ObservableCollection<string>(result.Preview.Warnings);
+            ImportTotalHours = result.Preview.TotalHours;
+            ImportSemesterTotal = result.Preview.SemesterTotal;
+            ImportRowTotalLoad = result.Preview.RowTotalLoad;
             ReplaceExistingOnImport = SelectedCurriculum.ItemCount > 0;
             IsImportPreviewOpen = true;
         }
@@ -263,13 +289,10 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         {
             CurriculumId = SelectedCurriculum.Id,
             ReplaceExisting = ReplaceExistingOnImport,
-            Items = included.Select(row => new CurriculumImportConfirmItem
-            {
-                RowNumber = row.RowNumber,
-                Code = row.Index,
-                Name = row.Name.Trim(),
-                SemesterLoads = row.ToSemesterLoads()
-            }).ToList()
+            TotalLoad = ImportTotalHours > 0
+                ? ImportTotalHours
+                : included.Sum(row => row.TotalHours),
+            Items = included.Select(row => row.ToConfirmItem()).ToList()
         };
 
         IsImporting = true;
@@ -364,19 +387,43 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         }
 
         await LoadAsync();
-        SelectedCurriculum = Curricula.FirstOrDefault(c =>
-            c.SpecializationId == request.SpecializationId &&
-            c.Year == request.Year &&
-            (c.Name ?? string.Empty) == (request.Name ?? string.Empty));
+        SelectedCurriculum = Curricula
+            .Where(c => c.SpecializationId == request.SpecializationId &&
+                        c.Year == request.Year)
+            .OrderByDescending(c => c.Id)
+            .FirstOrDefault();
     }
 
     [RelayCommand]
     private async Task DeletePlanAsync()
     {
-        if (SelectedCurriculum is null)
+        var targets = SelectedCurricula.Count > 0
+            ? SelectedCurricula.ToList()
+            : SelectedCurriculum is null
+                ? new List<CurriculumDto>()
+                : new List<CurriculumDto> { SelectedCurriculum };
+
+        if (targets.Count == 0)
             return;
 
-        var curriculum = SelectedCurriculum;
+        if (targets.Count > 1)
+        {
+            await RequestDeleteManyAsync(
+                "Учебные планы",
+                targets.Select(curriculum => curriculum.DisplayName).ToList(),
+                async () =>
+                {
+                    CurrentDetail = null;
+                    Items = new ObservableCollection<CurriculumItemDto>();
+                    return await DeleteManyAsync(
+                        targets.Select(curriculum => (curriculum.Id, curriculum.DisplayName)).ToList(),
+                        id => _api.DeleteAsync("curricula", id, cascade: true),
+                        LoadAsync);
+                });
+            return;
+        }
+
+        var curriculum = targets[0];
         await RequestDeleteAsync(
             "Учебный план",
             curriculum.DisplayName,
@@ -481,12 +528,34 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task DeleteItemAsync()
     {
-        if (SelectedItem is null || SelectedCurriculum is null)
+        if (SelectedCurriculum is null)
             return;
 
-        var item = SelectedItem;
+        var targets = SelectedPlanItems.Count > 0
+            ? SelectedPlanItems.ToList()
+            : SelectedItem is null
+                ? new List<CurriculumItemDto>()
+                : new List<CurriculumItemDto> { SelectedItem };
+
+        if (targets.Count == 0)
+            return;
+
         var planId = SelectedCurriculum.Id;
-        var result = await _api.DeleteCurriculumItemAsync(item.Id);
+
+        if (targets.Count > 1)
+        {
+            await RequestDeleteManyAsync(
+                "Дисциплины плана",
+                targets.Select(item => $"{item.DisplayIndex} {item.DisciplineName}").ToList(),
+                () => DeleteManyAsync(
+                    targets.Select(item => (item.Id, item.DisciplineName)).ToList(),
+                    id => _api.DeleteCurriculumItemAsync(id),
+                    () => ReloadWithSelectionAsync(planId)));
+            return;
+        }
+
+        var itemToDelete = targets[0];
+        var result = await _api.DeleteCurriculumItemAsync(itemToDelete.Id);
 
         if (!result.Success)
         {

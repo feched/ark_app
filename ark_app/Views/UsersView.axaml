@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ark_app.ViewModels"
              xmlns:views="using:ark_app.Views"
+             xmlns:controls="using:ark_app.Controls"
              x:Class="ark_app.Views.UsersView"
              x:DataType="vm:UsersViewModel">
 
@@ -18,7 +19,8 @@
                             VerticalAlignment="Center">
                     <Button Classes="primary" Content="Добавить" Command="{Binding AddCommand}" />
                     <Button Classes="secondary" Content="Изменить" Command="{Binding EditCommand}" />
-                    <Button Classes="secondary" Content="Удалить" Command="{Binding DeleteCommand}" />
+                    <Button Classes="secondary" Content="Удалить" Command="{Binding DeleteCommand}"
+                            IsEnabled="{Binding HasSelectedUsers}" />
                     <Button Classes="secondary" Content="Обновить" Command="{Binding LoadCommand}" />
                 </StackPanel>
             </Grid>
@@ -30,8 +32,10 @@
             </Border>
 
             <Border Grid.Row="2" Classes="card" ClipToBounds="True">
-                <DataGrid ItemsSource="{Binding Users}"
+                <controls:MultiSelectDataGrid ItemsSource="{Binding Users}"
                           SelectedItem="{Binding SelectedUser, Mode=TwoWay}"
+                          SelectedItemsList="{Binding SelectedUsers}"
+                          SelectionMode="Extended"
                           IsReadOnly="True" AutoGenerateColumns="False"
                           CanUserResizeColumns="True" GridLinesVisibility="Horizontal">
                     <DataGrid.Columns>
@@ -43,7 +47,7 @@
                                             Binding="{Binding CreatedAt, StringFormat={}{0:dd.MM.yyyy}}"
                                             Width="*" />
                     </DataGrid.Columns>
-                </DataGrid>
+                </controls:MultiSelectDataGrid>
             </Border>
         </Grid>
 

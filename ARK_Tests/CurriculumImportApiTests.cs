@@ -142,7 +142,14 @@ public class CurriculumImportApiTests
             $"api/curricula/{curriculumId}");
         Assert.NotNull(detail);
         Assert.Equal(52, detail!.Items.Count);
-        Assert.Equal(5508, detail.TotalHours);
+        Assert.Equal(5940, detail.TotalHours);
+
+        var russian = detail.Items.Single(item => item.Code == "ОУД.01");
+        Assert.Equal(78, russian.TotalLoad);
+        Assert.Equal(78, russian.TotalHours);
+        Assert.Equal(72, russian.SemesterTotal);
+        Assert.Equal(6, russian.Attestation);
+        Assert.True(russian.SemesterLoads.Single(load => load.SemesterNumber == 2).IsExam);
     }
 
     private static async Task<int> CreateCurriculumAsync(HttpClient client)
@@ -186,10 +193,22 @@ public class CurriculumImportApiTests
                 RowNumber = row.RowNumber,
                 Code = row.Index,
                 Name = row.Name,
+                TotalLoad = row.TotalLoad,
+                IndependentWork = row.IndependentWork,
+                TotalClasses = row.TotalClasses,
+                Theory = row.Theory,
+                Labs = row.Labs,
+                Coursework = row.Coursework,
+                Practice = row.Practice,
+                Consultations = row.Consultations,
+                Attestation = row.Attestation,
                 SemesterLoads = row.SemesterHours.Select(load => new
                 {
                     load.SemesterNumber,
-                    load.Hours
+                    load.Hours,
+                    load.IsExam,
+                    load.IsTest,
+                    load.IsDiffTest
                 })
             });
 
@@ -197,6 +216,7 @@ public class CurriculumImportApiTests
         {
             CurriculumId = curriculumId,
             ReplaceExisting = replaceExisting,
+            TotalLoad = preview.TotalHours > 0 ? preview.TotalHours : (int?)null,
             Items = items
         });
     }

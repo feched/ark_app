@@ -14,5 +14,14 @@ namespace ARK_Domain.Entities
         public int SemesterNumber { get; set; }
 
         public int Hours { get; set; }
+
+        /// <summary>В семестре есть экзамен.</summary>
+        public bool IsExam { get; set; }
+
+        /// <summary>В семестре есть зачёт.</summary>
+        public bool IsTest { get; set; }
+
+        /// <summary>В семестре есть дифференцированный зачёт.</summary>
+        public bool IsDiffTest { get; set; }
     }
 }

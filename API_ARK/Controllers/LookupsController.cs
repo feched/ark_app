@@ -48,13 +48,76 @@ public class LookupsController : ControllerBase
         }));
     }
 
-    /// <summary>Преподаватели для редактора расписания.</summary>
+    /// <summary>
+    /// Преподаватели для редактора расписания. Если передан
+    /// <paramref name="disciplineId"/>, возвращаются преподаватели,
+    /// закреплённые за этой дисциплиной, а также преподаватели без
+    /// настроенной нагрузки — чтобы расписание можно было заполнить до
+    /// настройки нагрузки. Преподаватель, закреплённый за другими
+    /// дисциплинами, в список не попадает.
+    /// Если передан <paramref name="groupId"/>, аналогично учитываются
+    /// закреплённые за преподавателем специальности.
+    /// </summary>
     [HttpGet("teachers")]
-    public async Task<IActionResult> GetTeachers()
+    public async Task<IActionResult> GetTeachers(
+        [FromQuery] int? disciplineId,
+        [FromQuery] int? groupId)
     {
-        var teachers = await _db.Users
+        var query = _db.Users
             .AsNoTracking()
-            .Where(u => u.Role != null && u.Role.NameRole == "Teacher")
+            .Where(u => u.Role != null && u.Role.NameRole == "Teacher");
+
+        if (disciplineId.HasValue)
+        {
+            var boundTeacherIds = await _db.Workloads
+                .AsNoTracking()
+                .Where(w => w.DisciplineId == disciplineId.Value && w.TeacherId != null)
+                .Select(w => w.TeacherId!.Value)
+                .Distinct()
+                .ToListAsync();
+
+            var teachersWithAnyWorkload = await _db.Workloads
+                .AsNoTracking()
+                .Where(w => w.TeacherId != null)
+                .Select(w => w.TeacherId!.Value)
+                .Distinct()
+                .ToListAsync();
+
+            query = query.Where(u =>
+                boundTeacherIds.Contains(u.Id) ||
+                !teachersWithAnyWorkload.Contains(u.Id));
+        }
+
+        if (groupId.HasValue)
+        {
+            var specializationId = await _db.Groups
+                .AsNoTracking()
+                .Where(g => g.Id == groupId.Value)
+                .Select(g => (int?)g.SpecializationId)
+                .FirstOrDefaultAsync();
+
+            if (specializationId.HasValue)
+            {
+                var boundTeacherIds = await _db.TeacherSpecializations
+                    .AsNoTracking()
+                    .Where(ts => ts.SpecializationId == specializationId.Value)
+                    .Select(ts => ts.TeacherId)
+                    .Distinct()
+                    .ToListAsync();
+
+                var teachersWithAnySpecialization = await _db.TeacherSpecializations
+                    .AsNoTracking()
+                    .Select(ts => ts.TeacherId)
+                    .Distinct()
+                    .ToListAsync();
+
+                query = query.Where(u =>
+                    boundTeacherIds.Contains(u.Id) ||
+                    !teachersWithAnySpecialization.Contains(u.Id));
+            }
+        }
+
+        var teachers = await query
             .OrderBy(u => u.LastName)
             .ThenBy(u => u.FirstName)
             .ToListAsync();
@@ -99,7 +162,8 @@ public class LookupsController : ControllerBase
             .Where(part => !string.IsNullOrWhiteSpace(part))
             .Select(part => $"{char.ToUpperInvariant(part![0])}."));
 
-        var name = $"{initials} {user.LastName}".Trim();
+        // Сначала фамилия, затем инициалы: «Иванова Е. А.».
+        var name = $"{user.LastName} {initials}".Trim();
         return string.IsNullOrWhiteSpace(name) ? user.Login : name;
     }
 }

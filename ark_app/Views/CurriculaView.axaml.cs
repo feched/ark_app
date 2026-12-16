@@ -141,6 +141,14 @@ public partial class CurriculaView : UserControl
             return;
         }
 
+        // Сумма семестров и видов нагрузки не сходится с итогом Excel.
+        if (row.HasConvergenceWarning)
+        {
+            container.Background = UnrecognizedRowBrush;
+            container.Foreground = UnrecognizedTextBrush;
+            return;
+        }
+
         if (!row.WasRecognized)
         {
             container.Background = EditedRowBrush;

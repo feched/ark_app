@@ -16,6 +16,11 @@ public static class CabinetNumberInput
         if (string.IsNullOrEmpty(value))
             return string.Empty;
 
-        return new string(value.Where(IsAllowed).ToArray());
+        var normalized = value
+            .Replace('–', '-')
+            .Replace('—', '-')
+            .Replace('−', '-');
+
+        return new string(normalized.Where(IsAllowed).ToArray());
     }
 }

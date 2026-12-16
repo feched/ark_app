@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace ark_app.Models;
@@ -18,6 +19,7 @@ public class ScheduleLessonDto
 public class ScheduleEntryDto
 {
     public int Id { get; set; }
+    public string Date { get; set; } = string.Empty;
     public int DayOfWeek { get; set; }
     public int LessonId { get; set; }
     public int LessonNumber { get; set; }
@@ -114,6 +116,7 @@ public class TeacherScheduleDto
 
 public class ScheduleEntryRequest
 {
+    public DateOnly Date { get; set; }
     public int DayOfWeek { get; set; }
     public int LessonId { get; set; }
     public int GroupId { get; set; }
@@ -185,6 +188,7 @@ public class ScheduleSaveResult
 /// <summary>Урок, предложенный генератором черновика.</summary>
 public class GeneratedLessonDto
 {
+    public DateOnly Date { get; set; }
     public int DayOfWeek { get; set; }
     public int LessonId { get; set; }
     public int LessonNumber { get; set; }
@@ -212,7 +216,20 @@ public class GeneratedLessonDto
     };
 
     public string PreviewText =>
-        $"{DayName}, {LessonNumber} урок — {Discipline}, ауд. {Cabinet}";
+        $"{DateName}, {LessonNumber} урок — {Discipline}, ауд. {Cabinet}";
+
+    private string DateName
+    {
+        get
+        {
+            if (Date == default)
+                return DayName;
+
+            var culture = CultureInfo.GetCultureInfo("ru-RU");
+            var text = Date.ToString("dddd, d MMMM yyyy", culture);
+            return char.ToUpper(text[0], culture) + text[1..];
+        }
+    }
 
     public string DetailsText =>
         string.IsNullOrWhiteSpace(Teacher) ? TimeRange : $"{TimeRange} · {Teacher}";

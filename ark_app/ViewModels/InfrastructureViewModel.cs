@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
@@ -14,8 +15,11 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
     private readonly IApiClient _api;
 
     [ObservableProperty] private ObservableCollection<BuildingDto> _buildings = new();
+    [ObservableProperty] private ObservableCollection<BuildingDto> _selectedBuildings = new();
     [ObservableProperty] private ObservableCollection<CabinetDto> _cabinets = new();
+    [ObservableProperty] private ObservableCollection<CabinetDto> _selectedCabinets = new();
     [ObservableProperty] private ObservableCollection<LessonTimeDto> _lessons = new();
+    [ObservableProperty] private ObservableCollection<LessonTimeDto> _selectedLessons = new();
     [ObservableProperty] private ObservableCollection<CabinetTypeDto> _cabinetTypes = new();
 
     // Корпуса
@@ -51,10 +55,16 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
     public bool HasSelectedBuilding => SelectedBuilding is not null;
     public bool HasSelectedCabinet => SelectedCabinet is not null;
     public bool HasSelectedLesson => SelectedLesson is not null;
+    public bool HasSelectedBuildings => SelectedBuildings.Count > 0;
+    public bool HasSelectedCabinets => SelectedCabinets.Count > 0;
+    public bool HasSelectedLessons => SelectedLessons.Count > 0;
 
     public InfrastructureViewModel(IApiClient api)
     {
         _api = api;
+        SelectedBuildings.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSelectedBuildings));
+        SelectedCabinets.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSelectedCabinets));
+        SelectedLessons.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSelectedLessons));
         _ = LoadAsync();
     }
 
@@ -163,10 +173,28 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task DeleteBuildingAsync()
     {
-        if (SelectedBuilding is null)
+        var targets = SelectedBuildings.Count > 0
+            ? SelectedBuildings.ToList()
+            : SelectedBuilding is null
+                ? new List<BuildingDto>()
+                : new List<BuildingDto> { SelectedBuilding };
+
+        if (targets.Count == 0)
             return;
 
-        var building = SelectedBuilding;
+        if (targets.Count > 1)
+        {
+            await RequestDeleteManyAsync(
+                "Корпуса",
+                targets.Select(building => building.NameCorpus).ToList(),
+                () => DeleteManyAsync(
+                    targets.Select(building => (building.Id, building.NameCorpus)).ToList(),
+                    id => _api.DeleteAsync("buildings", id, cascade: true),
+                    LoadAsync));
+            return;
+        }
+
+        var building = targets[0];
         await RequestDeleteAsync(
             "Корпус",
             building.NameCorpus,
@@ -243,10 +271,28 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task DeleteCabinetAsync()
     {
-        if (SelectedCabinet is null)
+        var targets = SelectedCabinets.Count > 0
+            ? SelectedCabinets.ToList()
+            : SelectedCabinet is null
+                ? new List<CabinetDto>()
+                : new List<CabinetDto> { SelectedCabinet };
+
+        if (targets.Count == 0)
             return;
 
-        var cabinet = SelectedCabinet;
+        if (targets.Count > 1)
+        {
+            await RequestDeleteManyAsync(
+                "Кабинеты",
+                targets.Select(cabinet => $"№ {cabinet.NumCab}").ToList(),
+                () => DeleteManyAsync(
+                    targets.Select(cabinet => (cabinet.Id, $"№ {cabinet.NumCab}")).ToList(),
+                    id => _api.DeleteAsync("cabinets", id, cascade: true),
+                    LoadAsync));
+            return;
+        }
+
+        var cabinet = targets[0];
         await RequestDeleteAsync(
             "Кабинет",
             $"№ {cabinet.NumCab}",
@@ -331,10 +377,28 @@ public partial class InfrastructureViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task DeleteLessonAsync()
     {
-        if (SelectedLesson is null)
+        var targets = SelectedLessons.Count > 0
+            ? SelectedLessons.ToList()
+            : SelectedLesson is null
+                ? new List<LessonTimeDto>()
+                : new List<LessonTimeDto> { SelectedLesson };
+
+        if (targets.Count == 0)
             return;
 
-        var lesson = SelectedLesson;
+        if (targets.Count > 1)
+        {
+            await RequestDeleteManyAsync(
+                "Звонки",
+                targets.Select(lesson => $"Урок {lesson.NumberLesson}").ToList(),
+                () => DeleteManyAsync(
+                    targets.Select(lesson => (lesson.Id, $"Урок {lesson.NumberLesson}")).ToList(),
+                    id => _api.DeleteAsync("lessontimes", id, cascade: true),
+                    LoadAsync));
+            return;
+        }
+
+        var lesson = targets[0];
         await RequestDeleteAsync(
             "Звонок",
             $"Урок {lesson.NumberLesson} ({lesson.TimeStart}–{lesson.TimeEnd})",

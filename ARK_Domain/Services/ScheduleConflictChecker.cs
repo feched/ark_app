@@ -22,7 +22,7 @@ public static class ScheduleConflictChecker
 {
     public static IReadOnlyList<ScheduleConflict> FindConflicts(
         int? currentEntryId,
-        int dayOfWeek,
+        DateOnly date,
         int lessonId,
         int groupId,
         int teacherId,
@@ -36,7 +36,7 @@ public static class ScheduleConflictChecker
             if (currentEntryId.HasValue && entry.Id == currentEntryId.Value)
                 continue;
 
-            if (entry.DayOfWeek != dayOfWeek || entry.LessonId != lessonId)
+            if (entry.Date != date || entry.LessonId != lessonId)
                 continue;
 
             if (entry.GroupId == groupId)

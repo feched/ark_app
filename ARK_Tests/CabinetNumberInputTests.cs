@@ -1,9 +1,13 @@
+using ark_app.Services;
 using ark_app.ViewModels;
 using NSubstitute;
-using ark_app.Services;
 
 namespace ARK_Tests;
 
+/// <summary>
+/// Номера кабинетов бывают не только числовыми: «2-4», «12а», «1/2».
+/// Поле ввода не должно вычищать тире и буквы.
+/// </summary>
 public class CabinetNumberInputTests
 {
     [Theory]
@@ -11,6 +15,7 @@ public class CabinetNumberInputTests
     [InlineData("204а", "204а")]
     [InlineData("12 / 3", "12 / 3")]
     [InlineData("каб. № 2-4", "каб. № 2-4")]
+    [InlineData("2–4", "2-4")]
     [InlineData("2#4", "24")]
     [InlineData("", "")]
     public void Sanitize_KeepsLettersDigitsAndSeparators(string input, string expected)
@@ -18,25 +23,31 @@ public class CabinetNumberInputTests
         Assert.Equal(expected, CabinetNumberInput.Sanitize(input));
     }
 
-    [Fact]
-    public void CabinetsViewModel_KeepsHyphenInNumber()
+    [Theory]
+    [InlineData("2-4", "2-4")]
+    [InlineData("2–4", "2-4")]
+    [InlineData("12а", "12а")]
+    [InlineData("1/2", "1/2")]
+    [InlineData("305", "305")]
+    public void InfrastructureEditor_KeepsDashAndLetters(string input, string expected)
     {
-        var api = Substitute.For<IApiClient>();
-        var viewModel = new CabinetsViewModel(api);
+        var vm = new InfrastructureViewModel(Substitute.For<IApiClient>());
 
-        viewModel.NewNumCab = "2-4";
+        vm.CabinetNumber = input;
 
-        Assert.Equal("2-4", viewModel.NewNumCab);
+        Assert.Equal(expected, vm.CabinetNumber);
     }
 
-    [Fact]
-    public void InfrastructureViewModel_KeepsHyphenInNumber()
+    [Theory]
+    [InlineData("2-4", "2-4")]
+    [InlineData("2–4", "2-4")]
+    [InlineData("12а", "12а")]
+    public void CabinetsPage_KeepsDashAndLetters(string input, string expected)
     {
-        var api = Substitute.For<IApiClient>();
-        var viewModel = new InfrastructureViewModel(api);
+        var vm = new CabinetsViewModel(Substitute.For<IApiClient>());
 
-        viewModel.CabinetNumber = "2-4";
+        vm.NewNumCab = input;
 
-        Assert.Equal("2-4", viewModel.CabinetNumber);
+        Assert.Equal(expected, vm.NewNumCab);
     }
 }
