@@ -535,6 +535,110 @@ public class ScheduleApiTests
         Assert.Equal(HttpStatusCode.NotFound, repeat.StatusCode);
     }
 
+    [Fact]
+    public async Task CreateEntry_ForParallelSubgroupsOfSameGroup_Succeeds()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var (subgroup1, subgroup2) = await ScheduleTestData.AddSubgroupsAsync(factory, seed.Group1Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var first = Request(seed, day: 3, group: seed.Group1Id);
+        first.SubgroupId = subgroup1;
+
+        var second = Request(seed, day: 3, group: seed.Group1Id);
+        second.SubgroupId = subgroup2;
+        second.TeacherId = seed.Teacher2Id;
+        second.CabinetId = seed.Cabinet2Id;
+
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("api/schedule", first)).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Created,
+            (await client.PostAsJsonAsync("api/schedule", second)).StatusCode);
+
+        var schedule = await client.GetFromJsonAsync<GroupScheduleDto>(
+            $"api/schedule/group/{seed.Group1Id}?date={Wednesday}");
+        var entries = schedule!.Days.Single(d => d.DayOfWeek == 3).Entries;
+
+        Assert.Equal(2, entries.Count);
+        Assert.Contains(entries, e => e.SubgroupId == subgroup1 && e.SubgroupNumber == "1");
+        Assert.Contains(entries, e => e.SubgroupId == subgroup2 && e.SubgroupNumber == "2");
+    }
+
+    [Fact]
+    public async Task CreateEntry_ForSubgroupWhenWholeGroupIsBusy_ReturnsConflict()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var (subgroup1, _) = await ScheduleTestData.AddSubgroupsAsync(factory, seed.Group1Id);
+
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 3, group: seed.Group1Id);
+        request.SubgroupId = subgroup1;
+        request.TeacherId = seed.Teacher2Id;
+        request.CabinetId = seed.Cabinet2Id;
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleConflictResponse>();
+        Assert.NotNull(body);
+        Assert.Contains(body!.Conflicts, c => c.Type == "group");
+    }
+
+    [Fact]
+    public async Task CreateEntry_ForWholeGroupWhenSubgroupIsBusy_ReturnsConflict()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var (subgroup1, _) = await ScheduleTestData.AddSubgroupsAsync(factory, seed.Group1Id);
+
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id,
+            subgroupId: subgroup1);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 3, group: seed.Group1Id);
+        request.TeacherId = seed.Teacher2Id;
+        request.CabinetId = seed.Cabinet2Id;
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleConflictResponse>();
+        Assert.NotNull(body);
+        Assert.Contains(body!.Conflicts, c => c.Type == "group");
+    }
+
+    [Fact]
+    public async Task CreateEntry_ForSubgroupOfAnotherGroup_ReturnsBadRequest()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var (foreignSubgroup, _) = await ScheduleTestData.AddSubgroupsAsync(factory, seed.Group2Id);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 3, group: seed.Group1Id);
+        request.SubgroupId = foreignSubgroup;
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await ApiTestHelpers.ReadJsonAsync(response);
+        Assert.Contains("другой группе", body.GetProperty("message").GetString());
+    }
+
     private static async Task<HttpClient> MethodistClientAsync(ApiFactory factory)
     {
         var client = ApiTestHelpers.CreateClient(factory);
