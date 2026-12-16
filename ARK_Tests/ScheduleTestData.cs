@@ -113,7 +113,9 @@ public static class ScheduleTestData
         int disciplineId,
         int year,
         int semester,
-        int hours)
+        int hours,
+        int labs = 0,
+        bool isSubgrouped = false)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -129,7 +131,9 @@ public static class ScheduleTestData
         var item = new CurriculumItem
         {
             DisciplineId = disciplineId,
-            Index = 1
+            Index = 1,
+            Labs = labs,
+            IsSubgrouped = isSubgrouped
         };
         item.SemesterLoads.Add(new SemesterLoad
         {
