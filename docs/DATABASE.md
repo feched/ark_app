@@ -132,6 +132,8 @@ erDiagram
         int curriculum FK
         int discipline FK
         int idx
+        bool is_subgrouped
+        int labs
     }
     semester_load {
         int id_semester_load PK
@@ -174,6 +176,8 @@ erDiagram
 | `AddAdminArea` | Идемпотентно превращает legacy `curriculum` в заголовок плана, создаёт `curriculum_item` и `semester_load` |
 | `AddAdminRefinements` | Идемпотентно создаёт/дополняет `subgroup`, добавляет FK на `group_` и уникальный индекс `(group_, num_subgroup)` |
 | `AddScheduleSemester` | Идемпотентно добавляет `schedule_entry.semester_number`, пересоздаёт уникальный индекс слота с учётом семестра и индекс для подсчёта часов |
+| `AddSubgroupsSearchAndNotes` | Добавляет `schedule_entry.subgroup` (FK на `subgroup`), признак подгрупп строки плана и таблицу `note`, перестраивает уникальный индекс слота для параллельных подгрупп |
+| `AddIsSubgroupedToCurriculumItem` | Переименовывает `curriculum_item.is_split_into_subgroups` в `is_subgrouped` (свойство `CurriculumItem.IsSubgrouped`) |
 
 > **Важно:** миграция `AddUserSessions` рассчитана и на чистую базу, и на базу с уже существующими таблицами `users`/`roles` из исходной схемы. На чистой базе после `dotnet ef database update` таблицы аутентификации уже существуют, но пусты. Демонстрационные пользователи создаются скриптом `scripts/seed_demo_users.sql`.
 
@@ -223,6 +227,13 @@ erDiagram
 - Миграция `AddScheduleSemester` идемпотентна: добавляет колонку и индексы, не удаляя данные.
 - Генератор черновика M6 не меняет схему: он читает план, уроки, звонки, преподавателей и аудитории, а результат сохраняет обычными строками `schedule_entry`.
 - Кабинет преподавателя M7 тоже не меняет схему: личное расписание собирается из `schedule_entry`, `lessons`, `group_`, `cabinet` и `discipline`. Статистика пар и часов считается на клиенте из времени звонков и не хранится.
+
+### 2.7. Подгруппы в плане и нагрузка M12–M13
+
+- `curriculum_item.is_subgrouped` (`CurriculumItem.IsSubgrouped`, boolean, default `false`) — дисциплина делится на подгруппы. Миграция `AddSubgroupsSearchAndNotes` создала колонку как `is_split_into_subgroups`, миграция `AddIsSubgroupedToCurriculumItem` переименовала её в `is_subgrouped` без потери данных. Вместе с признаком в строке плана хранятся часы `labs` (лабораторные и практические, колонка J Excel) и остальная раскладка нагрузки.
+- `schedule_entry.subgroup` — необязательная ссылка на `subgroup`. `NULL` означает урок всей группы. Уникальный индекс слота `(date_, lesson, group_, subgroup, semester_number)` допускает параллельные уроки разных подгрупп в одном слоте; отдельный частичный индекс `ux_schedule_entry_group_slot_whole` запрещает две пары всей группы в одном слоте. Урок всей группы конфликтует с любой подгруппой своей группы (проверка в `ScheduleConflictChecker`).
+- `workload` — закрепление дисциплины учебного плана за преподавателем (`users`, `discipline`, `curriculum`, `group_`, `subgroup`, `total_quantity_hours`). Часы в API рассчитываются из строки плана: при `is_subgrouped = true` лабораторные/практические часы (`labs`) удваиваются, итог = базовая нагрузка + `labs` (например, 30 ч. → 60 ч.); при `is_subgrouped = false` итог не меняется. В `total_quantity_hours` при создании сохраняется рассчитанное значение, а `GET /api/workloads` и `GET /api/teacher/{id}/disciplines` возвращают актуальный расчёт и маркер «по подгруппам».
+- `teacher_specialization` — допуск преподавателя к специальностям; ограничивает выбор преподавателя для групп других специальностей.
 
 ## 3. Целевая схема
 
