@@ -177,6 +177,12 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("idx");
 
+                    b.Property<bool>("IsSplitIntoSubgroups")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_split_into_subgroups");
+
                     b.Property<int>("Labs")
                         .HasColumnType("integer")
                         .HasColumnName("labs");
@@ -375,6 +381,10 @@ namespace ARK_Infrastructure.Migrations
                         .HasDefaultValue(1)
                         .HasColumnName("semester_number");
 
+                    b.Property<int?>("SubgroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("subgroup");
+
                     b.Property<int>("TeacherId")
                         .HasColumnType("integer")
                         .HasColumnName("teacher");
@@ -391,6 +401,8 @@ namespace ARK_Infrastructure.Migrations
 
                     b.HasIndex("LessonId");
 
+                    b.HasIndex("SubgroupId");
+
                     b.HasIndex("TeacherId");
 
                     b.HasIndex("Date", "LessonId", "CabinetId")
@@ -402,7 +414,7 @@ namespace ARK_Infrastructure.Migrations
                     b.HasIndex("GroupId", "DisciplineId", "SemesterNumber")
                         .HasDatabaseName("idx_schedule_entry_group_discipline_semester");
 
-                    b.HasIndex("Date", "LessonId", "GroupId", "SemesterNumber")
+                    b.HasIndex("Date", "LessonId", "GroupId", "SubgroupId", "SemesterNumber")
                         .IsUnique()
                         .HasDatabaseName("ux_schedule_entry_group_slot");
 
@@ -837,6 +849,11 @@ namespace ARK_Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ARK_Domain.Entities.Subgroup", "Subgroup")
+                        .WithMany()
+                        .HasForeignKey("SubgroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ARK_Domain.Entities.User", "Teacher")
                         .WithMany()
                         .HasForeignKey("TeacherId")
@@ -850,6 +867,8 @@ namespace ARK_Infrastructure.Migrations
                     b.Navigation("Group");
 
                     b.Navigation("Lesson");
+
+                    b.Navigation("Subgroup");
 
                     b.Navigation("Teacher");
                 });

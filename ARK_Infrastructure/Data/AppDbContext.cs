@@ -263,6 +263,7 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.DayOfWeek).HasColumnName("day_of_week").IsRequired();
                 entity.Property(e => e.LessonId).HasColumnName("lesson").IsRequired();
                 entity.Property(e => e.GroupId).HasColumnName("group_").IsRequired();
+                entity.Property(e => e.SubgroupId).HasColumnName("subgroup");
                 entity.Property(e => e.TeacherId).HasColumnName("teacher").IsRequired();
                 entity.Property(e => e.CabinetId).HasColumnName("cabinet").IsRequired();
                 entity.Property(e => e.DisciplineId).HasColumnName("discipline").IsRequired();
@@ -288,6 +289,10 @@ namespace ARK_Infrastructure.Data
                       .WithMany()
                       .HasForeignKey(e => e.GroupId)
                       .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Subgroup)
+                      .WithMany()
+                      .HasForeignKey(e => e.SubgroupId)
+                      .OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(e => e.Teacher)
                       .WithMany()
                       .HasForeignKey(e => e.TeacherId)
@@ -301,8 +306,17 @@ namespace ARK_Infrastructure.Data
                       .HasForeignKey(e => e.DisciplineId)
                       .OnDelete(DeleteBehavior.Restrict);
 
-                // Одна группа не может иметь два урока в одном слоте даты.
-                entity.HasIndex(e => new { e.Date, e.LessonId, e.GroupId, e.SemesterNumber })
+                // В одном слоте у группы может быть один урок для всей группы
+                // или по одному уроку на каждую подгруппу. Уникальность с
+                // подгруппой в ключе разрешает параллельные занятия подгрупп.
+                entity.HasIndex(e => new
+                      {
+                          e.Date,
+                          e.LessonId,
+                          e.GroupId,
+                          e.SubgroupId,
+                          e.SemesterNumber
+                      })
                       .IsUnique()
                       .HasDatabaseName("ux_schedule_entry_group_slot");
                 // Индексы для быстрой проверки накладок преподавателя и кабинета.
@@ -352,6 +366,9 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.Code)
                       .HasColumnName("code")
                       .HasMaxLength(32);
+                entity.Property(e => e.IsSplitIntoSubgroups)
+                      .HasColumnName("is_split_into_subgroups")
+                      .HasDefaultValue(false);
                 entity.Property(e => e.TotalLoad).HasColumnName("total_load");
                 entity.Property(e => e.IndependentWork).HasColumnName("independent_work");
                 entity.Property(e => e.TotalClasses).HasColumnName("total_classes");

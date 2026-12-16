@@ -33,9 +33,17 @@ public class ScheduleEntryDto
     public string Cabinet { get; set; } = string.Empty;
     public int GroupId { get; set; }
     public string GroupNumber { get; set; } = string.Empty;
+    public int? SubgroupId { get; set; }
+    public string SubgroupNumber { get; set; } = string.Empty;
     public string CorpusName { get; set; } = string.Empty;
     public int SemesterNumber { get; set; }
     public bool IsReplacement { get; set; }
+
+    public bool HasSubgroup => SubgroupId.HasValue;
+    public string SubgroupLabel => HasSubgroup ? $"(Подгруппа {SubgroupNumber})" : string.Empty;
+    public string DisciplineWithSubgroup => HasSubgroup
+        ? $"{Discipline} {SubgroupLabel}"
+        : Discipline;
 
     public string CabinetLabel => string.IsNullOrWhiteSpace(Cabinet) ? string.Empty : $"Ауд. {Cabinet}";
 }
@@ -120,6 +128,7 @@ public class ScheduleEntryRequest
     public int DayOfWeek { get; set; }
     public int LessonId { get; set; }
     public int GroupId { get; set; }
+    public int? SubgroupId { get; set; }
     public int TeacherId { get; set; }
     public int CabinetId { get; set; }
     public int DisciplineId { get; set; }
@@ -138,12 +147,15 @@ public class RemainingHoursDto
     public int LessonsScheduled { get; set; }
     public int LessonsRemaining { get; set; }
     public int HoursPerLesson { get; set; }
+    public bool IsSplitIntoSubgroups { get; set; }
 }
 
 public class ScheduleCurriculumDisciplineDto
 {
     public int DisciplineId { get; set; }
     public string DisciplineName { get; set; } = string.Empty;
+    public string? Code { get; set; }
+    public bool IsSplitIntoSubgroups { get; set; }
     public int Planned { get; set; }
     public int Scheduled { get; set; }
     public int Remaining { get; set; }

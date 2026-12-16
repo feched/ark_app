@@ -19,6 +19,9 @@ namespace ark_app.Models
         public int Id { get; set; }
         public string NameDiscipline { get; set; } = string.Empty;
 
+        /// <summary>Дисциплина делится на подгруппы.</summary>
+        public bool IsSplitIntoSubgroups { get; set; }
+
         /// <summary>Сколько строк учебных планов ссылается на дисциплину.</summary>
         public int CurriculumCount { get; set; }
 
@@ -27,6 +30,8 @@ namespace ark_app.Models
         public string CurriculumLabel => IsLinkedToCurriculum
             ? $"Привязана к учебному плану ({CurriculumCount})"
             : "—";
+
+        public string SplitLabel => IsSplitIntoSubgroups ? "Делится на подгруппы" : string.Empty;
     }
 
 }
