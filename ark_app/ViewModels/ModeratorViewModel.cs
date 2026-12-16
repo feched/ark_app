@@ -46,6 +46,9 @@ public partial class ModeratorViewModel : ObservableObject
     private void ShowCabinets() => SetPage(new CabinetsViewModel(_api), "Кабинеты");
 
     [RelayCommand]
+    private void ShowWorkload() => SetPage(new WorkloadViewModel(_api), "Нагрузка");
+
+    [RelayCommand]
     private void ShowSchedule() => SetPage(new ScheduleEditorViewModel(_api), "Расписание");
 
     [RelayCommand]

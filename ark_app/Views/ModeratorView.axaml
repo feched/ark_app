@@ -61,6 +61,13 @@
                         <TextBlock Text="Кабинеты" />
                     </StackPanel>
                 </Button>
+
+                <Button Classes="nav" Command="{Binding ShowWorkloadCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="ClipboardTextOutline" Width="18" Height="18" />
+                        <TextBlock Text="Нагрузка" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
 
             <StackPanel Grid.Row="2" Margin="14,0,14,18" Spacing="10">

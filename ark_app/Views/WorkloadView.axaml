@@ -1,0 +1,116 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             xmlns:models="using:ark_app.Models"
+             x:Class="ark_app.Views.WorkloadView"
+             x:DataType="vm:WorkloadViewModel">
+
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+
+        <StackPanel Spacing="3">
+            <TextBlock Text="Нагрузка преподавателей" FontSize="19" FontWeight="SemiBold"
+                       Foreground="{StaticResource EduInkBrush}" />
+            <TextBlock Text="Закрепление дисциплин учебного плана за преподавателями. Эти связи фильтруют преподавателей в редакторе расписания."
+                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Classes="card" Padding="14">
+            <Grid ColumnDefinitions="1.1*,1.6*,1.6*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Преподаватель" Classes="muted" FontSize="11" />
+                    <ComboBox ItemsSource="{Binding Teachers}"
+                              SelectedItem="{Binding SelectedTeacher}"
+                              DisplayMemberBinding="{Binding FullName}"
+                              HorizontalAlignment="Stretch" Height="36" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Spacing="4">
+                    <TextBlock Text="Учебный план" Classes="muted" FontSize="11" />
+                    <ComboBox ItemsSource="{Binding Curricula}"
+                              SelectedItem="{Binding SelectedCurriculum}"
+                              DisplayMemberBinding="{Binding DisplayName}"
+                              HorizontalAlignment="Stretch" Height="36" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Spacing="4">
+                    <TextBlock Text="Дисциплина из плана" Classes="muted" FontSize="11" />
+                    <TextBox x:Name="WorkloadDisciplineBox"
+                             Text="{Binding DisciplineText, Mode=TwoWay}"
+                             PlaceholderText="Индекс или название: мдк 02 02"
+                             HorizontalAlignment="Stretch" Height="36" FontSize="12" />
+                    <Popup IsOpen="{Binding IsDisciplineSuggestionsOpen, Mode=TwoWay}"
+                           PlacementTarget="{Binding #WorkloadDisciplineBox}"
+                           Placement="Bottom"
+                           HorizontalOffset="0" VerticalOffset="2"
+                           IsLightDismissEnabled="True">
+                        <Border Background="White" BorderBrush="{StaticResource EduLineBrush}"
+                                BorderThickness="1" CornerRadius="8"
+                                MinWidth="320"
+                                Width="{Binding #WorkloadDisciplineBox.Bounds.Width}"
+                                MaxHeight="200">
+                            <ScrollViewer MaxHeight="200"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding DisciplineSuggestions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="models:CurriculumItemDto">
+                                            <Button Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Padding="10,7"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Left"
+                                                    Click="OnDisciplineSuggestionClick">
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="{Binding SearchLabel}"
+                                                               FontSize="11" TextWrapping="Wrap"
+                                                               Foreground="{StaticResource EduInkBrush}" />
+                                                    <TextBlock Text="{Binding SplitLabel}"
+                                                               FontSize="9"
+                                                               Foreground="#0C7A55"
+                                                               IsVisible="{Binding HasSplit}" />
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                    </Popup>
+                </StackPanel>
+
+                <Button Grid.Column="3" Classes="primary" Content="Закрепить"
+                        Command="{Binding AddWorkloadCommand}"
+                        VerticalAlignment="Bottom" Height="36" Padding="16,0" />
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Classes="secondary" Content="Удалить закрепление"
+                        Command="{Binding DeleteWorkloadCommand}"
+                        IsEnabled="{Binding HasSelectedWorkload}" />
+                <Button Classes="secondary" Content="Обновить"
+                        Command="{Binding LoadCommand}" />
+                <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                           Foreground="#B03A2E" FontSize="11" VerticalAlignment="Center"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Grid.Row="1" Classes="card" ClipToBounds="True">
+                <DataGrid ItemsSource="{Binding Workloads}"
+                          SelectedItem="{Binding SelectedWorkload, Mode=TwoWay}"
+                          IsReadOnly="True" AutoGenerateColumns="False"
+                          GridLinesVisibility="Horizontal">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Преподаватель"
+                                            Binding="{Binding TeacherName}" Width="1.4*" />
+                        <DataGridTextColumn Header="Дисциплина"
+                                            Binding="{Binding DisciplineName}" Width="2*" />
+                        <DataGridTextColumn Header="Учебный план"
+                                            Binding="{Binding CurriculumName}" Width="2*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>
