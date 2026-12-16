@@ -58,6 +58,7 @@ public class ScheduleController : ControllerBase
             .AsNoTracking()
             .Include(e => e.Lesson)
             .Include(e => e.Group)
+            .Include(e => e.Subgroup)
             .Include(e => e.Teacher)
             .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
             .Include(e => e.Discipline)
@@ -162,6 +163,7 @@ public class ScheduleController : ControllerBase
             .AsNoTracking()
             .Include(e => e.Lesson)
             .Include(e => e.Group)
+            .Include(e => e.Subgroup)
             .Include(e => e.Teacher)
             .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
             .Include(e => e.Discipline)
@@ -224,6 +226,7 @@ public class ScheduleController : ControllerBase
             DisciplineId = disciplineId,
             SemesterNumber = semester,
             HasPlan = plan.DisciplineInPlan,
+            IsSplitIntoSubgroups = plan.IsSplitIntoSubgroups,
             PlannedHours = plan.PlannedHours,
             ScheduledHours = scheduledHours,
             RemainingHours = CurriculumValidationService.CalculateRemainingHours(
@@ -294,6 +297,8 @@ public class ScheduleController : ControllerBase
                 {
                     DisciplineId = x.Item.DisciplineId,
                     DisciplineName = x.Item.Discipline?.NameDiscipline ?? string.Empty,
+                    Code = x.Item.Code,
+                    IsSplitIntoSubgroups = x.Item.IsSplitIntoSubgroups,
                     PlannedHours = x.Planned,
                     ScheduledHours = CurriculumValidationService.CalculateScheduledHours(lessons),
                     RemainingHours = CurriculumValidationService.CalculateRemainingHours(
@@ -580,6 +585,7 @@ public class ScheduleController : ControllerBase
             DayOfWeek = ToIsoDayOfWeek(lesson.Date),
             LessonId = lesson.LessonId,
             GroupId = lesson.GroupId,
+            SubgroupId = lesson.SubgroupId,
             TeacherId = lesson.TeacherId,
             CabinetId = lesson.CabinetId,
             DisciplineId = lesson.DisciplineId,
@@ -640,6 +646,7 @@ public class ScheduleController : ControllerBase
             DayOfWeek = ToIsoDayOfWeek(request.Date),
             LessonId = request.LessonId,
             GroupId = request.GroupId,
+            SubgroupId = request.SubgroupId,
             TeacherId = request.TeacherId,
             CabinetId = request.CabinetId,
             DisciplineId = request.DisciplineId,
@@ -696,6 +703,7 @@ public class ScheduleController : ControllerBase
         entry.DayOfWeek = ToIsoDayOfWeek(request.Date);
         entry.LessonId = request.LessonId;
         entry.GroupId = request.GroupId;
+        entry.SubgroupId = request.SubgroupId;
         entry.TeacherId = request.TeacherId;
         entry.CabinetId = request.CabinetId;
         entry.DisciplineId = request.DisciplineId;
@@ -807,9 +815,18 @@ public class ScheduleController : ControllerBase
                    "в закрепления преподавателя.";
         }
 
+        if (request.SubgroupId.HasValue)
+        {
+            var subgroup = await _db.Subgroups.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == request.SubgroupId.Value);
+            if (subgroup is null)
+                return "Подгруппа не найдена";
+            if (subgroup.GroupId != request.GroupId)
+                return "Подгруппа относится к другой группе";
+        }
+
         if (lesson.CorpusId != group.CorpusId)
             return "Звонок относится к другому корпусу";
-
         // Кабинеты, созданные до M2, могут не иметь корпуса.
         if (cabinet.CorpusId.HasValue && cabinet.CorpusId.Value != group.CorpusId)
             return "Кабинет относится к другому корпусу";
@@ -882,7 +899,7 @@ public class ScheduleController : ControllerBase
                            load.SemesterNumber == semester)
             .SumAsync(load => (int?)load.Hours) ?? 0;
 
-        return new PlannedHoursInfo(curriculum, true, planned);
+        return new PlannedHoursInfo(curriculum, true, planned, item.IsSplitIntoSubgroups);
     }
 
     /// <summary>
@@ -960,6 +977,7 @@ public class ScheduleController : ControllerBase
         var existing = await _db.ScheduleEntries
             .AsNoTracking()
             .Include(e => e.Group)
+            .Include(e => e.Subgroup)
             .Include(e => e.Teacher)
             .Include(e => e.Cabinet)
             .Where(e => dates.Contains(e.Date))
@@ -997,6 +1015,7 @@ public class ScheduleController : ControllerBase
                 lesson.GroupId,
                 lesson.TeacherId,
                 lesson.CabinetId,
+                lesson.SubgroupId,
                 relevant);
 
             if (conflicts.Count > 0)
@@ -1052,6 +1071,7 @@ public class ScheduleController : ControllerBase
                 DayOfWeek = ToIsoDayOfWeek(lesson.Date),
                 LessonId = lesson.LessonId,
                 GroupId = lesson.GroupId,
+                SubgroupId = lesson.SubgroupId,
                 TeacherId = lesson.TeacherId,
                 CabinetId = lesson.CabinetId,
                 DisciplineId = lesson.DisciplineId,
@@ -1077,13 +1097,15 @@ public class ScheduleController : ControllerBase
     private sealed record PlannedHoursInfo(
         Curriculum? Curriculum,
         bool DisciplineInPlan,
-        int PlannedHours);
+        int PlannedHours,
+        bool IsSplitIntoSubgroups = false);
 
     private async Task<IActionResult?> FindConflictsResponseAsync(int? currentEntryId, ScheduleEntryRequest request)
     {
         var existing = await _db.ScheduleEntries
             .AsNoTracking()
             .Include(e => e.Group)
+            .Include(e => e.Subgroup)
             .Include(e => e.Teacher)
             .Include(e => e.Cabinet)
             .Where(e => e.Date == request.Date &&
@@ -1099,6 +1121,7 @@ public class ScheduleController : ControllerBase
             request.GroupId,
             request.TeacherId,
             request.CabinetId,
+            request.SubgroupId,
             existing);
 
         if (conflicts.Count == 0)
@@ -1147,6 +1170,7 @@ public class ScheduleController : ControllerBase
             .AsNoTracking()
             .Include(e => e.Lesson)
             .Include(e => e.Group)
+            .Include(e => e.Subgroup)
             .Include(e => e.Teacher)
             .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
             .Include(e => e.Discipline)
@@ -1234,6 +1258,8 @@ public class ScheduleController : ControllerBase
         Cabinet = entry.Cabinet?.NumCab ?? string.Empty,
         GroupId = entry.GroupId,
         GroupNumber = entry.Group?.NumberGroup ?? string.Empty,
+        SubgroupId = entry.SubgroupId,
+        SubgroupNumber = entry.Subgroup?.NumberSubgroup ?? string.Empty,
         CorpusName = entry.Cabinet?.Corpus?.NameCorpus ?? entry.Group?.Corpus?.NameCorpus ?? string.Empty,
         SemesterNumber = entry.SemesterNumber,
         IsReplacement = false

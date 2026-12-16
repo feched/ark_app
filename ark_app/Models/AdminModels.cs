@@ -156,6 +156,7 @@ public class CurriculumItemRequest
     public int Index { get; set; }
     public string? Code { get; set; }
     public int DisciplineId { get; set; }
+    public bool IsSplitIntoSubgroups { get; set; }
     public List<SemesterLoadRequest> SemesterLoads { get; set; } = new();
     public int TotalLoad { get; set; }
     public int IndependentWork { get; set; }
@@ -194,6 +195,7 @@ public class CurriculumItemDto
     public string? Code { get; set; }
     public int DisciplineId { get; set; }
     public string DisciplineName { get; set; } = string.Empty;
+    public bool IsSplitIntoSubgroups { get; set; }
     public List<SemesterLoadDto> SemesterLoads { get; set; } = new();
     public int TotalLoad { get; set; }
     public int IndependentWork { get; set; }
@@ -206,6 +208,11 @@ public class CurriculumItemDto
     public int Attestation { get; set; }
 
     public string DisplayIndex => string.IsNullOrWhiteSpace(Code) ? Index.ToString() : Code;
+    public bool HasSplit => IsSplitIntoSubgroups;
+    public string SplitLabel => IsSplitIntoSubgroups ? "Делится на подгруппы" : string.Empty;
+    public string SearchLabel => string.IsNullOrWhiteSpace(Code)
+        ? DisciplineName
+        : $"{Code} — {DisciplineName}";
     public int SemesterTotal => SemesterLoads.Sum(load => load.Hours);
     public int TotalHours => TotalLoad > 0 ? TotalLoad : SemesterTotal;
     public int ComputedTotal => SemesterTotal + IndependentWork + Consultations + Attestation;

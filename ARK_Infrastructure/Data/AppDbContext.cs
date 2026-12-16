@@ -28,6 +28,7 @@ namespace ARK_Infrastructure.Data
         public DbSet<ScheduleEntry> ScheduleEntries => Set<ScheduleEntry>();
         public DbSet<Curriculum> Curricula => Set<Curriculum>();
         public DbSet<CurriculumItem> CurriculumItems => Set<CurriculumItem>();
+        public DbSet<Note> Notes => Set<Note>();
         public DbSet<SemesterLoad> SemesterLoads => Set<SemesterLoad>();
         public DbSet<Workload> Workloads => Set<Workload>();
         public DbSet<TeacherSpecialization> TeacherSpecializations => Set<TeacherSpecialization>();
@@ -263,6 +264,7 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.DayOfWeek).HasColumnName("day_of_week").IsRequired();
                 entity.Property(e => e.LessonId).HasColumnName("lesson").IsRequired();
                 entity.Property(e => e.GroupId).HasColumnName("group_").IsRequired();
+                entity.Property(e => e.SubgroupId).HasColumnName("subgroup");
                 entity.Property(e => e.TeacherId).HasColumnName("teacher").IsRequired();
                 entity.Property(e => e.CabinetId).HasColumnName("cabinet").IsRequired();
                 entity.Property(e => e.DisciplineId).HasColumnName("discipline").IsRequired();
@@ -288,6 +290,10 @@ namespace ARK_Infrastructure.Data
                       .WithMany()
                       .HasForeignKey(e => e.GroupId)
                       .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Subgroup)
+                      .WithMany()
+                      .HasForeignKey(e => e.SubgroupId)
+                      .OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(e => e.Teacher)
                       .WithMany()
                       .HasForeignKey(e => e.TeacherId)
@@ -301,8 +307,17 @@ namespace ARK_Infrastructure.Data
                       .HasForeignKey(e => e.DisciplineId)
                       .OnDelete(DeleteBehavior.Restrict);
 
-                // Одна группа не может иметь два урока в одном слоте даты.
-                entity.HasIndex(e => new { e.Date, e.LessonId, e.GroupId, e.SemesterNumber })
+                // В одном слоте у группы может быть один урок для всей группы
+                // или по одному уроку на каждую подгруппу. Уникальность с
+                // подгруппой в ключе разрешает параллельные занятия подгрупп.
+                entity.HasIndex(e => new
+                      {
+                          e.Date,
+                          e.LessonId,
+                          e.GroupId,
+                          e.SubgroupId,
+                          e.SemesterNumber
+                      })
                       .IsUnique()
                       .HasDatabaseName("ux_schedule_entry_group_slot");
                 // Индексы для быстрой проверки накладок преподавателя и кабинета.
@@ -352,6 +367,9 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.Code)
                       .HasColumnName("code")
                       .HasMaxLength(32);
+                entity.Property(e => e.IsSplitIntoSubgroups)
+                      .HasColumnName("is_split_into_subgroups")
+                      .HasDefaultValue(false);
                 entity.Property(e => e.TotalLoad).HasColumnName("total_load");
                 entity.Property(e => e.IndependentWork).HasColumnName("independent_work");
                 entity.Property(e => e.TotalClasses).HasColumnName("total_classes");
@@ -466,6 +484,37 @@ namespace ARK_Infrastructure.Data
                 entity.HasIndex(e => new { e.TeacherId, e.SpecializationId })
                       .IsUnique()
                       .HasDatabaseName("ux_teacher_specialization");
+            });
+
+            // Сообщения преподавателей методистам (таблица note уже есть
+            // в исходной схеме).
+            modelBuilder.Entity<Note>(entity =>
+            {
+                entity.ToTable("note");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_note");
+                entity.Property(e => e.SenderId).HasColumnName("sender");
+                entity.Property(e => e.RecipientId).HasColumnName("recipient");
+                entity.Property(e => e.Description).HasColumnName("description");
+                entity.Property(e => e.CreatedAt)
+                      .HasColumnName("created_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasConversion(utcDateTime);
+                entity.Property(e => e.Status).HasColumnName("status_note").HasDefaultValue(0);
+
+                entity.HasOne(e => e.Sender)
+                      .WithMany()
+                      .HasForeignKey(e => e.SenderId)
+                      .OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(e => e.Recipient)
+                      .WithMany()
+                      .HasForeignKey(e => e.RecipientId)
+                      .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasIndex(e => e.RecipientId)
+                      .HasDatabaseName("idx_note_recipient");
+                entity.HasIndex(e => new { e.RecipientId, e.Status })
+                      .HasDatabaseName("idx_note_recipient_status");
             });
         }
 

@@ -123,6 +123,11 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | POST | `/api/schedule/save-draft` | `Methodologist`, `Admin` |
 | POST | `/api/schedule` | `Methodologist`, `Admin` |
 | PUT | `/api/schedule/{id}` | `Methodologist`, `Admin` |
+| GET | `/api/notes/recipients` | `Teacher` |
+| POST | `/api/notes` | `Teacher` |
+| GET | `/api/notes/sent` | `Teacher` |
+| GET | `/api/notes/inbox`, `/api/notes/unread-count` | `Methodologist`, `Admin` |
+| POST | `/api/notes/{id}/read` | `Methodologist`, `Admin` |
 
 Недостаточная роль возвращает `403 Forbidden`, отсутствие или истечение access-токена — `401 Unauthorized`.
 
@@ -231,7 +236,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 ### 3.3. Дисциплины
 
-#### GET `/api/disciplines`
+#### GET `/api/disciplines?search=мдк0202`
 
 **Ответ `200 OK`**
 
@@ -239,10 +244,17 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 [
   {
     "id": 1,
-    "nameDiscipline": "Математика"
+    "nameDiscipline": "Разработка программных модулей",
+    "code": "МДК.02.02",
+    "isSplitIntoSubgroups": true,
+    "curriculumCount": 1
   }
 ]
 ```
+
+Параметр `search` необязателен. Запрос нормализуется: точки, дефисы и пробелы удаляются, регистр игнорируется, поэтому `мдк 02 02`, `МДК.02.02` и `мдк0202` находят одну и ту же дисциплину. Поиск выполняется по названию и по индексу `code` из учебного плана.
+
+`code` — первый непустой индекс дисциплины во всех строках учебных планов; `isSplitIntoSubgroups` — признак того, что хотя бы одна строка плана делит дисциплину на подгруппы.
 
 #### POST `/api/disciplines`
 
@@ -377,6 +389,27 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
           "cabinet": "101",
           "groupId": 1,
           "groupNumber": "101",
+          "subgroupId": null,
+          "subgroupNumber": "",
+          "corpusName": "Отделение Метрополитена",
+          "semesterNumber": 1,
+          "isReplacement": false
+        },
+        {
+          "id": 11,
+          "dayOfWeek": 3,
+          "lessonId": 1,
+          "lessonNumber": 1,
+          "disciplineId": 7,
+          "discipline": "Информатика",
+          "teacherId": 9,
+          "teacher": "А. В. Петров",
+          "cabinetId": 4,
+          "cabinet": "102",
+          "groupId": 1,
+          "groupNumber": "101",
+          "subgroupId": 2,
+          "subgroupNumber": "2",
           "corpusName": "Отделение Метрополитена",
           "semesterNumber": 1,
           "isReplacement": false
@@ -387,7 +420,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 }
 ```
 
-`days` всегда содержит шесть элементов (Пн–Сб), даже если занятий нет.
+`days` всегда содержит шесть элементов (Пн–Сб), даже если занятий нет. В одном слоте может быть несколько записей: параллельные уроки подгрупп отличаются `subgroupId` и `subgroupNumber`.
 
 **Ошибки**
 
@@ -579,12 +612,15 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
   "dayOfWeek": 3,
   "lessonId": 1,
   "groupId": 1,
+  "subgroupId": 2,
   "teacherId": 8,
   "cabinetId": 3,
   "disciplineId": 4,
   "semesterNumber": 1
 }
 ```
+
+`subgroupId` необязателен. `null` — урок всей группы, значение — урок конкретной подгруппы. Подгруппа должна существовать и относиться к той же группе, иначе `400`.
 
 **Ответ `201 Created`**
 
@@ -600,6 +636,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 - звонок должен относиться к корпусу группы;
 - аудитория либо не имеет корпуса (данные, созданные до M2), либо относится к корпусу группы;
 - в одном слоте не должно быть двух уроков у одной группы, одного преподавателя или одной аудитории;
+- уроки разных подгрупп одной группы в одном слоте разрешены (параллельные занятия), а урок всей группы конфликтует с любым уроком своей подгруппы;
 - если у группы есть учебный план, дисциплина должна в него входить, а остаток часов — позволять ещё один урок (1 урок = 2 академических часа). Иначе возвращается `400` с сообщением «Превышен лимит часов по дисциплине согласно учебному плану».
 
 **Ошибки**
@@ -925,6 +962,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
   "index": 1,
   "code": "ОУД.01",
   "disciplineId": 2,
+  "isSplitIntoSubgroups": true,
   "semesterLoads": [
     { "semesterNumber": 1, "hours": 100, "isExam": false, "isTest": false, "isDiffTest": false },
     { "semesterNumber": 2, "hours": 80, "isExam": true, "isTest": false, "isDiffTest": false }
@@ -941,7 +979,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 }
 ```
 
-`code` необязателен: это индекс дисциплины из учебного плана (`ОУД.01`, `СГ.02`, `МДК.01.01`). При импорте из Excel заполняется автоматически. Поля нагрузки необязательны: нули не затирают уже сохранённую раскладку при ручном редактировании.
+`code` необязателен: это индекс дисциплины из учебного плана (`ОУД.01`, `СГ.02`, `МДК.01.01`). При импорте из Excel заполняется автоматически. `isSplitIntoSubgroups` включает для дисциплины параллельные уроки подгрупп 1 и 2 в редакторе расписания. Поля нагрузки необязательны: нули не затирают уже сохранённую раскладку при ручном редактировании.
 
 **Ответ `201 Created`** — строка плана.
 
@@ -1183,6 +1221,90 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 `POST /api/schedule` и `PUT /api/schedule/{id}` разрешены ролям `Methodologist` и `Admin`. Администратор открывает тот же редактор расписания из своей панели; ответы и проверки конфликтов совпадают с разделом 4.
 
+### 5.8. Сообщения преподавателей методистам
+
+Сообщения хранятся в таблице `note`: отправитель, получатель, текст, дата создания и статус (`0` — не прочитано, `1` — прочитано).
+
+#### GET `/api/notes/recipients`
+
+Доступно роли `Teacher`. Возвращает список методистов, которым можно написать.
+
+```json
+[
+  { "id": 2, "fullName": "Сидорова О. П." }
+]
+```
+
+#### POST `/api/notes`
+
+Доступно роли `Teacher`.
+
+```json
+{
+  "recipientId": 2,
+  "text": "Нужно перенести занятие в среду."
+}
+```
+
+**Ответ `201 Created`**
+
+```json
+{
+  "id": 1,
+  "senderId": 5,
+  "senderName": "Иванова Е. А.",
+  "recipientId": 2,
+  "recipientName": "Сидорова О. П.",
+  "text": "Нужно перенести занятие в среду.",
+  "createdAt": "2026-12-15T10:20:00Z",
+  "isRead": false
+}
+```
+
+**Проверки:** получатель существует и имеет роль `Methodologist`, текст не пустой. Иначе `400 Bad Request`.
+
+#### GET `/api/notes/sent`
+
+Доступно роли `Teacher`. Возвращает сообщения текущего преподавателя в порядке убывания даты.
+
+#### GET `/api/notes/inbox`
+
+Доступно ролям `Methodologist` и `Admin`. Возвращает входящие текущего пользователя и число непрочитанных — для красной точки в шапке.
+
+```json
+{
+  "unreadCount": 1,
+  "notes": [
+    {
+      "id": 1,
+      "senderId": 5,
+      "senderName": "Иванова Е. А.",
+      "recipientId": 2,
+      "recipientName": "Сидорова О. П.",
+      "text": "Нужно перенести занятие в среду.",
+      "createdAt": "2026-12-15T10:20:00Z",
+      "isRead": false
+    }
+  ]
+}
+```
+
+#### GET `/api/notes/unread-count`
+
+Доступно ролям `Methodologist` и `Admin`.
+
+```json
+{ "count": 1 }
+```
+
+#### POST `/api/notes/{id}/read`
+
+Отмечает сообщение прочитанным. Доступно получателю с ролью `Methodologist` или `Admin`; чужое сообщение возвращает `404 Not Found`.
+
+```json
+{ "id": 1, "isRead": true }
+```
+
 ## 6. Планируемые endpoints
 
 | Метод | Endpoint | Назначение |
@@ -1194,7 +1316,6 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | POST | `/api/replacements` | Оформление замены |
 | GET | `/api/reports/workload` | Отчёт по нагрузке |
 | GET | `/api/reports/cabinets` | Отчёт по занятости аудиторий |
-| GET | `/api/notifications` | Уведомления пользователя |
 
 ## 7. Коды ошибок
 

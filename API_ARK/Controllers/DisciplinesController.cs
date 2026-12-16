@@ -17,17 +17,36 @@ namespace API_ARK.Controllers
         public DisciplinesController(AppDbContext db) { _db = db; }
 
         [HttpGet]
-        public async Task<IActionResult> GetAll() =>
-            Ok(await _db.Disciplines
+        public async Task<IActionResult> GetAll([FromQuery] string? search = null)
+        {
+            var disciplines = await _db.Disciplines
                 .AsNoTracking()
                 .OrderBy(d => d.NameDiscipline)
                 .Select(d => new
                 {
                     d.Id,
                     d.NameDiscipline,
-                    CurriculumCount = _db.CurriculumItems.Count(i => i.DisciplineId == d.Id)
+                    CurriculumCount = _db.CurriculumItems.Count(i => i.DisciplineId == d.Id),
+                    Code = _db.CurriculumItems
+                        .Where(i => i.DisciplineId == d.Id && i.Code != null && i.Code != "")
+                        .OrderBy(i => i.Code)
+                        .Select(i => i.Code)
+                        .FirstOrDefault(),
+                    IsSplitIntoSubgroups = _db.CurriculumItems
+                        .Any(i => i.DisciplineId == d.Id && i.IsSplitIntoSubgroups)
                 })
-                .ToListAsync());
+                .ToListAsync();
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                disciplines = disciplines
+                    .Where(d => ARK_Domain.Services.SearchNormalizer.Matches(d.NameDiscipline, search) ||
+                                ARK_Domain.Services.SearchNormalizer.Matches(d.Code, search))
+                    .ToList();
+            }
+
+            return Ok(disciplines);
+        }
 
         [Authorize(Roles = "Admin")]
         [HttpGet("{id:int}/dependencies")]

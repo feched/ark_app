@@ -173,7 +173,8 @@ public static class ScheduleTestData
         int cabinetId,
         int disciplineId,
         int semesterNumber = 1,
-        DateOnly? date = null)
+        DateOnly? date = null,
+        int? subgroupId = null)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -185,6 +186,7 @@ public static class ScheduleTestData
             DayOfWeek = ((int)entryDate.DayOfWeek + 6) % 7 + 1,
             LessonId = lessonId,
             GroupId = groupId,
+            SubgroupId = subgroupId,
             TeacherId = teacherId,
             CabinetId = cabinetId,
             DisciplineId = disciplineId,
@@ -195,6 +197,23 @@ public static class ScheduleTestData
         db.ScheduleEntries.Add(entry);
         await db.SaveChangesAsync();
         return entry.Id;
+    }
+
+    /// <summary>Создаёт для группы две подгруппы (1 и 2) и возвращает их идентификаторы.</summary>
+    public static async Task<(int FirstId, int SecondId)> AddSubgroupsAsync(
+        ApiFactory factory,
+        int groupId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var first = new Subgroup { GroupId = groupId, NumberSubgroup = "1" };
+        var second = new Subgroup { GroupId = groupId, NumberSubgroup = "2" };
+
+        db.Subgroups.AddRange(first, second);
+        await db.SaveChangesAsync();
+
+        return (first.Id, second.Id);
     }
 
     /// <summary>

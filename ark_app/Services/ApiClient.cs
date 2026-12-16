@@ -627,6 +627,42 @@ public sealed class ApiClient : IApiClient, IDisposable
     public Task<ApiResult> DeleteTeacherSpecializationAsync(int id) =>
         SendAsync(HttpMethod.Delete, $"api/workloads/specializations/{id}", null);
 
+    // --- Сообщения преподавателей методистам ---
+
+    public Task<List<NoteRecipientDto>?> GetNoteRecipientsAsync() =>
+        GetListAsync<NoteRecipientDto>("api/notes/recipients");
+
+    public Task<ApiResult> SendNoteAsync(int recipientId, string text) =>
+        SendAsync(HttpMethod.Post, "api/notes", new { RecipientId = recipientId, Text = text });
+
+    public async Task<NoteInboxDto?> GetNoteInboxAsync()
+    {
+        var response = await _http.GetAsync("api/notes/inbox");
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<NoteInboxDto>(JsonOptions);
+    }
+
+    public Task<List<NoteDto>?> GetSentNotesAsync() =>
+        GetListAsync<NoteDto>("api/notes/sent");
+
+    public async Task<int> GetUnreadNoteCountAsync()
+    {
+        var response = await _http.GetAsync("api/notes/unread-count");
+        if (!response.IsSuccessStatusCode)
+            return 0;
+
+        using var document = await JsonDocument.ParseAsync(
+            await response.Content.ReadAsStreamAsync());
+        return document.RootElement.TryGetProperty("count", out var count)
+            ? count.GetInt32()
+            : 0;
+    }
+
+    public Task<ApiResult> MarkNoteReadAsync(int id) =>
+        SendAsync(HttpMethod.Post, $"api/notes/{id}/read", null);
+
     private async Task<List<T>?> GetListAsync<T>(string url)
     {
         var response = await _http.GetAsync(url);

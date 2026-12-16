@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ark_app.ViewModels"
+             xmlns:models="using:ark_app.Models"
              xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="ark_app.Views.ModeratorView"
              x:DataType="vm:ModeratorViewModel">
@@ -61,6 +62,13 @@
                         <TextBlock Text="Кабинеты" />
                     </StackPanel>
                 </Button>
+
+                <Button Classes="nav" Command="{Binding ShowWorkloadCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="ClipboardTextOutline" Width="18" Height="18" />
+                        <TextBlock Text="Нагрузка" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
 
             <StackPanel Grid.Row="2" Margin="14,0,14,18" Spacing="10">
@@ -100,19 +108,122 @@
                         <TextBlock Text="EduCore · электронное расписание колледжа"
                                    Classes="muted" FontSize="11" />
                     </StackPanel>
-                    <Border Grid.Column="1" Background="#E8F5F1" CornerRadius="20"
-                            Padding="12,6" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <mi:MaterialIcon Kind="ShieldCheck" Width="14" Height="14"
-                                             Foreground="{StaticResource EduTealBrush}" />
-                            <TextBlock Text="{Binding RoleTitle}" FontSize="11"
-                                       Foreground="{StaticResource EduTealBrush}" />
-                        </StackPanel>
-                    </Border>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                VerticalAlignment="Center">
+                        <Button Classes="secondary" Command="{Binding OpenNotesCommand}"
+                                Height="32" Padding="10,0" FontSize="11"
+                                ToolTip.Tip="Входящие сообщения от преподавателей">
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <mi:MaterialIcon Kind="BellOutline" Width="14" Height="14" />
+                                    <TextBlock Text="Сообщения" FontSize="11" />
+                                </StackPanel>
+                                <Border IsVisible="{Binding HasUnreadNotes}"
+                                        Background="#D92D20" CornerRadius="8"
+                                        MinWidth="16" Height="16" Padding="3,0"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                                        Margin="0,-8,-8,0">
+                                    <TextBlock Text="{Binding UnreadNotesLabel}"
+                                               Foreground="White" FontSize="9"
+                                               FontWeight="Bold"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                        </Button>
+                        <Border Background="#E8F5F1" CornerRadius="20"
+                                Padding="12,6">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <mi:MaterialIcon Kind="ShieldCheck" Width="14" Height="14"
+                                                 Foreground="{StaticResource EduTealBrush}" />
+                                <TextBlock Text="{Binding RoleTitle}" FontSize="11"
+                                           Foreground="{StaticResource EduTealBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </Grid>
             </Border>
 
             <ContentControl Grid.Row="1" Content="{Binding CurrentPage}" Margin="24" />
+        </Grid>
+
+        <!-- Входящие сообщения преподавателей -->
+        <Grid Grid.ColumnSpan="2" IsVisible="{Binding IsNotesOpen}" Background="#99000000">
+            <Border Classes="card" Width="640" MaxHeight="680" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Сообщения преподавателей" FontSize="19" FontWeight="Bold"
+                                       Foreground="{StaticResource EduInkBrush}" />
+                            <TextBlock Text="Входящие вопросы от преподавателей. Нажмите «Прочитано», чтобы убрать индикатор."
+                                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Command="{Binding CloseNotesCommand}"
+                                Width="28" Height="28" Padding="0" Background="Transparent"
+                                ToolTip.Tip="Закрыть">
+                            <mi:MaterialIcon Kind="Close" Width="16" Height="16" />
+                        </Button>
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                  MaxHeight="480">
+                        <StackPanel Spacing="10">
+                            <ProgressBar IsIndeterminate="True" Height="3"
+                                         IsVisible="{Binding IsNotesLoading}" />
+                            <TextBlock Text="{Binding NotesError}" IsVisible="{Binding HasNotesError}"
+                                       Foreground="#B42318" FontSize="11" TextWrapping="Wrap" />
+                            <TextBlock Text="Входящих сообщений нет." Classes="muted" FontSize="11"
+                                       IsVisible="{Binding !HasInboxNotes}" />
+                            <ItemsControl ItemsSource="{Binding InboxNotes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:NoteDto">
+                                        <Border Background="#F5F8F7" CornerRadius="8" Padding="12,10"
+                                                Margin="0,0,0,8"
+                                                BorderBrush="{StaticResource EduLineBrush}"
+                                                BorderThickness="1">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                <StackPanel Spacing="4">
+                                                    <TextBlock Text="{Binding SenderName}" FontSize="11"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{StaticResource EduInkBrush}" />
+                                                    <TextBlock Text="{Binding Text}" FontSize="11"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{StaticResource EduInkBrush}" />
+                                                    <TextBlock Text="{Binding CreatedAtText}" FontSize="9"
+                                                               Foreground="{StaticResource EduMutedBrush}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Spacing="6"
+                                                            VerticalAlignment="Top">
+                                                    <Border Background="#FDECEA" CornerRadius="10"
+                                                            Padding="8,2"
+                                                            IsVisible="{Binding IsUnread}">
+                                                        <TextBlock Text="Новое" FontSize="9"
+                                                                   Foreground="#B42318" />
+                                                    </Border>
+                                                    <Button Classes="secondary" Content="Прочитано"
+                                                            FontSize="10" Padding="8,3"
+                                                            IsVisible="{Binding IsUnread}"
+                                                            Command="{Binding $parent[UserControl].((vm:ModeratorViewModel)DataContext).MarkNoteReadCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10"
+                                HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Обновить"
+                                Command="{Binding LoadInboxCommand}" />
+                        <Button Classes="primary" Content="Закрыть"
+                                Command="{Binding CloseNotesCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

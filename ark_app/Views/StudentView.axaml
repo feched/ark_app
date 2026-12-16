@@ -81,8 +81,16 @@
                                        Foreground="{StaticResource EduMutedBrush}" />
                             <TextBlock Text="{Binding AccountTitle}" FontSize="12" FontWeight="SemiBold"
                                        Foreground="{StaticResource EduInkBrush}" />
-                            <Button Classes="link" Content="{Binding AccountActionText}"
-                                    Command="{Binding AccountActionCommand}" FontSize="11" />
+                            <Button Classes="link" Command="{Binding BackCommand}"
+                                    IsVisible="{Binding IsGuest}" FontSize="11">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <mi:MaterialIcon Kind="ArrowLeft" Width="13" Height="13" />
+                                    <TextBlock Text="Назад" FontSize="11" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="link" Content="Выйти"
+                                    Command="{Binding AccountActionCommand}"
+                                    IsVisible="{Binding !IsGuest}" FontSize="11" />
                         </StackPanel>
                     </Border>
 
