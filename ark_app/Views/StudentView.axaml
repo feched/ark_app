@@ -340,19 +340,26 @@
                                                             <Border Background="{Binding Background}"
                                                                     CornerRadius="6" Padding="9,7">
                                                                 <Grid>
-                                                                    <StackPanel IsVisible="{Binding HasEntry}" Spacing="2">
-                                                                        <TextBlock Text="{Binding Discipline}"
-                                                                                   FontSize="11"
-                                                                                   FontWeight="SemiBold"
-                                                                                   TextWrapping="Wrap"
-                                                                                   Foreground="{StaticResource EduInkBrush}" />
-                                                                        <TextBlock Text="{Binding Teacher}"
-                                                                                   FontSize="9"
-                                                                                   Foreground="{StaticResource EduMutedBrush}" />
-                                                                        <TextBlock Text="{Binding CabinetLabel}"
-                                                                                   FontSize="9"
-                                                                                   Foreground="{StaticResource EduTealBrush}" />
-                                                                    </StackPanel>
+                                                                    <ItemsControl IsVisible="{Binding HasEntry}"
+                                                                                  ItemsSource="{Binding EntryLines}">
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate x:DataType="vm:ScheduleCellEntryViewModel">
+                                                                                <StackPanel Spacing="2" Margin="0,0,0,4">
+                                                                                    <TextBlock Text="{Binding Discipline}"
+                                                                                               FontSize="11"
+                                                                                               FontWeight="SemiBold"
+                                                                                               TextWrapping="Wrap"
+                                                                                               Foreground="{StaticResource EduInkBrush}" />
+                                                                                    <TextBlock Text="{Binding Teacher}"
+                                                                                               FontSize="9"
+                                                                                               Foreground="{StaticResource EduMutedBrush}" />
+                                                                                    <TextBlock Text="{Binding CabinetLabel}"
+                                                                                               FontSize="9"
+                                                                                               Foreground="{StaticResource EduTealBrush}" />
+                                                                                </StackPanel>
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
                                                                     <TextBlock IsVisible="{Binding !HasEntry}"
                                                                                Text="Нет занятий" FontSize="9"
                                                                                Foreground="#B3C1BE"
