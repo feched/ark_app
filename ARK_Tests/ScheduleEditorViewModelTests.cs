@@ -240,7 +240,7 @@ public class ScheduleEditorViewModelTests
         var vm = NewViewModel(api);
         vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
 
-        var source = new ScheduleEditorCellViewModel(vm.EditCell, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        var source = new ScheduleEditorCellViewModel(vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
         {
             DayOfWeek = 4,
             GroupId = 1,
@@ -255,7 +255,7 @@ public class ScheduleEditorViewModelTests
                 SemesterNumber = 2
             }
         };
-        var target = new ScheduleEditorCellViewModel(vm.EditCell, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        var target = new ScheduleEditorCellViewModel(vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
         {
             DayOfWeek = 4,
             GroupId = 1,
@@ -348,7 +348,7 @@ public class ScheduleEditorViewModelTests
         };
 
         var cell = new ScheduleEditorCellViewModel(
-            vm.EditCell, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
         {
             GroupId = 1,
             GroupNumber = "102",
@@ -387,6 +387,79 @@ public class ScheduleEditorViewModelTests
         vm.RequestDeleteLessonCommand.Execute(null);
 
         Assert.False(vm.IsDeleteConfirmOpen);
+    }
+
+    [Fact]
+    public async Task Save_WhenSubgroupsEnabledWithoutSubgroup_ShowsValidationError()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        FillRequiredFields(vm);
+        vm.IsEditorOpen = true;
+        vm.IsLessonBySubgroups = true;
+        vm.SelectedSubgroup = null;
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal("Выберите подгруппу или отключите урок по подгруппам.", vm.ErrorMessage);
+        Assert.True(vm.IsEditorOpen);
+        await api.DidNotReceive().CreateScheduleEntryAsync(Arg.Any<ScheduleEntryRequest>());
+    }
+
+    [Fact]
+    public async Task Save_WhenSubgroupsEnabled_SendsSelectedSubgroupId()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        FillRequiredFields(vm);
+        vm.IsEditorOpen = true;
+        vm.IsLessonBySubgroups = true;
+        vm.SelectedSubgroup = new SubgroupDto { Id = 7, GroupId = 1, NumberSubgroup = "2" };
+
+        api.CreateScheduleEntryAsync(Arg.Any<ScheduleEntryRequest>()).Returns(ScheduleSaveResult.Ok());
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        await api.Received(1).CreateScheduleEntryAsync(
+            Arg.Is<ScheduleEntryRequest>(r => r.SubgroupId == 7));
+        Assert.False(vm.IsEditorOpen);
+    }
+
+    [Fact]
+    public void Cell_WithParallelSubgroupEntries_ShowsBothLines()
+    {
+        var vm = NewViewModel();
+        var cell = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        {
+            GroupId = 1,
+            GroupNumber = "101",
+            Lesson = new ScheduleLessonDto { Id = 1, Number = 1 },
+            Entries = new List<ScheduleEntryDto>
+            {
+                new()
+                {
+                    Id = 1, Discipline = "Математика", DisciplineId = 1,
+                    SubgroupId = 10, SubgroupNumber = "1",
+                    Teacher = "Иванова Е. А.", TeacherId = 1,
+                    Cabinet = "101", CabinetId = 1
+                },
+                new()
+                {
+                    Id = 2, Discipline = "Информатика", DisciplineId = 2,
+                    SubgroupId = 11, SubgroupNumber = "2",
+                    Teacher = "Петров А. В.", TeacherId = 2,
+                    Cabinet = "102", CabinetId = 2
+                }
+            }
+        };
+        cell.InitializeEntryLines();
+
+        Assert.True(cell.HasEntry);
+        Assert.True(cell.HasMultipleEntries);
+        Assert.Equal(2, cell.EntryLines.Count);
+        Assert.Contains(cell.EntryLines, line => line.Discipline.Contains("(Подгруппа 1)"));
+        Assert.Contains(cell.EntryLines, line => line.Discipline.Contains("(Подгруппа 2)"));
     }
 
     private static ScheduleEditorViewModel NewViewModel(IApiClient? api = null) =>

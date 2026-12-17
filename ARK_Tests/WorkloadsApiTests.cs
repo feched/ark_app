@@ -237,6 +237,130 @@ public class WorkloadsApiTests
         Assert.Equal(HttpStatusCode.Created, allowed.StatusCode);
     }
 
+    [Fact]
+    public async Task CreateWorkload_ForSubgroupedDiscipline_DoublesPracticalHours()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var curriculumId = await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 30, labs: 30, isSubgrouped: true);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = new WorkloadRequest
+        {
+            TeacherId = seed.Teacher1Id,
+            DisciplineId = seed.Discipline1Id,
+            CurriculumId = curriculumId,
+            GroupId = seed.Group1Id,
+            TotalQuantityHours = 30
+        };
+
+        var response = await client.PostAsJsonAsync("api/workloads", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var created = await response.Content.ReadFromJsonAsync<WorkloadDto>();
+        Assert.NotNull(created);
+        Assert.Equal(60, created!.TotalQuantityHours);
+        Assert.True(created.IsSubgrouped);
+        Assert.Equal(30, created.PracticalHours);
+        Assert.Equal(30, created.BaseHours);
+        Assert.Contains("60 ч.", created.HoursLabel);
+        Assert.Contains("по подгруппам", created.HoursLabel);
+
+        var list = await client.GetFromJsonAsync<List<WorkloadDto>>(
+            $"api/workloads?teacherId={seed.Teacher1Id}");
+        Assert.NotNull(list);
+        var listed = Assert.Single(list!);
+        Assert.Equal(60, listed.TotalQuantityHours);
+        Assert.True(listed.IsSubgrouped);
+        Assert.Contains("по подгруппам", listed.HoursLabel);
+
+        var teacherResponse = await client.GetAsync(
+            $"api/teacher/{seed.Teacher1Id}/disciplines");
+        Assert.Equal(HttpStatusCode.OK, teacherResponse.StatusCode);
+        var teacherJson = await ApiTestHelpers.ReadJsonAsync(teacherResponse);
+        var discipline = teacherJson.GetProperty("disciplines")
+            .EnumerateArray()
+            .Single(d => d.GetProperty("disciplineId").GetInt32() == seed.Discipline1Id);
+        Assert.Equal(60, discipline.GetProperty("totalHours").GetInt32());
+        Assert.True(discipline.GetProperty("isSubgrouped").GetBoolean());
+        Assert.Contains("по подгруппам", discipline.GetProperty("hoursLabel").GetString());
+        Assert.Contains("по подгруппам", discipline.GetProperty("subgroupMarker").GetString());
+    }
+
+    [Fact]
+    public async Task CreateWorkload_ForNonSubgroupedDiscipline_KeepsPracticalHours()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var curriculumId = await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 30, labs: 30, isSubgrouped: false);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var response = await client.PostAsJsonAsync("api/workloads", new WorkloadRequest
+        {
+            TeacherId = seed.Teacher1Id,
+            DisciplineId = seed.Discipline1Id,
+            CurriculumId = curriculumId,
+            GroupId = seed.Group1Id,
+            TotalQuantityHours = 30
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<WorkloadDto>();
+        Assert.NotNull(created);
+        Assert.Equal(30, created!.TotalQuantityHours);
+        Assert.False(created.IsSubgrouped);
+        Assert.Equal("30 ч.", created.HoursLabel);
+        Assert.DoesNotContain("по подгруппам", created.HoursLabel);
+        Assert.Equal(string.Empty, created.SubgroupMarker);
+    }
+
+    [Fact]
+    public async Task GetWorkloads_ReflectsCurriculumSubgroupFlagChanges()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var curriculumId = await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 30, labs: 30, isSubgrouped: false);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var createdResponse = await client.PostAsJsonAsync("api/workloads", new WorkloadRequest
+        {
+            TeacherId = seed.Teacher1Id,
+            DisciplineId = seed.Discipline1Id,
+            CurriculumId = curriculumId,
+            GroupId = seed.Group1Id
+        });
+        Assert.Equal(HttpStatusCode.Created, createdResponse.StatusCode);
+
+        var before = Assert.Single(
+            (await client.GetFromJsonAsync<List<WorkloadDto>>("api/workloads"))!);
+        Assert.Equal(30, before.TotalQuantityHours);
+        Assert.False(before.IsSubgrouped);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var item = await db.CurriculumItems.SingleAsync(i =>
+                i.CurriculumId == curriculumId && i.DisciplineId == seed.Discipline1Id);
+            item.IsSubgrouped = true;
+            await db.SaveChangesAsync();
+        }
+
+        var after = Assert.Single(
+            (await client.GetFromJsonAsync<List<WorkloadDto>>("api/workloads"))!);
+        Assert.Equal(60, after.TotalQuantityHours);
+        Assert.True(after.IsSubgrouped);
+        Assert.Contains("по подгруппам", after.HoursLabel);
+    }
+
     private static async Task<int> AddGroupWithOtherSpecializationAsync(
         ApiFactory factory,
         ScheduleSeed seed)

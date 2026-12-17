@@ -27,6 +27,8 @@ namespace API_ARK.DTOs
         public string Cabinet { get; set; } = string.Empty;
         public int GroupId { get; set; }
         public string GroupNumber { get; set; } = string.Empty;
+        public int? SubgroupId { get; set; }
+        public string SubgroupNumber { get; set; } = string.Empty;
         public string CorpusName { get; set; } = string.Empty;
         public int SemesterNumber { get; set; }
         public bool IsReplacement { get; set; }
@@ -90,6 +92,7 @@ namespace API_ARK.DTOs
         public int DayOfWeek { get; set; }
         public int LessonId { get; set; }
         public int GroupId { get; set; }
+        public int? SubgroupId { get; set; }
         public int TeacherId { get; set; }
         public int CabinetId { get; set; }
         public int DisciplineId { get; set; }
@@ -116,6 +119,9 @@ namespace API_ARK.DTOs
         public int LessonsScheduled { get; set; }
         public int LessonsRemaining { get; set; }
         public int HoursPerLesson { get; set; }
+
+        /// <summary>Дисциплина в плане делится на подгруппы.</summary>
+        public bool IsSubgrouped { get; set; }
     }
 
     /// <summary>Дисциплина плана, доступная для выбранной группы и семестра.</summary>
@@ -123,6 +129,8 @@ namespace API_ARK.DTOs
     {
         public int DisciplineId { get; set; }
         public string DisciplineName { get; set; } = string.Empty;
+        public string? Code { get; set; }
+        public bool IsSubgrouped { get; set; }
 
         [JsonPropertyName("planned")]
         public int PlannedHours { get; set; }

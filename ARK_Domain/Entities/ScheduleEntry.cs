@@ -25,6 +25,13 @@ namespace ARK_Domain.Entities
         public int GroupId { get; set; }
         public Group? Group { get; set; }
 
+        /// <summary>
+        /// Подгруппа, для которой идёт урок. <c>null</c> — занятие для всей
+        /// группы. Параллельные уроки разных подгрупп в одном слоте допустимы.
+        /// </summary>
+        public int? SubgroupId { get; set; }
+        public Subgroup? Subgroup { get; set; }
+
         public int TeacherId { get; set; }
         public User? Teacher { get; set; }
 

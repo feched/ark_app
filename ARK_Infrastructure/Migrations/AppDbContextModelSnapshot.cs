@@ -177,6 +177,12 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("idx");
 
+                    b.Property<bool>("IsSubgrouped")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_subgrouped");
+
                     b.Property<int>("Labs")
                         .HasColumnType("integer")
                         .HasColumnName("labs");
@@ -307,6 +313,50 @@ namespace ARK_Infrastructure.Migrations
                     b.ToTable("lessons", (string)null);
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.Note", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_note");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<int?>("RecipientId")
+                        .HasColumnType("integer")
+                        .HasColumnName("recipient");
+
+                    b.Property<int?>("SenderId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sender");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("status_note");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientId")
+                        .HasDatabaseName("idx_note_recipient");
+
+                    b.HasIndex("SenderId");
+
+                    b.HasIndex("RecipientId", "Status")
+                        .HasDatabaseName("idx_note_recipient_status");
+
+                    b.ToTable("note", (string)null);
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -375,6 +425,10 @@ namespace ARK_Infrastructure.Migrations
                         .HasDefaultValue(1)
                         .HasColumnName("semester_number");
 
+                    b.Property<int?>("SubgroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("subgroup");
+
                     b.Property<int>("TeacherId")
                         .HasColumnType("integer")
                         .HasColumnName("teacher");
@@ -391,6 +445,8 @@ namespace ARK_Infrastructure.Migrations
 
                     b.HasIndex("LessonId");
 
+                    b.HasIndex("SubgroupId");
+
                     b.HasIndex("TeacherId");
 
                     b.HasIndex("Date", "LessonId", "CabinetId")
@@ -402,7 +458,7 @@ namespace ARK_Infrastructure.Migrations
                     b.HasIndex("GroupId", "DisciplineId", "SemesterNumber")
                         .HasDatabaseName("idx_schedule_entry_group_discipline_semester");
 
-                    b.HasIndex("Date", "LessonId", "GroupId", "SemesterNumber")
+                    b.HasIndex("Date", "LessonId", "GroupId", "SubgroupId", "SemesterNumber")
                         .IsUnique()
                         .HasDatabaseName("ux_schedule_entry_group_slot");
 
@@ -811,6 +867,23 @@ namespace ARK_Infrastructure.Migrations
                     b.Navigation("Corpus");
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.Note", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.User", "Recipient")
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ARK_Domain.Entities.User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Recipient");
+
+                    b.Navigation("Sender");
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.ScheduleEntry", b =>
                 {
                     b.HasOne("ARK_Domain.Entities.Cabinet", "Cabinet")
@@ -837,6 +910,11 @@ namespace ARK_Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ARK_Domain.Entities.Subgroup", "Subgroup")
+                        .WithMany()
+                        .HasForeignKey("SubgroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ARK_Domain.Entities.User", "Teacher")
                         .WithMany()
                         .HasForeignKey("TeacherId")
@@ -850,6 +928,8 @@ namespace ARK_Infrastructure.Migrations
                     b.Navigation("Group");
 
                     b.Navigation("Lesson");
+
+                    b.Navigation("Subgroup");
 
                     b.Navigation("Teacher");
                 });

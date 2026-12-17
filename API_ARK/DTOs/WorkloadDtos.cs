@@ -13,6 +13,21 @@ namespace API_ARK.DTOs
         public int? GroupId { get; set; }
         public string GroupName { get; set; } = string.Empty;
         public int? TotalQuantityHours { get; set; }
+
+        /// <summary>Дисциплина в плане делится на подгруппы.</summary>
+        public bool IsSubgrouped { get; set; }
+
+        /// <summary>Лабораторные/практические часы строки плана.</summary>
+        public int PracticalHours { get; set; }
+
+        /// <summary>Базовая нагрузка строки плана до удвоения подгрупп.</summary>
+        public int BaseHours { get; set; }
+
+        public string HoursLabel => TotalQuantityHours.HasValue
+            ? $"{TotalQuantityHours.Value} ч." + (IsSubgrouped ? " · по подгруппам" : string.Empty)
+            : string.Empty;
+
+        public string SubgroupMarker => IsSubgrouped ? "по подгруппам" : string.Empty;
     }
 
     /// <summary>Запрос на закрепление дисциплины за преподавателем.</summary>

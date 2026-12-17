@@ -123,6 +123,11 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | POST | `/api/schedule/save-draft` | `Methodologist`, `Admin` |
 | POST | `/api/schedule` | `Methodologist`, `Admin` |
 | PUT | `/api/schedule/{id}` | `Methodologist`, `Admin` |
+| GET | `/api/notes/recipients` | `Teacher` |
+| POST | `/api/notes` | `Teacher` |
+| GET | `/api/notes/sent` | `Teacher` |
+| GET | `/api/notes/inbox`, `/api/notes/unread-count` | `Methodologist`, `Admin` |
+| POST | `/api/notes/{id}/read` | `Methodologist`, `Admin` |
 
 Недостаточная роль возвращает `403 Forbidden`, отсутствие или истечение access-токена — `401 Unauthorized`.
 
@@ -231,7 +236,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 ### 3.3. Дисциплины
 
-#### GET `/api/disciplines`
+#### GET `/api/disciplines?search=мдк0202`
 
 **Ответ `200 OK`**
 
@@ -239,10 +244,17 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 [
   {
     "id": 1,
-    "nameDiscipline": "Математика"
+    "nameDiscipline": "Разработка программных модулей",
+    "code": "МДК.02.02",
+    "isSplitIntoSubgroups": true,
+    "curriculumCount": 1
   }
 ]
 ```
+
+Параметр `search` необязателен. Запрос нормализуется: точки, дефисы и пробелы удаляются, регистр игнорируется, поэтому `мдк 02 02`, `МДК.02.02` и `мдк0202` находят одну и ту же дисциплину. Поиск выполняется по названию и по индексу `code` из учебного плана.
+
+`code` — первый непустой индекс дисциплины во всех строках учебных планов; `isSubgrouped` — признак того, что хотя бы одна строка плана делит дисциплину на подгруппы.
 
 #### POST `/api/disciplines`
 
@@ -377,6 +389,27 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
           "cabinet": "101",
           "groupId": 1,
           "groupNumber": "101",
+          "subgroupId": null,
+          "subgroupNumber": "",
+          "corpusName": "Отделение Метрополитена",
+          "semesterNumber": 1,
+          "isReplacement": false
+        },
+        {
+          "id": 11,
+          "dayOfWeek": 3,
+          "lessonId": 1,
+          "lessonNumber": 1,
+          "disciplineId": 7,
+          "discipline": "Информатика",
+          "teacherId": 9,
+          "teacher": "А. В. Петров",
+          "cabinetId": 4,
+          "cabinet": "102",
+          "groupId": 1,
+          "groupNumber": "101",
+          "subgroupId": 2,
+          "subgroupNumber": "2",
           "corpusName": "Отделение Метрополитена",
           "semesterNumber": 1,
           "isReplacement": false
@@ -387,7 +420,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 }
 ```
 
-`days` всегда содержит шесть элементов (Пн–Сб), даже если занятий нет.
+`days` всегда содержит шесть элементов (Пн–Сб), даже если занятий нет. В одном слоте может быть несколько записей: параллельные уроки подгрупп отличаются `subgroupId` и `subgroupNumber`.
 
 **Ошибки**
 
@@ -458,23 +491,28 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 #### GET `/api/teacher/{id}/disciplines`
 
-Доступно ролям `Teacher`, `Methodologist`, `Admin`. Преподаватель может запросить только собственный `id`; для чужого возвращается `403`. Список строится по фактическим урокам в расписании и содержит закреплённые группы:
+Доступно ролям `Teacher`, `Methodologist`, `Admin`. Преподаватель может запросить только собственный `id`; для чужого возвращается `403`. Список объединяет фактически проведённые уроки и закреплённую нагрузку, а также содержит закреплённые группы, итоговые часы и признак подгрупп:
 
 ```json
 {
   "teacherId": 25,
-  "teacherName": "Алексей Валерьевич Ситало",
+  "teacherName": "Ситало Алексей Валерьевич",
   "disciplines": [
     {
       "disciplineId": 1,
       "discipline": "Математика",
-      "groups": ["102", "207"]
+      "groups": ["102", "207"],
+      "totalHours": 60,
+      "isSubgrouped": true,
+      "hasHours": true,
+      "hoursLabel": "60 ч. · по подгруппам",
+      "subgroupMarker": "по подгруппам"
     }
   ]
 }
 ```
 
-Используется вкладкой «Мои дисциплины» в кабинете преподавателя.
+`totalHours` рассчитывается по строке учебного плана: если `isSubgrouped = true`, лабораторные/практические часы (`labs`) удваиваются. Для дисциплин, встречающихся только в расписании без закрепления, `totalHours` равен `null` (`hasHours = false`). Используется вкладкой «Мои дисциплины» в кабинете преподавателя.
 
 ### 4.3. Расписание корпуса на день
 
@@ -579,12 +617,15 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
   "dayOfWeek": 3,
   "lessonId": 1,
   "groupId": 1,
+  "subgroupId": 2,
   "teacherId": 8,
   "cabinetId": 3,
   "disciplineId": 4,
   "semesterNumber": 1
 }
 ```
+
+`subgroupId` необязателен. `null` — урок всей группы, значение — урок конкретной подгруппы. Подгруппа должна существовать и относиться к той же группе, иначе `400`.
 
 **Ответ `201 Created`**
 
@@ -600,6 +641,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 - звонок должен относиться к корпусу группы;
 - аудитория либо не имеет корпуса (данные, созданные до M2), либо относится к корпусу группы;
 - в одном слоте не должно быть двух уроков у одной группы, одного преподавателя или одной аудитории;
+- уроки разных подгрупп одной группы в одном слоте разрешены (параллельные занятия), а урок всей группы конфликтует с любым уроком своей подгруппы;
 - если у группы есть учебный план, дисциплина должна в него входить, а остаток часов — позволять ещё один урок (1 урок = 2 академических часа). Иначе возвращается `400` с сообщением «Превышен лимит часов по дисциплине согласно учебному плану».
 
 **Ошибки**
@@ -879,6 +921,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
       "code": "ОУД.01",
       "disciplineId": 2,
       "disciplineName": "Математика",
+      "isSubgrouped": true,
       "semesterLoads": [
         { "id": 7, "semesterNumber": 1, "hours": 100, "isExam": false, "isTest": false, "isDiffTest": false },
         { "id": 8, "semesterNumber": 2, "hours": 80, "isExam": true, "isTest": false, "isDiffTest": false }
@@ -925,6 +968,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
   "index": 1,
   "code": "ОУД.01",
   "disciplineId": 2,
+  "isSubgrouped": true,
   "semesterLoads": [
     { "semesterNumber": 1, "hours": 100, "isExam": false, "isTest": false, "isDiffTest": false },
     { "semesterNumber": 2, "hours": 80, "isExam": true, "isTest": false, "isDiffTest": false }
@@ -941,7 +985,7 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 }
 ```
 
-`code` необязателен: это индекс дисциплины из учебного плана (`ОУД.01`, `СГ.02`, `МДК.01.01`). При импорте из Excel заполняется автоматически. Поля нагрузки необязательны: нули не затирают уже сохранённую раскладку при ручном редактировании.
+`code` необязателен: это индекс дисциплины из учебного плана (`ОУД.01`, `СГ.02`, `МДК.01.01`). При импорте из Excel заполняется автоматически. `isSubgrouped` включает для дисциплины параллельные уроки подгрупп 1 и 2 в редакторе расписания, а также удвоение лабораторных/практических часов в нагрузке преподавателя: при `isSubgrouped = true` к базовой нагрузке строки добавляется `labs` (например, 30 ч. → 60 ч.). Поля нагрузки необязательны: нули не затирают уже сохранённую раскладку при ручном редактировании. `isSubgrouped` сохраняется и возвращается в `GET /api/curricula/{id}`.
 
 **Ответ `201 Created`** — строка плана.
 
@@ -1183,6 +1227,160 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 
 `POST /api/schedule` и `PUT /api/schedule/{id}` разрешены ролям `Methodologist` и `Admin`. Администратор открывает тот же редактор расписания из своей панели; ответы и проверки конфликтов совпадают с разделом 4.
 
+### 5.8. Сообщения преподавателей методистам
+
+Сообщения хранятся в таблице `note`: отправитель, получатель, текст, дата создания и статус (`0` — не прочитано, `1` — прочитано).
+
+#### GET `/api/notes/recipients`
+
+Доступно роли `Teacher`. Возвращает список методистов, которым можно написать.
+
+```json
+[
+  { "id": 2, "fullName": "Сидорова О. П." }
+]
+```
+
+#### POST `/api/notes`
+
+Доступно роли `Teacher`.
+
+```json
+{
+  "recipientId": 2,
+  "text": "Нужно перенести занятие в среду."
+}
+```
+
+**Ответ `201 Created`**
+
+```json
+{
+  "id": 1,
+  "senderId": 5,
+  "senderName": "Иванова Е. А.",
+  "recipientId": 2,
+  "recipientName": "Сидорова О. П.",
+  "text": "Нужно перенести занятие в среду.",
+  "createdAt": "2026-12-15T10:20:00Z",
+  "isRead": false
+}
+```
+
+**Проверки:** получатель существует и имеет роль `Methodologist`, текст не пустой. Иначе `400 Bad Request`.
+
+#### GET `/api/notes/sent`
+
+Доступно роли `Teacher`. Возвращает сообщения текущего преподавателя в порядке убывания даты.
+
+#### GET `/api/notes/inbox`
+
+Доступно ролям `Methodologist` и `Admin`. Возвращает входящие текущего пользователя и число непрочитанных — для красной точки в шапке.
+
+```json
+{
+  "unreadCount": 1,
+  "notes": [
+    {
+      "id": 1,
+      "senderId": 5,
+      "senderName": "Иванова Е. А.",
+      "recipientId": 2,
+      "recipientName": "Сидорова О. П.",
+      "text": "Нужно перенести занятие в среду.",
+      "createdAt": "2026-12-15T10:20:00Z",
+      "isRead": false
+    }
+  ]
+}
+```
+
+#### GET `/api/notes/unread-count`
+
+Доступно ролям `Methodologist` и `Admin`.
+
+```json
+{ "count": 1 }
+```
+
+#### POST `/api/notes/{id}/read`
+
+Отмечает сообщение прочитанным. Доступно получателю с ролью `Methodologist` или `Admin`; чужое сообщение возвращает `404 Not Found`.
+
+```json
+{ "id": 1, "isRead": true }
+```
+
+### 5.9. Нагрузка преподавателей (M10–M13)
+
+Доступно ролям `Methodologist` и `Admin`. Закрепление дисциплины учебного плана за преподавателем задаёт допустимых преподавателей в редакторе расписания и итоговую нагрузку.
+
+#### GET `/api/workloads?teacherId=1&disciplineId=2&curriculumId=3`
+
+Фильтры необязательны. Сервер рассчитывает часы по строке учебного плана:
+
+- база — `totalLoad` строки, иначе сумма часов по семестрам, иначе сумма видов нагрузки;
+- если `isSubgrouped = true`, лабораторные/практические часы (`labs`) удваиваются: `total = base + labs` (например, 30 → 60 ч.);
+- если строка плана не найдена, возвращается сохранённое `totalQuantityHours` без признака подгрупп.
+
+```json
+[
+  {
+    "id": 7,
+    "teacherId": 1,
+    "teacherName": "Иванов И. И.",
+    "disciplineId": 2,
+    "disciplineName": "Математика",
+    "curriculumId": 3,
+    "curriculumName": "09.02.07 · 2026",
+    "groupId": 1,
+    "groupName": "101",
+    "totalQuantityHours": 60,
+    "isSubgrouped": true,
+    "practicalHours": 30,
+    "baseHours": 30,
+    "hoursLabel": "60 ч. · по подгруппам",
+    "subgroupMarker": "по подгруппам"
+  }
+]
+```
+
+#### POST `/api/workloads`
+
+```json
+{
+  "teacherId": 1,
+  "disciplineId": 2,
+  "curriculumId": 3,
+  "groupId": 1,
+  "totalQuantityHours": 30
+}
+```
+
+**Ответ `201 Created`** — созданное закрепление с рассчитанными часами и признаком `isSubgrouped`. Если для дисциплины, плана и группы найдена строка плана, `totalQuantityHours` вычисляется сервером (с удвоением `labs` при `isSubgrouped = true`); переданное значение используется только как запасное. Повторное закрепление той же дисциплины за преподавателем в том же плане — `409 Conflict`.
+
+#### DELETE `/api/workloads/{id}`
+
+Удаляет закрепление. Ответ `204 No Content`.
+
+#### GET `/api/workloads/specializations?teacherId=1`
+
+Возвращает допуски преподавателей к специальностям. Если у преподавателя есть хотя бы один допуск, расписание и lookup преподавателей разрешают его только для групп этих специальностей.
+
+#### POST `/api/workloads/specializations`
+
+```json
+{ "teacherId": 1, "specializationId": 3 }
+```
+
+**Ответ `201 Created`**. Повторный допуск — `409 Conflict`.
+
+#### DELETE `/api/workloads/specializations/{id}`
+
+Удаляет допуск. Ответ `204 No Content`.
+
+В интерфейсе администратора страница «Нагрузка» показывает итоговые часы и маркер «по подгруппам», а кабинет преподавателя выводит те же часы и маркер в разделе «Мои дисциплины».
+
 ## 6. Планируемые endpoints
 
 | Метод | Endpoint | Назначение |
@@ -1194,7 +1392,6 @@ Access-токен содержит claims `nameid` и `role`. Refresh-токен
 | POST | `/api/replacements` | Оформление замены |
 | GET | `/api/reports/workload` | Отчёт по нагрузке |
 | GET | `/api/reports/cabinets` | Отчёт по занятости аудиторий |
-| GET | `/api/notifications` | Уведомления пользователя |
 
 ## 7. Коды ошибок
 
