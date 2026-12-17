@@ -1004,9 +1004,8 @@ public class ScheduleController : ControllerBase
             var lesson = lessons[index];
 
             var relevant = existing
-                .Where(e => e.Date == lesson.Date && e.SemesterNumber == lesson.SemesterNumber)
-                .Concat(accepted.Where(e =>
-                    e.Date == lesson.Date && e.SemesterNumber == lesson.SemesterNumber));
+                .Where(e => e.Date == lesson.Date)
+                .Concat(accepted.Where(e => e.Date == lesson.Date));
 
             var conflicts = ScheduleConflictChecker.FindConflicts(
                 null,
@@ -1110,7 +1109,6 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Cabinet)
             .Where(e => e.Date == request.Date &&
                         e.LessonId == request.LessonId &&
-                        e.SemesterNumber == request.SemesterNumber &&
                         (!currentEntryId.HasValue || e.Id != currentEntryId.Value))
             .ToListAsync();
 

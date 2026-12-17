@@ -68,7 +68,7 @@
 
                 <!-- Параметры -->
                 <Border Classes="card" Padding="14,10">
-                    <Grid ColumnDefinitions="1.1*,1.4*,0.8*,Auto" ColumnSpacing="16">
+                    <Grid ColumnDefinitions="1.1*,1.4*,Auto" ColumnSpacing="16">
                         <StackPanel Spacing="3">
                             <TextBlock Text="Отделение" FontSize="9"
                                        Foreground="{StaticResource EduMutedBrush}" />
@@ -105,15 +105,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" Spacing="3">
-                            <TextBlock Text="Семестр" FontSize="9"
-                                       Foreground="{StaticResource EduMutedBrush}" />
-                            <ComboBox ItemsSource="{Binding SemesterOptions}"
-                                      SelectedItem="{Binding SelectedSemester}"
-                                      HorizontalAlignment="Stretch" Height="34" FontSize="12" />
-                        </StackPanel>
-
-                        <Button Grid.Column="3" Classes="secondary"
+                        <Button Grid.Column="2" Classes="secondary"
                                 Command="{Binding RefreshCommand}" VerticalAlignment="Bottom"
                                 Height="32" Padding="10,0" FontSize="11"
                                 ToolTip.Tip="Обновить расписание">
@@ -549,7 +541,7 @@
 
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="12">
-                            <Grid ColumnDefinitions="*,0.6*,Auto" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="Для какой группы сгенерировать?" FontSize="10"
                                                Foreground="{StaticResource EduMutedBrush}" />
@@ -559,15 +551,7 @@
                                               HorizontalAlignment="Stretch" Height="34" FontSize="12" />
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="1" Spacing="4">
-                                    <TextBlock Text="Семестр" FontSize="10"
-                                               Foreground="{StaticResource EduMutedBrush}" />
-                                    <ComboBox ItemsSource="{Binding SemesterOptions}"
-                                              SelectedItem="{Binding GeneratorSemester}"
-                                              HorizontalAlignment="Stretch" Height="34" FontSize="12" />
-                                </StackPanel>
-
-                                <Button Grid.Column="2" Classes="primary" Content="Сгенерировать"
+                                <Button Grid.Column="1" Classes="primary" Content="Сгенерировать"
                                         Command="{Binding GenerateDraftCommand}"
                                         IsEnabled="{Binding !IsGenerating}"
                                         VerticalAlignment="Bottom" Height="34" Padding="16,0" />
@@ -593,7 +577,7 @@
 
                             <Border IsVisible="{Binding !HasDraftPreview}" Background="#F5F8F7"
                                     CornerRadius="8" Padding="14">
-                                <TextBlock Text="Выберите группу и семестр, затем нажмите «Сгенерировать». Черновик не попадёт в базу, пока вы не подтвердите сохранение."
+                                <TextBlock Text="Выберите группу, затем нажмите «Сгенерировать». Черновик не попадёт в базу, пока вы не подтвердите сохранение."
                                            Classes="muted" FontSize="11" TextWrapping="Wrap" />
                             </Border>
 

@@ -79,11 +79,16 @@ public class ScheduleEditorViewModelTests
     }
 
     [Fact]
-    public void OpenGenerator_UsesCurrentGroupAndSemester()
+    public void OpenGenerator_UsesCurrentGroupAndDerivedSemester()
     {
         var vm = NewViewModel();
-        vm.SelectedGroup = new GroupDto { Id = 5, NumberGroup = "202" };
-        vm.SelectedSemester = 3;
+        vm.SelectedGroup = new GroupDto
+        {
+            Id = 8,
+            NumberGroup = "202",
+            CourseId = 2,
+            CourseName = "2 курс"
+        };
 
         vm.OpenGeneratorCommand.Execute(null);
 
@@ -92,13 +97,55 @@ public class ScheduleEditorViewModelTests
         Assert.Equal(3, vm.GeneratorSemester);
     }
 
+    [Theory]
+    [InlineData("1 курс", 1, 1)]
+    [InlineData("2 курс", 2, 3)]
+    [InlineData("4 курс", 4, 7)]
+    [InlineData("", 2, 3)]
+    [InlineData("", 0, 1)]
+    public void ResolveSemester_MapsGroupCourseToFirstSemester(
+        string courseName, int courseId, int expected)
+    {
+        var group = new GroupDto { CourseId = courseId, CourseName = courseName };
+
+        Assert.Equal(expected, ScheduleEditorViewModel.ResolveSemester(group));
+    }
+
+    [Fact]
+    public async Task CorpusSchedule_LoadsWithoutSemesterFilter()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.GetCorpusesAsync().Returns(new List<CorpusDto> { new() { Id = 3, NameCorpus = "Корпус" } });
+        api.GetDisciplinesAsync().Returns(new List<DisciplineDto>());
+        api.GetTeachersAsync().Returns(new List<TeacherDto>());
+        api.GetGroupsAsync(3).Returns(new List<GroupDto>());
+        api.GetLessonsAsync(3).Returns(new List<ScheduleLessonDto>());
+        api.GetLookupCabinetsAsync(3).Returns(new List<CabinetDto>());
+        var requestedSemester = new TaskCompletionSource<int?>();
+        api.GetCorpusScheduleAsync(3, Arg.Any<DateTime>(), Arg.Any<int?>())
+            .Returns(call =>
+            {
+                requestedSemester.TrySetResult(call.ArgAt<int?>(2));
+                return Task.FromResult<CorpusScheduleDto?>(new CorpusScheduleDto
+                {
+                    CorpusId = 3,
+                    Lessons = new List<ScheduleLessonDto>(),
+                    Groups = new List<CorpusScheduleGroupDto>()
+                });
+            });
+
+        var vm = NewViewModel(api);
+        var semester = await requestedSemester.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Null(semester);
+    }
+
     [Fact]
     public async Task GenerateDraft_FillsPreviewAndFailureList()
     {
         var api = Substitute.For<IApiClient>();
         var vm = NewViewModel(api);
         vm.GeneratorGroup = new GroupDto { Id = 1, NumberGroup = "101" };
-        vm.GeneratorSemester = 1;
         vm.IsGeneratorOpen = true;
 
         api.GenerateScheduleDraftAsync(1, 1, Arg.Any<DateTime?>()).Returns(ScheduleDraftResult.Ok(new ScheduleDraftDto
@@ -165,7 +212,6 @@ public class ScheduleEditorViewModelTests
         var api = Substitute.For<IApiClient>();
         var vm = NewViewModel(api);
         vm.GeneratorGroup = new GroupDto { Id = 1, NumberGroup = "101" };
-        vm.GeneratorSemester = 1;
         vm.IsGeneratorOpen = true;
         vm.GeneratedLessons.Add(new GeneratedLessonDto
         {
@@ -506,6 +552,134 @@ public class ScheduleEditorViewModelTests
         Assert.Equal(2, cell.EntryLines.Count);
         Assert.Contains(cell.EntryLines, line => line.Discipline.Contains("(Подгруппа 1)"));
         Assert.Contains(cell.EntryLines, line => line.Discipline.Contains("(Подгруппа 2)"));
+    }
+
+    [Fact]
+    public async Task Save_ForSecondCourseGroup_SendsDerivedSemester()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        api.GetTeachersAsync(Arg.Any<int?>(), Arg.Any<int?>())
+            .Returns(new List<TeacherDto> { new() { Id = 1, FullName = "Иванова Е. А." } });
+        FillRequiredFields(vm);
+        vm.SelectedGroup = new GroupDto
+        {
+            Id = 8,
+            NumberGroup = "202",
+            CorpusId = 1,
+            CourseId = 2,
+            CourseName = "2 курс"
+        };
+        vm.IsEditorOpen = true;
+
+        api.CreateScheduleEntryAsync(Arg.Any<ScheduleEntryRequest>())
+            .Returns(ScheduleSaveResult.Ok());
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.ErrorMessage);
+        await api.Received(1).CreateScheduleEntryAsync(
+            Arg.Is<ScheduleEntryRequest>(request =>
+                request.GroupId == 8 && request.SemesterNumber == 3));
+    }
+
+    [Fact]
+    public async Task Save_WhenEditingEntry_PreservesItsSemester()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        vm.Groups = new System.Collections.ObjectModel.ObservableCollection<GroupDto>
+        {
+            new() { Id = 8, NumberGroup = "202", CourseId = 2, CourseName = "2 курс" }
+        };
+        vm.Lessons = new System.Collections.ObjectModel.ObservableCollection<ScheduleLessonDto>
+        {
+            new() { Id = 1, Number = 1 }
+        };
+        vm.Disciplines = new System.Collections.ObjectModel.ObservableCollection<DisciplineDto>
+        {
+            new() { Id = 3, NameDiscipline = "Математика" }
+        };
+        vm.Teachers = new System.Collections.ObjectModel.ObservableCollection<TeacherDto>
+        {
+            new() { Id = 4, FullName = "Иванова Е. А." }
+        };
+        vm.Cabinets = new System.Collections.ObjectModel.ObservableCollection<CabinetDto>
+        {
+            new() { Id = 5, NumCab = "101" }
+        };
+
+        var cell = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        {
+            GroupId = 8,
+            GroupNumber = "202",
+            Lesson = new ScheduleLessonDto { Id = 1, Number = 1 },
+            Entry = new ScheduleEntryDto
+            {
+                Id = 77,
+                DisciplineId = 3,
+                TeacherId = 4,
+                CabinetId = 5,
+                SemesterNumber = 4
+            }
+        };
+
+        api.UpdateScheduleEntryAsync(77, Arg.Any<ScheduleEntryRequest>())
+            .Returns(ScheduleSaveResult.Ok());
+
+        vm.EditCell(cell);
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        await api.Received(1).UpdateScheduleEntryAsync(77,
+            Arg.Is<ScheduleEntryRequest>(request => request.SemesterNumber == 4));
+    }
+
+    [Fact]
+    public async Task Paste_IntoSecondCourseGroup_UsesTargetGroupSemester()
+    {
+        var api = Substitute.For<IApiClient>();
+        var vm = NewViewModel(api);
+        vm.Groups = new System.Collections.ObjectModel.ObservableCollection<GroupDto>
+        {
+            new() { Id = 8, NumberGroup = "202", CourseId = 2, CourseName = "2 курс" }
+        };
+
+        var source = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        {
+            GroupId = 1,
+            GroupNumber = "102",
+            Lesson = new ScheduleLessonDto { Id = 1, Number = 1 },
+            Entry = new ScheduleEntryDto
+            {
+                Id = 10,
+                DisciplineId = 3,
+                Discipline = "Математика",
+                TeacherId = 4,
+                Teacher = "Иванова Е. А.",
+                CabinetId = 5,
+                Cabinet = "101"
+            }
+        };
+        var target = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        {
+            GroupId = 8,
+            GroupNumber = "202",
+            Lesson = new ScheduleLessonDto { Id = 2, Number = 2 }
+        };
+
+        api.CreateScheduleEntryAsync(Arg.Any<ScheduleEntryRequest>())
+            .Returns(ScheduleSaveResult.Ok());
+
+        vm.CopyCell(source);
+        vm.PasteCell(target);
+        await vm.ConfirmPasteCommand.ExecuteAsync(null);
+
+        await api.Received(1).CreateScheduleEntryAsync(
+            Arg.Is<ScheduleEntryRequest>(request =>
+                request.GroupId == 8 && request.LessonId == 2 && request.SemesterNumber == 3));
     }
 
     private static ScheduleEditorViewModel NewViewModel(IApiClient? api = null) =>

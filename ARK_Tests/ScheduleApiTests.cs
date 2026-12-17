@@ -197,6 +197,30 @@ public class ScheduleApiTests
     }
 
     [Fact]
+    public async Task CreateEntry_WithTeacherConflictInAnotherSemester_ReturnsConflict()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id, semesterNumber: 1);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = Request(seed, day: 3, group: seed.Group2Id);
+        request.TeacherId = seed.Teacher1Id;
+        request.CabinetId = seed.Cabinet2Id;
+        request.SemesterNumber = 2;
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleConflictResponse>();
+        Assert.NotNull(body);
+        Assert.Contains(body!.Conflicts, c => c.Type == "teacher");
+    }
+
+    [Fact]
     public async Task CreateEntry_WithLessonFromAnotherCorpus_ReturnsBadRequest()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
@@ -433,6 +457,30 @@ public class ScheduleApiTests
             Assert.Single(firstSemester!.Days.Single(d => d.DayOfWeek == 3).Entries).Discipline);
         Assert.Equal("Информатика",
             Assert.Single(secondSemester!.Days.Single(d => d.DayOfWeek == 3).Entries).Discipline);
+    }
+
+    [Fact]
+    public async Task CorpusSchedule_WithoutSemester_ReturnsEntriesOfAllSemesters()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id, semesterNumber: 1);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson2Id, seed.Group1Id,
+            seed.Teacher2Id, seed.Cabinet2Id, seed.Discipline2Id, semesterNumber: 2);
+
+        using var client = ApiTestHelpers.CreateClient(factory);
+
+        var corpus = await client.GetFromJsonAsync<CorpusScheduleDto>(
+            $"api/schedule/corpus/{seed.CorpusId}?date={Wednesday}");
+
+        Assert.NotNull(corpus);
+        var group = corpus!.Groups.Single(g => g.GroupId == seed.Group1Id);
+        Assert.Equal(2, group.Entries.Count);
+        Assert.Contains(group.Entries, e => e.SemesterNumber == 1);
+        Assert.Contains(group.Entries, e => e.SemesterNumber == 2);
     }
 
     [Fact]
