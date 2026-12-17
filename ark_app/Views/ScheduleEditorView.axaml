@@ -513,6 +513,12 @@
                                     Command="{Binding CancelCommand}"
                                     HorizontalAlignment="Stretch"
                                     HorizontalContentAlignment="Center" />
+                            <Button Classes="secondary" Content="Добавить вторую подгруппу"
+                                    Command="{Binding AddSecondSubgroupCommand}"
+                                    IsVisible="{Binding CanAddSecondSubgroup}"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    ToolTip.Tip="Создать параллельный урок для другой подгруппы в этом же слоте" />
                             <Button Classes="secondary" Content="Удалить урок"
                                     Command="{Binding RequestDeleteLessonCommand}"
                                     IsVisible="{Binding IsEditing}"

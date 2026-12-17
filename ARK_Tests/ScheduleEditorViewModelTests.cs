@@ -426,6 +426,52 @@ public class ScheduleEditorViewModelTests
     }
 
     [Fact]
+    public void AddSecondSubgroup_OpensNewLessonWithUnusedSubgroupSelected()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.GetSubgroupsAsync(1).Returns(new List<SubgroupDto>
+        {
+            new() { Id = 10, GroupId = 1, NumberSubgroup = "1" },
+            new() { Id = 11, GroupId = 1, NumberSubgroup = "2" }
+        });
+        var vm = NewViewModel(api);
+        vm.Disciplines.Add(new DisciplineDto { Id = 1, NameDiscipline = "Математика" });
+        vm.SelectedGroup = new GroupDto { Id = 1, NumberGroup = "101" };
+        vm.SelectedLesson = new ScheduleLessonDto { Id = 1, Number = 1 };
+
+        var cell = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        {
+            GroupId = 1,
+            GroupNumber = "101",
+            Lesson = new ScheduleLessonDto { Id = 1, Number = 1 },
+            Entries = new List<ScheduleEntryDto>
+            {
+                new()
+                {
+                    Id = 7, Discipline = "Математика", DisciplineId = 1,
+                    SubgroupId = 10, SubgroupNumber = "1",
+                    Teacher = "Иванова Е. А.", TeacherId = 1,
+                    Cabinet = "101", CabinetId = 1
+                }
+            }
+        };
+        cell.InitializeEntryLines();
+
+        vm.EditEntry(cell, cell.Entries[0]);
+        Assert.True(vm.CanAddSecondSubgroup);
+
+        vm.AddSecondSubgroupCommand.Execute(null);
+
+        Assert.False(vm.IsEditing);
+        Assert.True(vm.IsLessonBySubgroups);
+        Assert.Equal("Новый урок (вторая подгруппа)", vm.EditorTitle);
+        Assert.Equal(11, vm.SelectedSubgroup?.Id);
+        Assert.Equal(1, vm.SelectedDiscipline?.Id);
+        Assert.True(vm.IsEditorOpen);
+    }
+
+    [Fact]
     public void Cell_WithParallelSubgroupEntries_ShowsBothLines()
     {
         var vm = NewViewModel();

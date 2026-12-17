@@ -134,6 +134,15 @@ public partial class ScheduleEditorViewModel : ObservableObject
     public int GroupColumnCountSafe => Math.Max(1, GroupColumns.Count);
     public bool IsEmpty => Rows.Count == 0 || GroupColumns.Count == 0;
 
+    /// <summary>
+    /// В занятой ячейке уже есть урок одной подгруппы — можно добавить
+    /// параллельный урок для второй подгруппы в том же слоте.
+    /// </summary>
+    public bool CanAddSecondSubgroup =>
+        IsEditorOpen && IsEditing && IsLessonBySubgroups &&
+        _selectedCell?.Entries.Count == 1 &&
+        _selectedCell.Entries[0].SubgroupId.HasValue;
+
     public ScheduleEditorViewModel(IApiClient api)
     {
         _api = api;
@@ -322,6 +331,15 @@ public partial class ScheduleEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
     }
 
+    partial void OnIsEditingChanged(bool value) =>
+        OnPropertyChanged(nameof(CanAddSecondSubgroup));
+
+    partial void OnIsLessonBySubgroupsChanged(bool value) =>
+        OnPropertyChanged(nameof(CanAddSecondSubgroup));
+
+    partial void OnIsEditorOpenChanged(bool value) =>
+        OnPropertyChanged(nameof(CanAddSecondSubgroup));
+
     internal void EditCell(ScheduleEditorCellViewModel cell)
     {
         if (cell.Entry is not null)
@@ -336,7 +354,17 @@ public partial class ScheduleEditorViewModel : ObservableObject
     internal void EditEntry(ScheduleEditorCellViewModel cell, ScheduleEntryDto entry) =>
         OpenEditor(cell, entry);
 
-    private void OpenEditor(ScheduleEditorCellViewModel cell, ScheduleEntryDto? entry)
+    [RelayCommand]
+    private void AddSecondSubgroup()
+    {
+        if (!CanAddSecondSubgroup || _selectedCell is null)
+            return;
+
+        OpenEditor(_selectedCell, null, addSecondSubgroup: true);
+    }
+
+    private void OpenEditor(ScheduleEditorCellViewModel cell, ScheduleEntryDto? entry,
+        bool addSecondSubgroup = false)
     {
         _editingEntryId = entry?.Id;
         _selectedCell = cell;
@@ -368,18 +396,37 @@ public partial class ScheduleEditorViewModel : ObservableObject
         else
         {
             IsEditing = false;
-            EditorTitle = "Новый урок";
+            EditorTitle = addSecondSubgroup ? "Новый урок (вторая подгруппа)" : "Новый урок";
             // Не подставляем первую дисциплину каталога: у неё может быть
             // 0 часов в этом семестре, и редактор сразу показывал бы
             // «лимит исчерпан». Возьмём дисциплину из плана группы.
-            SelectedDiscipline = null;
-            SelectedTeacher ??= Teachers.FirstOrDefault();
-            SelectedCabinet ??= Cabinets.FirstOrDefault();
-            IsLessonBySubgroups = false;
-            _ = LoadSubgroupsAsync(cell.GroupId);
-            _ = SelectDefaultDisciplineAsync(cell.GroupId, SelectedSemester);
+            if (addSecondSubgroup)
+            {
+                var existing = cell.Entries.FirstOrDefault();
+                SelectedDiscipline = existing is null ? null : FindDiscipline(existing.DisciplineId);
+                SelectedTeacher ??= Teachers.FirstOrDefault();
+                SelectedCabinet ??= Cabinets.FirstOrDefault();
+                IsLessonBySubgroups = true;
+                var usedSubgroupIds = cell.Entries
+                    .Where(e => e.SubgroupId.HasValue)
+                    .Select(e => e.SubgroupId!.Value)
+                    .ToHashSet();
+                _ = LoadSubgroupsAsync(cell.GroupId, usedSubgroupIds);
+            }
+            else
+            {
+                SelectedDiscipline = null;
+                SelectedTeacher ??= Teachers.FirstOrDefault();
+                SelectedCabinet ??= Cabinets.FirstOrDefault();
+                IsLessonBySubgroups = false;
+                _ = LoadSubgroupsAsync(cell.GroupId);
+                _ = SelectDefaultDisciplineAsync(cell.GroupId, SelectedSemester);
+            }
         }
         _suppressTeacherReload = false;
+
+        if (addSecondSubgroup && SelectedDiscipline is not null)
+            _ = LoadTeachersAsync(SelectedDiscipline.Id);
 
         EditorSubtitle = $"{DateHeader} · {LessonLabel(cell.Lesson.Number)} · Группа {cell.GroupNumber}" +
                          (entry?.SubgroupNumber is { Length: > 0 } subgroup
@@ -393,7 +440,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         _ = LoadRemainingAsync();
     }
 
-    private async Task LoadSubgroupsAsync(int groupId)
+    private async Task LoadSubgroupsAsync(int groupId, IReadOnlySet<int>? excludedSubgroupIds = null)
     {
         var version = ++_subgroupLoadVersion;
         try
@@ -403,8 +450,15 @@ public partial class ScheduleEditorViewModel : ObservableObject
                 return;
 
             Subgroups = new ObservableCollection<SubgroupDto>(subgroups);
-            if (SelectedSubgroup is null || subgroups.All(s => s.Id != SelectedSubgroup.Id))
+            if (excludedSubgroupIds is not null)
+            {
+                SelectedSubgroup = subgroups.FirstOrDefault(s => !excludedSubgroupIds.Contains(s.Id))
+                                   ?? subgroups.FirstOrDefault();
+            }
+            else if (SelectedSubgroup is null || subgroups.All(s => s.Id != SelectedSubgroup.Id))
+            {
                 SelectedSubgroup = Subgroups.FirstOrDefault();
+            }
         }
         catch
         {
