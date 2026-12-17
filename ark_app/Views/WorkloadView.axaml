@@ -109,7 +109,7 @@
                         <DataGridTextColumn Header="Учебный план"
                                             Binding="{Binding CurriculumName}" Width="1.6*" />
                         <DataGridTextColumn Header="Нагрузка"
-                                            Binding="{Binding HoursLabel}" Width="150" />
+                                            Binding="{Binding HoursLabel}" Width="200" />
                     </DataGrid.Columns>
                 </DataGrid>
             </Border>
