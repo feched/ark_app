@@ -144,11 +144,141 @@ public class WorkloadsApiTests
     }
 
     [Fact]
+    public async Task WorkloadCurriculumName_UsesSpecializationCodeInsteadOfId()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var curriculumId = await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 4);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var curriculum = await db.Curricula.SingleAsync(c => c.Id == curriculumId);
+            curriculum.Name = null;
+            await db.SaveChangesAsync();
+        }
+
+        using var client = await MethodistClientAsync(factory);
+
+        var response = await client.PostAsJsonAsync("api/workloads", new WorkloadRequest
+        {
+            TeacherId = seed.Teacher1Id,
+            DisciplineId = seed.Discipline1Id,
+            CurriculumId = curriculumId
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var expected = $"09.02.07 · {seed.AdmissionYear}";
+        var created = await response.Content.ReadFromJsonAsync<WorkloadDto>();
+        Assert.NotNull(created);
+        Assert.Equal(expected, created!.CurriculumName);
+
+        var list = await client.GetFromJsonAsync<List<WorkloadDto>>("api/workloads");
+        Assert.NotNull(list);
+        var listed = Assert.Single(list!);
+        Assert.Equal(expected, listed.CurriculumName);
+    }
+
+    [Fact]
+    public async Task WorkloadBinding_OverridesSpecializationInLookupAndSchedule()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var other = await AddGroupWithOtherSpecializationAsync(factory, seed);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var specialization = await client.PostAsJsonAsync("api/workloads/specializations",
+            new TeacherSpecializationRequest
+            {
+                TeacherId = seed.Teacher1Id,
+                SpecializationId = seed.SpecializationId
+            });
+        Assert.Equal(HttpStatusCode.Created, specialization.StatusCode);
+
+        var workload = await client.PostAsJsonAsync("api/workloads", new WorkloadRequest
+        {
+            TeacherId = seed.Teacher1Id,
+            DisciplineId = seed.Discipline1Id
+        });
+        Assert.Equal(HttpStatusCode.Created, workload.StatusCode);
+
+        // Явное закрепление дисциплины важнее допуска по специальности.
+        var teachers = await client.GetFromJsonAsync<List<TeacherLookup>>(
+            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}&groupId={other.GroupId}");
+        Assert.NotNull(teachers);
+        Assert.Contains(teachers!, teacher => teacher.Id == seed.Teacher1Id);
+
+        var request = new ScheduleEntryRequest
+        {
+            Date = ScheduleTestData.WeekDate(3),
+            DayOfWeek = 3,
+            LessonId = seed.Lesson1Id,
+            GroupId = other.GroupId,
+            TeacherId = seed.Teacher1Id,
+            CabinetId = seed.Cabinet1Id,
+            DisciplineId = seed.Discipline1Id,
+            SemesterNumber = 1
+        };
+
+        var response = await client.PostAsJsonAsync("api/schedule", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GenerateDraft_UsesWorkloadBoundTeacherOutsideSpecialization()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var other = await AddGroupWithOtherSpecializationAsync(factory, seed);
+        var curriculumId = await ScheduleTestData.AddCurriculumAsync(
+            factory, other.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 4);
+
+        using var client = await MethodistClientAsync(factory);
+
+        foreach (var teacherId in new[] { seed.Teacher1Id, seed.Teacher2Id })
+        {
+            var specialization = await client.PostAsJsonAsync("api/workloads/specializations",
+                new TeacherSpecializationRequest
+                {
+                    TeacherId = teacherId,
+                    SpecializationId = seed.SpecializationId
+                });
+            Assert.Equal(HttpStatusCode.Created, specialization.StatusCode);
+        }
+
+        var workload = await client.PostAsJsonAsync("api/workloads", new WorkloadRequest
+        {
+            TeacherId = seed.Teacher1Id,
+            DisciplineId = seed.Discipline1Id,
+            CurriculumId = curriculumId
+        });
+        Assert.Equal(HttpStatusCode.Created, workload.StatusCode);
+
+        var response = await client.PostAsJsonAsync("api/schedule/generate-draft", new
+        {
+            groupId = other.GroupId,
+            semesterNumber = 1
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var draft = await response.Content.ReadFromJsonAsync<GenerateDraftResponse>();
+        Assert.NotNull(draft);
+        Assert.Empty(draft!.FailedLessons);
+        Assert.Equal(2, draft.GeneratedLessons.Count);
+        Assert.All(draft.GeneratedLessons, lesson =>
+            Assert.Equal(seed.Teacher1Id, lesson.TeacherId));
+    }
+
+    [Fact]
     public async Task TeacherSpecialization_FiltersTeachersByGroupSpecialization()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
         var seed = await ScheduleTestData.AddAsync(factory);
-        var otherGroupId = await AddGroupWithOtherSpecializationAsync(factory, seed);
+        var other = await AddGroupWithOtherSpecializationAsync(factory, seed);
+        var otherGroupId = other.GroupId;
 
         using var client = await MethodistClientAsync(factory);
 
@@ -202,7 +332,8 @@ public class WorkloadsApiTests
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
         var seed = await ScheduleTestData.AddAsync(factory);
-        var otherGroupId = await AddGroupWithOtherSpecializationAsync(factory, seed);
+        var other = await AddGroupWithOtherSpecializationAsync(factory, seed);
+        var otherGroupId = other.GroupId;
 
         using var client = await MethodistClientAsync(factory);
 
@@ -361,7 +492,7 @@ public class WorkloadsApiTests
         Assert.Contains("по подгруппам", after.HoursLabel);
     }
 
-    private static async Task<int> AddGroupWithOtherSpecializationAsync(
+    private static async Task<(int GroupId, int SpecializationId)> AddGroupWithOtherSpecializationAsync(
         ApiFactory factory,
         ScheduleSeed seed)
     {
@@ -369,22 +500,23 @@ public class WorkloadsApiTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var source = await db.Groups.AsNoTracking().FirstAsync(g => g.Id == seed.Group1Id);
+        var specialization = new Specialization
+        {
+            CodeSpecialization = "09.02.11",
+            NameSpecialization = "Сетевое и системное администрирование"
+        };
         var group = new Group
         {
             NumberGroup = "100",
             CorpusId = seed.CorpusId,
             CourseId = source.CourseId,
             YearAdmission = source.YearAdmission,
-            Specialization = new Specialization
-            {
-                CodeSpecialization = "09.02.11",
-                NameSpecialization = "Сетевое и системное администрирование"
-            }
+            Specialization = specialization
         };
 
         db.Groups.Add(group);
         await db.SaveChangesAsync();
-        return group.Id;
+        return (group.Id, specialization.Id);
     }
 
     private static async Task<HttpClient> MethodistClientAsync(ApiFactory factory)

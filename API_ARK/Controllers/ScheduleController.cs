@@ -454,6 +454,8 @@ public class ScheduleController : ControllerBase
 
         // Учитываем и допуск к специальностям: преподаватель с закреплёнными
         // специальностями не должен попадать в группы другой специальности.
+        // Исключение — явное закрепление дисциплины в нагрузке: оно важнее
+        // общего допуска по специальности.
         var specializationRows = await _db.TeacherSpecializations
             .AsNoTracking()
             .Select(ts => new { ts.TeacherId, ts.SpecializationId })
@@ -468,19 +470,22 @@ public class ScheduleController : ControllerBase
             .Select(ts => ts.TeacherId)
             .ToHashSet();
 
+        var unboundTeachersForGroupSpecialization = unboundTeacherIds
+            .Where(id => teachersForGroupSpecialization.Contains(id) ||
+                         !teachersWithSpecialization.Contains(id))
+            .ToList();
+
         var teachersByDiscipline = new Dictionary<int, IReadOnlyList<int>>();
         foreach (var disciplineId in demands.Select(d => d.DisciplineId).Distinct())
         {
-            var eligible = boundByDiscipline.TryGetValue(disciplineId, out var bound)
-                ? bound.Concat(unboundTeacherIds).Distinct().ToList()
-                : unboundTeacherIds;
+            var explicitlyBound = boundByDiscipline.TryGetValue(disciplineId, out var bound)
+                ? bound.AsEnumerable()
+                : Enumerable.Empty<int>();
 
-            eligible = eligible
-                .Where(id => teachersForGroupSpecialization.Contains(id) ||
-                             !teachersWithSpecialization.Contains(id))
+            teachersByDiscipline[disciplineId] = explicitlyBound
+                .Concat(unboundTeachersForGroupSpecialization)
+                .Distinct()
                 .ToList();
-
-            teachersByDiscipline[disciplineId] = eligible;
         }
 
         var result = ScheduleGeneratorService.Generate(new ScheduleGeneratorInput(
@@ -799,14 +804,17 @@ public class ScheduleController : ControllerBase
         }
 
         // Если за преподавателем закреплены специальности, он может вести
-        // занятия только у групп этих специальностей.
+        // занятия только у групп этих специальностей. Явное закрепление
+        // дисциплины в нагрузке важнее общего допуска по специальности.
+        var isBoundToDiscipline = workloadDisciplineIds.Contains(request.DisciplineId);
         var teacherSpecializationIds = await _db.TeacherSpecializations.AsNoTracking()
             .Where(ts => ts.TeacherId == request.TeacherId)
             .Select(ts => ts.SpecializationId)
             .Distinct()
             .ToListAsync();
 
-        if (teacherSpecializationIds.Count > 0 &&
+        if (!isBoundToDiscipline &&
+            teacherSpecializationIds.Count > 0 &&
             !teacherSpecializationIds.Contains(group.SpecializationId))
         {
             var code = group.Specialization?.CodeSpecialization ?? "выбранной";

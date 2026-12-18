@@ -36,6 +36,7 @@ public class WorkloadsController : ControllerBase
             .Include(w => w.Teacher)
             .Include(w => w.Discipline)
             .Include(w => w.Curriculum)
+                .ThenInclude(c => c!.Specialization)
             .Include(w => w.Group)
             .AsQueryable();
 
@@ -109,6 +110,7 @@ public class WorkloadsController : ControllerBase
             .Include(w => w.Teacher)
             .Include(w => w.Discipline)
             .Include(w => w.Curriculum)
+                .ThenInclude(c => c!.Specialization)
             .Include(w => w.Group)
             .FirstAsync(w => w.Id == workload.Id);
 
@@ -368,8 +370,21 @@ public class WorkloadsController : ControllerBase
         if (curriculum is null)
             return string.Empty;
 
-        return string.IsNullOrWhiteSpace(curriculum.Name)
-            ? $"{curriculum.SpecializationId} · {curriculum.Year}"
-            : curriculum.Name!;
+        var specialization = curriculum.Specialization;
+        var specializationLabel = specialization is null
+            ? string.Empty
+            : !string.IsNullOrWhiteSpace(specialization.CodeSpecialization)
+                ? specialization.CodeSpecialization.Trim()
+                : specialization.NameSpecialization?.Trim() ?? string.Empty;
+
+        var prefix = string.IsNullOrWhiteSpace(curriculum.Name)
+            ? specializationLabel
+            : string.IsNullOrWhiteSpace(specializationLabel)
+                ? curriculum.Name!.Trim()
+                : $"{curriculum.Name!.Trim()} · {specializationLabel}";
+
+        return string.IsNullOrWhiteSpace(prefix)
+            ? $"План #{curriculum.Id} · {curriculum.Year}"
+            : $"{prefix} · {curriculum.Year}";
     }
 }

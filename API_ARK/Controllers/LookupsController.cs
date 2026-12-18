@@ -56,7 +56,9 @@ public class LookupsController : ControllerBase
     /// настройки нагрузки. Преподаватель, закреплённый за другими
     /// дисциплинами, в список не попадает.
     /// Если передан <paramref name="groupId"/>, аналогично учитываются
-    /// закреплённые за преподавателем специальности.
+    /// закреплённые за преподавателем специальности. Явное закрепление
+    /// дисциплины в нагрузке важнее допуска по специальности: такой
+    /// преподаватель остаётся в списке для групп любой специальности.
     /// </summary>
     [HttpGet("teachers")]
     public async Task<IActionResult> GetTeachers(
@@ -67,9 +69,10 @@ public class LookupsController : ControllerBase
             .AsNoTracking()
             .Where(u => u.Role != null && u.Role.NameRole == "Teacher");
 
+        List<int>? disciplineBoundTeacherIds = null;
         if (disciplineId.HasValue)
         {
-            var boundTeacherIds = await _db.Workloads
+            disciplineBoundTeacherIds = await _db.Workloads
                 .AsNoTracking()
                 .Where(w => w.DisciplineId == disciplineId.Value && w.TeacherId != null)
                 .Select(w => w.TeacherId!.Value)
@@ -84,7 +87,7 @@ public class LookupsController : ControllerBase
                 .ToListAsync();
 
             query = query.Where(u =>
-                boundTeacherIds.Contains(u.Id) ||
+                disciplineBoundTeacherIds.Contains(u.Id) ||
                 !teachersWithAnyWorkload.Contains(u.Id));
         }
 
@@ -111,9 +114,11 @@ public class LookupsController : ControllerBase
                     .Distinct()
                     .ToListAsync();
 
+                var explicitlyBound = disciplineBoundTeacherIds ?? new List<int>();
                 query = query.Where(u =>
                     boundTeacherIds.Contains(u.Id) ||
-                    !teachersWithAnySpecialization.Contains(u.Id));
+                    !teachersWithAnySpecialization.Contains(u.Id) ||
+                    explicitlyBound.Contains(u.Id));
             }
         }
 
