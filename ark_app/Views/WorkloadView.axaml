@@ -10,81 +10,116 @@
         <StackPanel Spacing="3">
             <TextBlock Text="Нагрузка преподавателей" FontSize="19" FontWeight="SemiBold"
                        Foreground="{StaticResource EduInkBrush}" />
-            <TextBlock Text="Закрепление дисциплин учебного плана за преподавателями. Эти связи фильтруют преподавателей в редакторе расписания."
+            <TextBlock Text="Закрепление дисциплин учебного плана за преподавателями по видам занятий и подгруппам. Эти связи фильтруют преподавателей в редакторе расписания."
                        Classes="muted" FontSize="11" TextWrapping="Wrap" />
         </StackPanel>
 
         <Border Grid.Row="1" Classes="card" Padding="14">
-            <Grid ColumnDefinitions="1.1*,1.6*,1.6*,Auto" ColumnSpacing="12">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="Преподаватель" Classes="muted" FontSize="11" />
-                    <ComboBox ItemsSource="{Binding Teachers}"
-                              SelectedItem="{Binding SelectedTeacher}"
-                              DisplayMemberBinding="{Binding FullName}"
-                              HorizontalAlignment="Stretch" Height="36" />
-                </StackPanel>
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
+                <Grid ColumnDefinitions="1.1*,1.6*,1.6*,Auto" ColumnSpacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Преподаватель" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Teachers}"
+                                  SelectedItem="{Binding SelectedTeacher}"
+                                  DisplayMemberBinding="{Binding FullName}"
+                                  HorizontalAlignment="Stretch" Height="36" />
+                    </StackPanel>
 
-                <StackPanel Grid.Column="1" Spacing="4">
-                    <TextBlock Text="Учебный план" Classes="muted" FontSize="11" />
-                    <ComboBox ItemsSource="{Binding Curricula}"
-                              SelectedItem="{Binding SelectedCurriculum}"
-                              DisplayMemberBinding="{Binding DisplayName}"
-                              HorizontalAlignment="Stretch" Height="36" />
-                </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="Учебный план" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Curricula}"
+                                  SelectedItem="{Binding SelectedCurriculum}"
+                                  DisplayMemberBinding="{Binding DisplayName}"
+                                  HorizontalAlignment="Stretch" Height="36" />
+                    </StackPanel>
 
-                <StackPanel Grid.Column="2" Spacing="4">
-                    <TextBlock Text="Дисциплина из плана" Classes="muted" FontSize="11" />
-                    <TextBox x:Name="WorkloadDisciplineBox"
-                             Text="{Binding DisciplineText, Mode=TwoWay}"
-                             PlaceholderText="Индекс или название: мдк 02 02"
-                             HorizontalAlignment="Stretch" Height="36" FontSize="12" />
-                    <Popup IsOpen="{Binding IsDisciplineSuggestionsOpen, Mode=TwoWay}"
-                           PlacementTarget="{Binding #WorkloadDisciplineBox}"
-                           Placement="Bottom"
-                           HorizontalOffset="0" VerticalOffset="2"
-                           IsLightDismissEnabled="True">
-                        <Border Background="White" BorderBrush="{StaticResource EduLineBrush}"
-                                BorderThickness="1" CornerRadius="8"
-                                MinWidth="320"
-                                Width="{Binding #WorkloadDisciplineBox.Bounds.Width}"
-                                MaxHeight="200">
-                            <ScrollViewer MaxHeight="200"
-                                          VerticalScrollBarVisibility="Auto"
-                                          HorizontalScrollBarVisibility="Disabled">
-                                <ItemsControl ItemsSource="{Binding DisciplineSuggestions}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:CurriculumItemDto">
-                                            <Button Background="Transparent"
-                                                    BorderThickness="0"
-                                                    Padding="10,7"
-                                                    HorizontalAlignment="Stretch"
-                                                    HorizontalContentAlignment="Left"
-                                                    Click="OnDisciplineSuggestionClick">
-                                                <StackPanel Spacing="1">
-                                                    <TextBlock Text="{Binding SearchLabel}"
-                                                               FontSize="11" TextWrapping="Wrap"
-                                                               Foreground="{StaticResource EduInkBrush}" />
-                                                    <TextBlock Text="{Binding SplitLabel}"
-                                                               FontSize="9"
-                                                               Foreground="#0C7A55"
-                                                               IsVisible="{Binding HasSplit}" />
-                                                </StackPanel>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </Border>
-                    </Popup>
-                </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4">
+                        <TextBlock Text="Дисциплина из плана" Classes="muted" FontSize="11" />
+                        <TextBox x:Name="WorkloadDisciplineBox"
+                                 Text="{Binding DisciplineText, Mode=TwoWay}"
+                                 PlaceholderText="Индекс или название: мдк 02 02"
+                                 HorizontalAlignment="Stretch" Height="36" FontSize="12" />
+                        <Popup IsOpen="{Binding IsDisciplineSuggestionsOpen, Mode=TwoWay}"
+                               PlacementTarget="{Binding #WorkloadDisciplineBox}"
+                               Placement="Bottom"
+                               HorizontalOffset="0" VerticalOffset="2"
+                               IsLightDismissEnabled="True">
+                            <Border Background="White" BorderBrush="{StaticResource EduLineBrush}"
+                                    BorderThickness="1" CornerRadius="8"
+                                    MinWidth="320"
+                                    Width="{Binding #WorkloadDisciplineBox.Bounds.Width}"
+                                    MaxHeight="200">
+                                <ScrollViewer MaxHeight="200"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding DisciplineSuggestions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:CurriculumItemDto">
+                                                <Button Background="Transparent"
+                                                        BorderThickness="0"
+                                                        Padding="10,7"
+                                                        HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Left"
+                                                        Click="OnDisciplineSuggestionClick">
+                                                    <StackPanel Spacing="1">
+                                                        <TextBlock Text="{Binding SearchLabel}"
+                                                                   FontSize="11" TextWrapping="Wrap"
+                                                                   Foreground="{StaticResource EduInkBrush}" />
+                                                        <TextBlock Text="{Binding SplitLabel}"
+                                                                   FontSize="9"
+                                                                   Foreground="#0C7A55"
+                                                                   IsVisible="{Binding HasSplit}" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </StackPanel>
 
-                <Button Grid.Column="3" Classes="primary" Content="Закрепить"
-                        Command="{Binding AddWorkloadCommand}"
-                        VerticalAlignment="Bottom" Height="36" Padding="16,0" />
+                    <Button Grid.Column="3" Classes="primary" Content="Закрепить"
+                            Command="{Binding AddWorkloadCommand}"
+                            VerticalAlignment="Bottom" Height="36" Padding="16,0" />
+                </Grid>
+
+                <Grid Grid.Row="1" ColumnDefinitions="1.2*,1.2*,1.8*,*" ColumnSpacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Группа" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Groups}"
+                                  SelectedItem="{Binding SelectedGroup}"
+                                  DisplayMemberBinding="{Binding NumberGroup}"
+                                  HorizontalAlignment="Stretch" Height="36" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="Вид занятия" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding LessonTypes}"
+                                  SelectedItem="{Binding SelectedLessonType}"
+                                  DisplayMemberBinding="{Binding Name}"
+                                  HorizontalAlignment="Stretch" Height="36" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Spacing="4"
+                                IsVisible="{Binding ShowSubgroupSelector}">
+                        <TextBlock Text="Подгруппа (для практики по подгруппам)"
+                                   Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Subgroups}"
+                                  SelectedItem="{Binding SelectedSubgroup}"
+                                  DisplayMemberBinding="{Binding NumberSubgroup}"
+                                  HorizontalAlignment="Stretch" Height="36"
+                                  PlaceholderText="Выберите подгруппу" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Column="3" Classes="muted" FontSize="10"
+                               VerticalAlignment="Bottom" TextWrapping="Wrap"
+                               Text="Часы по виду занятия рассчитываются из учебного плана; сверх плана строка будет отклонена." />
+                </Grid>
             </Grid>
         </Border>
 
-        <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="10">
+        <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" RowSpacing="10">
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Classes="secondary" Content="Удалить закрепление"
                         Command="{Binding DeleteWorkloadCommand}"
@@ -96,7 +131,11 @@
                            TextWrapping="Wrap" />
             </StackPanel>
 
-            <Border Grid.Row="1" Classes="card" ClipToBounds="True">
+            <TextBlock Grid.Row="1" Text="{Binding WorkloadsSummary}"
+                       FontSize="12" FontWeight="SemiBold"
+                       Foreground="{StaticResource EduInkBrush}" />
+
+            <Border Grid.Row="2" Classes="card" ClipToBounds="True">
                 <DataGrid ItemsSource="{Binding Workloads}"
                           SelectedItem="{Binding SelectedWorkload, Mode=TwoWay}"
                           IsReadOnly="True" AutoGenerateColumns="False"
@@ -108,8 +147,12 @@
                                             Binding="{Binding DisciplineName}" Width="2*" />
                         <DataGridTextColumn Header="Учебный план"
                                             Binding="{Binding CurriculumName}" Width="1.6*" />
+                        <DataGridTextColumn Header="Группа"
+                                            Binding="{Binding GroupName}" Width="0.7*" />
+                        <DataGridTextColumn Header="Вид занятия"
+                                            Binding="{Binding LessonTypeName}" Width="0.9*" />
                         <DataGridTextColumn Header="Нагрузка"
-                                            Binding="{Binding HoursLabel}" Width="200" />
+                                            Binding="{Binding HoursLabel}" Width="240" />
                     </DataGrid.Columns>
                 </DataGrid>
             </Border>

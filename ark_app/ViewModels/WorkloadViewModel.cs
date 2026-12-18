@@ -26,6 +26,16 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
     [ObservableProperty] private CurriculumDto? _selectedCurriculum;
     [ObservableProperty] private ObservableCollection<CurriculumItemDto> _disciplines = new();
     [ObservableProperty] private CurriculumItemDto? _selectedDiscipline;
+    [ObservableProperty] private ObservableCollection<GroupDto> _groups = new();
+    [ObservableProperty] private GroupDto? _selectedGroup;
+    [ObservableProperty] private ObservableCollection<SubgroupDto> _subgroups = new();
+    [ObservableProperty] private SubgroupDto? _selectedSubgroup;
+    [ObservableProperty] private ObservableCollection<LessonTypeOption> _lessonTypes = new()
+    {
+        new LessonTypeOption { Code = "Theory", Name = "Теория" },
+        new LessonTypeOption { Code = "Practice", Name = "Практика" }
+    };
+    [ObservableProperty] private LessonTypeOption? _selectedLessonType;
     [ObservableProperty] private string _disciplineText = string.Empty;
     [ObservableProperty] private ObservableCollection<CurriculumItemDto> _disciplineSuggestions = new();
     [ObservableProperty] private bool _isDisciplineSuggestionsOpen;
@@ -34,9 +44,40 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
 
     public bool HasSelectedWorkload => SelectedWorkload is not null;
 
+    public bool IsPracticeSelected => SelectedLessonType?.Code == "Practice";
+
+    public bool ShowSubgroupSelector =>
+        IsPracticeSelected && SelectedDiscipline?.IsSubgrouped == true;
+
+    public string WorkloadsSummary
+    {
+        get
+        {
+            if (Workloads.Count == 0)
+                return "Строк нагрузки пока нет.";
+
+            if (SelectedDiscipline is not null)
+            {
+                var rows = Workloads
+                    .Where(w => w.DisciplineId == SelectedDiscipline.DisciplineId &&
+                                (SelectedCurriculum is null ||
+                                 w.CurriculumId == SelectedCurriculum.Id))
+                    .ToList();
+                if (rows.Count > 0)
+                {
+                    var total = rows.Sum(w => w.TotalQuantityHours ?? 0);
+                    return $"«{SelectedDiscipline.DisciplineName}»: строк — {rows.Count}, итого {total} ч";
+                }
+            }
+
+            return $"Всего строк нагрузки: {Workloads.Count}";
+        }
+    }
+
     public WorkloadViewModel(IApiClient api)
     {
         _api = api;
+        SelectedLessonType = LessonTypes.FirstOrDefault();
         _ = LoadAsync();
     }
 
@@ -47,17 +88,28 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
         ErrorMessage = null;
         try
         {
+            var selectedTeacherId = SelectedTeacher?.Id;
+            var selectedCurriculumId = SelectedCurriculum?.Id;
+            var selectedGroupId = SelectedGroup?.Id;
+
             var teachers = await _api.GetTeachersAsync() ?? new List<TeacherDto>();
             var curricula = await _api.GetCurriculaAsync() ?? new List<CurriculumDto>();
             var workloads = await _api.GetWorkloadsAsync() ?? new List<WorkloadDto>();
+            var groups = await _api.GetGroupsAsync() ?? new List<GroupDto>();
 
             Teachers = new ObservableCollection<TeacherDto>(teachers);
             Curricula = new ObservableCollection<CurriculumDto>(curricula);
             Workloads = new ObservableCollection<WorkloadDto>(workloads);
+            Groups = new ObservableCollection<GroupDto>(groups);
 
-            SelectedTeacher = Teachers.FirstOrDefault();
-            SelectedCurriculum = Curricula.FirstOrDefault();
+            SelectedTeacher = teachers.FirstOrDefault(t => t.Id == selectedTeacherId)
+                               ?? Teachers.FirstOrDefault();
+            SelectedCurriculum = curricula.FirstOrDefault(c => c.Id == selectedCurriculumId)
+                                 ?? Curricula.FirstOrDefault();
+            SelectedGroup = groups.FirstOrDefault(g => g.Id == selectedGroupId)
+                            ?? Groups.FirstOrDefault();
             SelectedWorkload = null;
+            OnPropertyChanged(nameof(WorkloadsSummary));
         }
         catch
         {
@@ -69,11 +121,50 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
         }
     }
 
+    partial void OnWorkloadsChanged(ObservableCollection<WorkloadDto> value) =>
+        OnPropertyChanged(nameof(WorkloadsSummary));
+
     partial void OnSelectedWorkloadChanged(WorkloadDto? value) =>
         OnPropertyChanged(nameof(HasSelectedWorkload));
 
-    partial void OnSelectedCurriculumChanged(CurriculumDto? value) =>
+    partial void OnSelectedCurriculumChanged(CurriculumDto? value)
+    {
+        OnPropertyChanged(nameof(WorkloadsSummary));
         _ = LoadDisciplinesAsync(value?.Id);
+    }
+
+    partial void OnSelectedGroupChanged(GroupDto? value) =>
+        _ = LoadSubgroupsAsync(value?.Id);
+
+    partial void OnSelectedLessonTypeChanged(LessonTypeOption? value)
+    {
+        OnPropertyChanged(nameof(IsPracticeSelected));
+        OnPropertyChanged(nameof(ShowSubgroupSelector));
+    }
+
+    private async Task LoadSubgroupsAsync(int? groupId)
+    {
+        Subgroups = new ObservableCollection<SubgroupDto>();
+        SelectedSubgroup = null;
+
+        if (!groupId.HasValue)
+            return;
+
+        try
+        {
+            var subgroups = await _api.GetSubgroupsAsync(groupId.Value)
+                            ?? new List<SubgroupDto>();
+            if (SelectedGroup?.Id != groupId.Value)
+                return;
+
+            Subgroups = new ObservableCollection<SubgroupDto>(subgroups);
+            SelectedSubgroup = Subgroups.FirstOrDefault();
+        }
+        catch
+        {
+            // Список подгрупп не критичен: показываем пустой выбор.
+        }
+    }
 
     private async Task LoadDisciplinesAsync(int? curriculumId)
     {
@@ -103,6 +194,9 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
 
     partial void OnSelectedDisciplineChanged(CurriculumItemDto? value)
     {
+        OnPropertyChanged(nameof(WorkloadsSummary));
+        OnPropertyChanged(nameof(ShowSubgroupSelector));
+
         if (_syncingDisciplineText)
             return;
 
@@ -178,11 +272,29 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
             SelectedDiscipline = match;
         }
 
+        var lessonType = SelectedLessonType ?? LessonTypes.FirstOrDefault();
+        if (lessonType is null)
+        {
+            ErrorMessage = "Выберите вид занятия";
+            return;
+        }
+
+        var isSubgroupedPractice =
+            lessonType.Code == "Practice" && SelectedDiscipline!.IsSubgrouped;
+        if (isSubgroupedPractice && SelectedSubgroup is null)
+        {
+            ErrorMessage = "Выберите группу и подгруппу для практики";
+            return;
+        }
+
         var result = await _api.CreateWorkloadAsync(new WorkloadRequest
         {
             TeacherId = SelectedTeacher.Id,
             DisciplineId = SelectedDiscipline!.DisciplineId,
-            CurriculumId = SelectedCurriculum?.Id
+            CurriculumId = SelectedCurriculum?.Id,
+            GroupId = SelectedGroup?.Id,
+            LessonType = lessonType.Code,
+            SubgroupId = isSubgroupedPractice ? SelectedSubgroup!.Id : null
         });
 
         if (!result.Success)
