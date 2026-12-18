@@ -113,9 +113,11 @@ public class TeachersController : ControllerBase
                 row.Groups.Add(groupNumber);
 
             var item = ResolveCurriculumItem(workload, items);
-            var hours = item is not null
-                ? WorkloadHoursCalculator.GetTotalHours(item)
-                : workload.TotalQuantityHours ?? 0;
+            var hours = WorkloadLessonTypes.IsTypedId(workload.TypeLessonsId)
+                ? workload.TotalQuantityHours ?? 0
+                : item is not null
+                    ? WorkloadHoursCalculator.GetTotalHours(item)
+                    : workload.TotalQuantityHours ?? 0;
             row.TotalHours = (row.TotalHours ?? 0) + hours;
             row.IsSubgrouped |= item?.IsSubgrouped ?? false;
         }

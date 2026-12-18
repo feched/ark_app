@@ -23,15 +23,38 @@ public class WorkloadDto
     /// <summary>Базовая нагрузка строки плана до удвоения подгрупп.</summary>
     public int BaseHours { get; set; }
 
-    public bool HasHours => TotalQuantityHours.HasValue;
-    public string HoursLabel => TotalQuantityHours.HasValue
-        ? $"{TotalQuantityHours.Value} ч." + (IsSubgrouped ? " · по подгруппам" : string.Empty)
-        : "—";
+    public bool HasLessonType => !string.IsNullOrWhiteSpace(LessonType);
+    public string HoursLabel => HasLessonType && TotalQuantityHours.HasValue
+        ? $"{LessonTypeName} — {TotalQuantityHours.Value} ч ({ScopeLabel})"
+        : TotalQuantityHours.HasValue
+            ? $"{TotalQuantityHours.Value} ч." + (IsSubgrouped ? " · по подгруппам" : string.Empty)
+            : "—";
     public string SubgroupMarker => IsSubgrouped ? "по подгруппам" : string.Empty;
+
+    /// <summary>Код вида занятия (Theory/Practice); пусто для старой нагрузки.</summary>
+    public string LessonType { get; set; } = string.Empty;
+
+    /// <summary>Название вида занятия (Теория/Практика).</summary>
+    public string LessonTypeName { get; set; } = string.Empty;
+
+    public int? SubgroupId { get; set; }
+    public string SubgroupNumber { get; set; } = string.Empty;
+
+    public string ScopeLabel => !HasLessonType
+        ? string.Empty
+        : SubgroupId.HasValue
+            ? $"подгруппа {SubgroupNumber}"
+            : "вся группа";
 
     public string Summary => string.IsNullOrWhiteSpace(CurriculumName)
         ? DisciplineName
         : $"{DisciplineName} · {CurriculumName}";
+}
+
+public class LessonTypeOption
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
 }
 
 public class WorkloadRequest
@@ -41,6 +64,8 @@ public class WorkloadRequest
     public int? CurriculumId { get; set; }
     public int? GroupId { get; set; }
     public int? TotalQuantityHours { get; set; }
+    public string? LessonType { get; set; }
+    public int? SubgroupId { get; set; }
 }
 
 /// <summary>Закрепление специальности за преподавателем.</summary>

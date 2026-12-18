@@ -17,6 +17,35 @@ namespace ARK_Domain.Services
         public static int GetPracticalHours(CurriculumItem item) =>
             Math.Max(0, item.Labs);
 
+        /// <summary>Плановые часы теории для строки учебного плана.</summary>
+        public static int GetPlannedTheoryHours(CurriculumItem? item) =>
+            item is null ? 0 : Math.Max(0, item.Theory);
+
+        /// <summary>
+        /// Плановые часы практики на одну подгруппу (или на всю группу,
+        /// если дисциплина не делится на подгруппы).
+        /// </summary>
+        public static int GetPlannedPracticeHours(CurriculumItem? item) =>
+            item is null ? 0 : GetPracticalHours(item);
+
+        /// <summary>
+        /// Общие плановые часы практики с учётом удвоения для подгрупп.
+        /// </summary>
+        public static int GetPlannedPracticeTotalHours(CurriculumItem? item)
+        {
+            if (item is null)
+                return 0;
+
+            var perScope = GetPlannedPracticeHours(item);
+            return item.IsSubgrouped ? perScope * 2 : perScope;
+        }
+
+        /// <summary>
+        /// Плановый итог по видам занятий: теория плюс практика с учётом подгрупп.
+        /// </summary>
+        public static int GetPlannedTypedTotalHours(CurriculumItem? item) =>
+            GetPlannedTheoryHours(item) + GetPlannedPracticeTotalHours(item);
+
         /// <summary>Базовая нагрузка строки плана без удвоения подгрупп.</summary>
         public static int GetBaseHours(CurriculumItem item)
         {

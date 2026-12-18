@@ -38,6 +38,7 @@ public class WorkloadsController : ControllerBase
             .Include(w => w.Curriculum)
                 .ThenInclude(c => c!.Specialization)
             .Include(w => w.Group)
+            .Include(w => w.Subgroup)
             .AsQueryable();
 
         if (teacherId.HasValue)
@@ -79,6 +80,21 @@ public class WorkloadsController : ControllerBase
             !await _db.Curricula.AsNoTracking().AnyAsync(c => c.Id == request.CurriculumId.Value))
             return BadRequest(new { message = "Учебный план не найден" });
 
+        var hasLessonType = !string.IsNullOrWhiteSpace(request.LessonType);
+        var lessonType = WorkloadLessonTypes.Normalize(request.LessonType);
+        if (hasLessonType && lessonType is null)
+            return BadRequest(new { message = "Некорректный вид занятия" });
+
+        // M14: строки нагрузки по видам занятий и подгруппам.
+        if (lessonType is not null)
+            return await CreateTypedAsync(request, lessonType);
+
+        // Старый формат без вида занятия сохраняет прежнее поведение.
+        return await CreateLegacyAsync(request);
+    }
+
+    private async Task<IActionResult> CreateLegacyAsync(WorkloadRequest request)
+    {
         var duplicate = await _db.Workloads
             .AsNoTracking()
             .AnyAsync(w => w.TeacherId == request.TeacherId &&
@@ -105,17 +121,152 @@ public class WorkloadsController : ControllerBase
         _db.Workloads.Add(workload);
         await _db.SaveChangesAsync();
 
-        var created = await _db.Workloads
+        return StatusCode(
+            StatusCodes.Status201Created,
+            MapWorkload(await LoadWorkloadAsync(workload.Id), item));
+    }
+
+    private async Task<IActionResult> CreateTypedAsync(
+        WorkloadRequest request,
+        string lessonType)
+    {
+        var item = await ResolveCurriculumItemAsync(
+            request.CurriculumId, request.DisciplineId, request.GroupId);
+        if (item is null)
+            return BadRequest(new { message = "Дисциплина не найдена в учебном плане" });
+
+        var typeName = WorkloadLessonTypes.NameFor(lessonType);
+        var isTheory = lessonType == WorkloadLessonTypes.Theory;
+        var typeId = isTheory
+            ? WorkloadLessonTypes.TheoryId
+            : WorkloadLessonTypes.PracticeId;
+
+        int? subgroupId = null;
+        int? groupId = request.GroupId;
+        Subgroup? subgroup = null;
+
+        if (isTheory)
+        {
+            if (request.SubgroupId.HasValue)
+                return BadRequest(new { message = "Для теоретических занятий подгруппа не указывается" });
+        }
+        else if (item.IsSubgrouped)
+        {
+            if (!request.SubgroupId.HasValue)
+            {
+                return BadRequest(new
+                {
+                    message = "Дисциплина делится на подгруппы: для практики выберите подгруппу"
+                });
+            }
+
+            subgroup = await _db.Subgroups
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == request.SubgroupId.Value);
+            if (subgroup is null)
+                return BadRequest(new { message = "Подгруппа не найдена" });
+            if (request.GroupId.HasValue && subgroup.GroupId != request.GroupId.Value)
+                return BadRequest(new { message = "Подгруппа относится к другой группе" });
+
+            subgroupId = subgroup.Id;
+            groupId ??= subgroup.GroupId;
+        }
+        else if (request.SubgroupId.HasValue)
+        {
+            return BadRequest(new { message = "Дисциплина не делится на подгруппы" });
+        }
+
+        var duplicate = await _db.Workloads
+            .AsNoTracking()
+            .AnyAsync(w => w.TeacherId == request.TeacherId &&
+                           w.DisciplineId == request.DisciplineId &&
+                           w.CurriculumId == item.CurriculumId &&
+                           w.TypeLessonsId == typeId &&
+                           ((groupId == null && w.GroupId == null) ||
+                            (groupId != null && w.GroupId == groupId)) &&
+                           ((subgroupId == null && w.SubgroupId == null) ||
+                            (subgroupId != null && w.SubgroupId == subgroupId)));
+        if (duplicate)
+            return Conflict(new { message = "Этот вид занятия уже закреплён за преподавателем" });
+
+        var planned = isTheory
+            ? WorkloadHoursCalculator.GetPlannedTheoryHours(item)
+            : WorkloadHoursCalculator.GetPlannedPracticeHours(item);
+        var scopeLabel = subgroupId.HasValue
+            ? $"для подгруппы {subgroup!.NumberSubgroup}"
+            : isTheory
+                ? "по теории"
+                : "по практике";
+
+        if (planned <= 0)
+        {
+            return BadRequest(new
+            {
+                message = $"В учебном плане не предусмотрены часы {scopeLabel} ({typeName})"
+            });
+        }
+
+        var existingHours = await _db.Workloads
+            .AsNoTracking()
+            .Where(w => w.DisciplineId == request.DisciplineId &&
+                        w.CurriculumId == item.CurriculumId &&
+                        w.TypeLessonsId == typeId &&
+                        ((groupId == null && w.GroupId == null) ||
+                         (groupId != null && w.GroupId == groupId)) &&
+                        ((subgroupId == null && w.SubgroupId == null) ||
+                         (subgroupId != null && w.SubgroupId == subgroupId)))
+            .SumAsync(w => (int?)w.TotalQuantityHours) ?? 0;
+
+        var remaining = planned - existingHours;
+        if (remaining <= 0)
+        {
+            return BadRequest(new
+            {
+                message = $"Превышен лимит часов {scopeLabel}: план {planned} ч, уже распределено {existingHours} ч."
+            });
+        }
+
+        var requested = request.TotalQuantityHours ?? remaining;
+        if (requested <= 0)
+            return BadRequest(new { message = "Количество часов должно быть положительным" });
+
+        if (requested > remaining)
+        {
+            return BadRequest(new
+            {
+                message = $"Превышен лимит часов {scopeLabel}: план {planned} ч, уже распределено {existingHours} ч, доступно {remaining} ч."
+            });
+        }
+
+        var workload = new Workload
+        {
+            TeacherId = request.TeacherId,
+            DisciplineId = request.DisciplineId,
+            CurriculumId = item.CurriculumId,
+            GroupId = groupId,
+            SubgroupId = subgroupId,
+            TypeLessonsId = typeId,
+            TotalQuantityHours = requested
+        };
+
+        _db.Workloads.Add(workload);
+        await _db.SaveChangesAsync();
+
+        return StatusCode(
+            StatusCodes.Status201Created,
+            MapWorkload(await LoadWorkloadAsync(workload.Id), item));
+    }
+
+    private Task<Workload> LoadWorkloadAsync(int id) =>
+        _db.Workloads
             .AsNoTracking()
             .Include(w => w.Teacher)
             .Include(w => w.Discipline)
             .Include(w => w.Curriculum)
                 .ThenInclude(c => c!.Specialization)
             .Include(w => w.Group)
-            .FirstAsync(w => w.Id == workload.Id);
-
-        return StatusCode(StatusCodes.Status201Created, MapWorkload(created, item));
-    }
+            .Include(w => w.Subgroup)
+            .FirstAsync(w => w.Id == id);
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
@@ -313,9 +464,12 @@ public class WorkloadsController : ControllerBase
 
     private static WorkloadDto MapWorkload(Workload workload, CurriculumItem? item = null)
     {
-        var totalHours = item is not null
-            ? WorkloadHoursCalculator.GetTotalHours(item)
-            : workload.TotalQuantityHours;
+        var isTyped = WorkloadLessonTypes.IsTypedId(workload.TypeLessonsId);
+        int? totalHours = isTyped
+            ? workload.TotalQuantityHours
+            : item is not null
+                ? WorkloadHoursCalculator.GetTotalHours(item)
+                : workload.TotalQuantityHours;
         var baseHours = item is not null
             ? WorkloadHoursCalculator.GetBaseHours(item)
             : workload.TotalQuantityHours ?? 0;
@@ -336,7 +490,11 @@ public class WorkloadsController : ControllerBase
             PracticalHours = item is not null
                 ? WorkloadHoursCalculator.GetPracticalHours(item)
                 : 0,
-            BaseHours = baseHours
+            BaseHours = baseHours,
+            LessonType = WorkloadLessonTypes.CodeForId(workload.TypeLessonsId) ?? string.Empty,
+            LessonTypeName = WorkloadLessonTypes.NameForId(workload.TypeLessonsId),
+            SubgroupId = workload.SubgroupId,
+            SubgroupNumber = workload.Subgroup?.NumberSubgroup ?? string.Empty
         };
     }
 
