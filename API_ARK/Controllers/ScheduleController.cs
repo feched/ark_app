@@ -427,10 +427,14 @@ public class ScheduleController : ControllerBase
             .ToListAsync();
 
         // Генератор тоже учитывает нагрузку: преподаватель, закреплённый за
-        // дисциплинами, не должен попадать на чужие дисциплины.
+        // дисциплинами, не должен попадать на чужие дисциплины. Практика,
+        // закреплённая только за конкретной подгруппой, не может вести
+        // занятия всей группы, поэтому такие строки пропускаем.
         var workloadRows = await _db.Workloads
             .AsNoTracking()
-            .Where(w => w.TeacherId != null && w.DisciplineId != null)
+            .Where(w => w.TeacherId != null &&
+                        w.DisciplineId != null &&
+                        w.SubgroupId == null)
             .Select(w => new
             {
                 TeacherId = w.TeacherId!.Value,
@@ -790,17 +794,58 @@ public class ScheduleController : ControllerBase
         // Если для преподавателя настроена нагрузка, он может вести только
         // закреплённые за ним дисциплины. Без нагрузки ограничение не
         // применяется — так старые данные и черновики остаются рабочими.
-        var workloadDisciplineIds = await _db.Workloads.AsNoTracking()
+        var teacherWorkloads = await _db.Workloads.AsNoTracking()
             .Where(w => w.TeacherId == request.TeacherId && w.DisciplineId != null)
-            .Select(w => w.DisciplineId!.Value)
-            .Distinct()
+            .Select(w => new
+            {
+                DisciplineId = w.DisciplineId!.Value,
+                w.TypeLessonsId,
+                w.SubgroupId
+            })
             .ToListAsync();
+
+        var workloadDisciplineIds = teacherWorkloads
+            .Select(w => w.DisciplineId)
+            .Distinct()
+            .ToList();
 
         if (workloadDisciplineIds.Count > 0 &&
             !workloadDisciplineIds.Contains(request.DisciplineId))
         {
             return $"Преподаватель не закреплён за дисциплиной «{discipline.NameDiscipline}». " +
                    "Выберите другого преподавателя или добавьте дисциплину в нагрузку.";
+        }
+
+        // M14: если дисциплина закреплена по видам занятий, проверяем точное
+        // соответствие: подгруппа — практика этой подгруппы, вся группа —
+        // теория или практика всей группы. Старые строки без вида занятия
+        // по-прежнему разрешают любые занятия дисциплины.
+        var disciplineWorkloads = teacherWorkloads
+            .Where(w => w.DisciplineId == request.DisciplineId)
+            .ToList();
+        var typedWorkloads = disciplineWorkloads
+            .Where(w => WorkloadLessonTypes.IsTypedId(w.TypeLessonsId))
+            .ToList();
+
+        if (typedWorkloads.Count > 0)
+        {
+            var matchesTypedBinding = request.SubgroupId.HasValue
+                ? typedWorkloads.Any(w =>
+                    w.TypeLessonsId == WorkloadLessonTypes.PracticeId &&
+                    w.SubgroupId == request.SubgroupId.Value)
+                : typedWorkloads.Any(w =>
+                    w.SubgroupId == null &&
+                    (w.TypeLessonsId == WorkloadLessonTypes.TheoryId ||
+                     w.TypeLessonsId == WorkloadLessonTypes.PracticeId));
+
+            if (!matchesTypedBinding)
+            {
+                return request.SubgroupId.HasValue
+                    ? "Преподаватель не закреплён в нагрузке за практикой этой подгруппы. " +
+                      "Выберите другого преподавателя или измените нагрузку."
+                    : "Преподаватель не закреплён в нагрузке за занятиями всей группы (теорией). " +
+                      "Выберите другого преподавателя или измените нагрузку.";
+            }
         }
 
         // Если за преподавателем закреплены специальности, он может вести

@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using ARK_Domain.Services;
 using ARK_Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -60,11 +61,71 @@ public class LookupsController : ControllerBase
     /// дисциплины в нагрузке важнее допуска по специальности: такой
     /// преподаватель остаётся в списке для групп любой специальности.
     /// </summary>
+    /// <remarks>
+    /// M14: при передаче <paramref name="subgroupId"/> или
+    /// <paramref name="lessonType"/> возвращаются только преподаватели,
+    /// явно закреплённые за этим видом занятия и подгруппой (теория — вся
+    /// группа, практика с подгруппой — указанная подгруппа). Если таких
+    /// закреплений нет, возвращается пустой список: редактор расписания
+    /// показывает понятное сообщение вместо молчаливого пустого выбора.
+    /// </remarks>
     [HttpGet("teachers")]
     public async Task<IActionResult> GetTeachers(
         [FromQuery] int? disciplineId,
-        [FromQuery] int? groupId)
+        [FromQuery] int? groupId,
+        [FromQuery] int? subgroupId = null,
+        [FromQuery] string? lessonType = null)
     {
+        var hasTypedFilter = subgroupId.HasValue || !string.IsNullOrWhiteSpace(lessonType);
+        if (hasTypedFilter)
+        {
+            if (!disciplineId.HasValue)
+                return BadRequest(new { message = "Выберите дисциплину" });
+
+            var normalizedType = WorkloadLessonTypes.Normalize(lessonType);
+            if (!string.IsNullOrWhiteSpace(lessonType) && normalizedType is null)
+                return BadRequest(new { message = "Некорректный вид занятия" });
+
+            normalizedType ??= subgroupId.HasValue
+                ? WorkloadLessonTypes.Practice
+                : WorkloadLessonTypes.Theory;
+
+            var typeLessonsId = normalizedType == WorkloadLessonTypes.Theory
+                ? WorkloadLessonTypes.TheoryId
+                : WorkloadLessonTypes.PracticeId;
+
+            var typedQuery = _db.Workloads
+                .AsNoTracking()
+                .Where(w => w.DisciplineId == disciplineId.Value &&
+                            w.TeacherId != null &&
+                            w.TypeLessonsId == typeLessonsId);
+
+            if (normalizedType == WorkloadLessonTypes.Practice && subgroupId.HasValue)
+                typedQuery = typedQuery.Where(w => w.SubgroupId == subgroupId.Value);
+            else
+                typedQuery = typedQuery.Where(w => w.SubgroupId == null);
+
+            var typedTeacherIds = await typedQuery
+                .Select(w => w.TeacherId!.Value)
+                .Distinct()
+                .ToListAsync();
+
+            var typedTeachers = await _db.Users
+                .AsNoTracking()
+                .Where(u => u.Role != null &&
+                            u.Role.NameRole == "Teacher" &&
+                            typedTeacherIds.Contains(u.Id))
+                .OrderBy(u => u.LastName)
+                .ThenBy(u => u.FirstName)
+                .ToListAsync();
+
+            return Ok(typedTeachers.Select(u => new
+            {
+                Id = u.Id,
+                FullName = FormatTeacherName(u)
+            }));
+        }
+
         var query = _db.Users
             .AsNoTracking()
             .Where(u => u.Role != null && u.Role.NameRole == "Teacher");

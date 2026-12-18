@@ -78,6 +78,10 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
     [ObservableProperty] private ObservableCollection<TeacherDto> _teachers = new();
     [ObservableProperty] private TeacherDto? _selectedTeacher;
+    [ObservableProperty] private string? _teacherAvailabilityMessage;
+
+    public bool HasTeacherAvailabilityMessage =>
+        !string.IsNullOrWhiteSpace(TeacherAvailabilityMessage);
 
     [ObservableProperty] private ObservableCollection<CabinetDto> _cabinets = new();
     [ObservableProperty] private CabinetDto? _selectedCabinet;
@@ -332,8 +336,27 @@ public partial class ScheduleEditorViewModel : ObservableObject
     partial void OnIsEditingChanged(bool value) =>
         OnPropertyChanged(nameof(CanAddSecondSubgroup));
 
-    partial void OnIsLessonBySubgroupsChanged(bool value) =>
+    partial void OnTeacherAvailabilityMessageChanged(string? value) =>
+        OnPropertyChanged(nameof(HasTeacherAvailabilityMessage));
+
+    partial void OnSelectedSubgroupChanged(SubgroupDto? value)
+    {
+        if (_suppressTeacherReload)
+            return;
+
+        // Подгруппа определяет и вид занятия (практика), и закреплённого
+        // за ней преподавателя.
+        _ = LoadTeachersAsync(SelectedDiscipline?.Id);
+    }
+
+    partial void OnIsLessonBySubgroupsChanged(bool value)
+    {
         OnPropertyChanged(nameof(CanAddSecondSubgroup));
+        if (_suppressTeacherReload)
+            return;
+
+        _ = LoadTeachersAsync(SelectedDiscipline?.Id);
+    }
 
     partial void OnIsEditorOpenChanged(bool value) =>
         OnPropertyChanged(nameof(CanAddSecondSubgroup));
@@ -437,6 +460,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         SetError(null);
         SetConflict(null);
         SetStatus(null);
+        TeacherAvailabilityMessage = null;
         IsEditorOpen = true;
 
         _ = LoadRemainingAsync();
@@ -652,6 +676,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         _editingEntrySemester = null;
         SetError(null);
         SetConflict(null);
+        TeacherAvailabilityMessage = null;
     }
 
     // --- Удаление урока ---
@@ -1406,14 +1431,25 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private async Task LoadTeachersAsync(int? disciplineId)
     {
         if (!disciplineId.HasValue)
+        {
+            TeacherAvailabilityMessage = null;
+            return;
+        }
+
+        var subgroupId = IsLessonBySubgroups ? SelectedSubgroup?.Id : null;
+        var lessonType = IsLessonBySubgroups ? "Practice" : "Theory";
+
+        // Пока подгруппа ещё не загружена, не запрашиваем практику всей
+        // группы: список обновится, когда подгруппа будет выбрана.
+        if (IsLessonBySubgroups && !subgroupId.HasValue)
             return;
 
         var version = ++_teacherLoadVersion;
-        List<TeacherDto> teachers;
+        List<TeacherDto>? teachers;
         try
         {
-            teachers = await _api.GetTeachersAsync(disciplineId.Value, SelectedGroup?.Id)
-                       ?? new List<TeacherDto>();
+            teachers = await _api.GetTeachersAsync(
+                disciplineId.Value, SelectedGroup?.Id, subgroupId, lessonType);
         }
         catch
         {
@@ -1421,12 +1457,26 @@ public partial class ScheduleEditorViewModel : ObservableObject
         }
 
         // Пока шёл запрос, могли выбрать другую группу или дисциплину.
-        if (version != _teacherLoadVersion)
+        if (version != _teacherLoadVersion || teachers is null)
             return;
 
-        // Сервер отдаёт только преподавателей, закреплённых за этой
-        // дисциплиной (или вообще без нагрузки). Пустой список значит, что
-        // подходящих преподавателей нет, — тогда и выбор нужно сбросить.
+        // Сервер отдаёт только преподавателей, закреплённых за этим видом
+        // занятия и подгруппой. Пустой список значит, что подходящих
+        // преподавателей нет, — показываем понятное сообщение и сбрасываем выбор.
+        if (teachers.Count == 0)
+        {
+            var scope = IsLessonBySubgroups
+                ? $"практике подгруппы {SelectedSubgroup?.NumberSubgroup}".TrimEnd()
+                : "теории для всей группы";
+            TeacherAvailabilityMessage =
+                $"Преподаватель не закреплён в нагрузке по {scope}. " +
+                "Добавьте преподавателя в разделе «Нагрузка».";
+        }
+        else
+        {
+            TeacherAvailabilityMessage = null;
+        }
+
         var current = SelectedTeacher;
         Teachers = new ObservableCollection<TeacherDto>(teachers);
         SelectedTeacher = current is not null && teachers.Any(t => t.Id == current.Id)

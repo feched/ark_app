@@ -448,6 +448,10 @@
                                           SelectedItem="{Binding SelectedTeacher}"
                                           DisplayMemberBinding="{Binding FullName}"
                                           HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                                <TextBlock Text="{Binding TeacherAvailabilityMessage}"
+                                           IsVisible="{Binding HasTeacherAvailabilityMessage}"
+                                           FontSize="10" Foreground="#8A4B08"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
 
                             <StackPanel Spacing="4">

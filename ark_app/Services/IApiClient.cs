@@ -23,7 +23,11 @@ public interface IApiClient
     Task<ScheduleCurriculumDto?> GetScheduleCurriculumAsync(int groupId, int semester);
     Task<RemainingHoursDto?> GetRemainingHoursAsync(int groupId, int disciplineId, int semester);
     Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId);
-    Task<List<TeacherDto>?> GetTeachersAsync(int? disciplineId = null, int? groupId = null);
+    Task<List<TeacherDto>?> GetTeachersAsync(
+        int? disciplineId = null,
+        int? groupId = null,
+        int? subgroupId = null,
+        string? lessonType = null);
     Task<List<CabinetDto>?> GetLookupCabinetsAsync(int? corpusId = null);
     Task<ScheduleSaveResult> CreateScheduleEntryAsync(ScheduleEntryRequest request);
     Task<ScheduleSaveResult> UpdateScheduleEntryAsync(int id, ScheduleEntryRequest request);

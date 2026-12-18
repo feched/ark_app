@@ -301,13 +301,19 @@ public sealed class ApiClient : IApiClient, IDisposable
 
     public async Task<List<TeacherDto>?> GetTeachersAsync(
         int? disciplineId = null,
-        int? groupId = null)
+        int? groupId = null,
+        int? subgroupId = null,
+        string? lessonType = null)
     {
         var query = new List<string>();
         if (disciplineId.HasValue)
             query.Add($"disciplineId={disciplineId.Value}");
         if (groupId.HasValue)
             query.Add($"groupId={groupId.Value}");
+        if (subgroupId.HasValue)
+            query.Add($"subgroupId={subgroupId.Value}");
+        if (!string.IsNullOrWhiteSpace(lessonType))
+            query.Add($"lessonType={Uri.EscapeDataString(lessonType)}");
 
         var suffix = query.Count > 0 ? $"?{string.Join("&", query)}" : string.Empty;
         return await _http.GetFromJsonAsync<List<TeacherDto>>($"api/lookups/teachers{suffix}");
