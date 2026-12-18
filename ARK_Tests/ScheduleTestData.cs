@@ -115,7 +115,9 @@ public static class ScheduleTestData
         int semester,
         int hours,
         int labs = 0,
-        bool isSubgrouped = false)
+        bool isSubgrouped = false,
+        int theory = 0,
+        int practice = 0)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -132,7 +134,9 @@ public static class ScheduleTestData
         {
             DisciplineId = disciplineId,
             Index = 1,
+            Theory = theory,
             Labs = labs,
+            Practice = practice,
             IsSubgrouped = isSubgrouped
         };
         item.SemesterLoads.Add(new SemesterLoad
@@ -201,6 +205,23 @@ public static class ScheduleTestData
         db.ScheduleEntries.Add(entry);
         await db.SaveChangesAsync();
         return entry.Id;
+    }
+
+    /// <summary>Добавляет преподавателя для тестовых сценариев с несколькими преподавателями.</summary>
+    public static async Task<int> AddTeacherAsync(
+        ApiFactory factory,
+        string login,
+        string lastName,
+        string firstName = "Иван",
+        string patronymic = "Иванович")
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var teacherRole = await db.Roles.FirstAsync(r => r.NameRole == "Teacher");
+        var teacher = NewTeacher(teacherRole, login, lastName, firstName, patronymic);
+        db.Users.Add(teacher);
+        await db.SaveChangesAsync();
+        return teacher.Id;
     }
 
     /// <summary>Создаёт для группы две подгруппы (1 и 2) и возвращает их идентификаторы.</summary>

@@ -682,6 +682,92 @@ public class ScheduleEditorViewModelTests
                 request.GroupId == 8 && request.LessonId == 2 && request.SemesterNumber == 3));
     }
 
+    [Fact]
+    public async Task LoadTeachers_FiltersBySubgroupPracticeAndWholeGroupTheory()
+    {
+        var api = Substitute.For<IApiClient>();
+        var theoryTeacher = new TeacherDto { Id = 1, FullName = "Иванова Е. А." };
+        var practiceTeacher = new TeacherDto { Id = 2, FullName = "Петров А. В." };
+        var calls = new List<(int? DisciplineId, int? GroupId, int? SubgroupId, string? LessonType)>();
+
+        api.GetTeachersAsync(
+                Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<string?>())
+            .Returns(call =>
+            {
+                var disciplineId = call.ArgAt<int?>(0);
+                var groupId = call.ArgAt<int?>(1);
+                var subgroupId = call.ArgAt<int?>(2);
+                var lessonType = call.ArgAt<string?>(3);
+                calls.Add((disciplineId, groupId, subgroupId, lessonType));
+                if (lessonType == "Practice" && subgroupId == 11)
+                    return Task.FromResult<List<TeacherDto>?>(new List<TeacherDto> { practiceTeacher });
+                if (lessonType == "Theory")
+                    return Task.FromResult<List<TeacherDto>?>(new List<TeacherDto> { theoryTeacher });
+                return Task.FromResult<List<TeacherDto>?>(new List<TeacherDto>());
+            });
+
+        var vm = NewViewModel(api);
+        await Task.Delay(30);
+        vm.SelectedGroup = new GroupDto { Id = 1, NumberGroup = "101" };
+        vm.IsLessonBySubgroups = true;
+        vm.SelectedSubgroup = new SubgroupDto { Id = 11, GroupId = 1, NumberSubgroup = "1" };
+        vm.SelectedDiscipline = new DisciplineDto { Id = 1, NameDiscipline = "Математика" };
+
+        await WaitUntilAsync(() =>
+            calls.Any(c => c.LessonType == "Practice" && c.SubgroupId == 11) &&
+            vm.Teachers.Count == 1 &&
+            vm.SelectedTeacher?.Id == practiceTeacher.Id);
+
+        Assert.Equal(new[] { practiceTeacher }, vm.Teachers);
+        Assert.Same(practiceTeacher, vm.SelectedTeacher);
+        Assert.Null(vm.TeacherAvailabilityMessage);
+        Assert.Contains(calls, c =>
+            c.DisciplineId == 1 && c.GroupId == 1 && c.SubgroupId == 11 && c.LessonType == "Practice");
+
+        vm.IsLessonBySubgroups = false;
+        await WaitUntilAsync(() =>
+            calls.Any(c => c.LessonType == "Theory" && c.SubgroupId == null) &&
+            vm.SelectedTeacher?.Id == theoryTeacher.Id);
+
+        Assert.Equal(new[] { theoryTeacher }, vm.Teachers);
+        Assert.Contains(calls, c =>
+            c.DisciplineId == 1 && c.GroupId == 1 && c.SubgroupId == null && c.LessonType == "Theory");
+    }
+
+    [Fact]
+    public async Task LoadTeachers_WhenNobodyBound_ShowsClearMessageInsteadOfEmptyList()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.GetTeachersAsync(
+                Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<string?>())
+            .Returns(Task.FromResult<List<TeacherDto>?>(new List<TeacherDto>()));
+
+        var vm = NewViewModel(api);
+        await Task.Delay(30);
+        vm.SelectedGroup = new GroupDto { Id = 1, NumberGroup = "101" };
+        vm.IsLessonBySubgroups = true;
+        vm.SelectedSubgroup = new SubgroupDto { Id = 11, GroupId = 1, NumberSubgroup = "1" };
+        vm.SelectedDiscipline = new DisciplineDto { Id = 1, NameDiscipline = "Математика" };
+
+        await WaitUntilAsync(() => vm.HasTeacherAvailabilityMessage);
+
+        Assert.Contains("Преподаватель не закреплён в нагрузке", vm.TeacherAvailabilityMessage);
+        Assert.Contains("подгруппы 1", vm.TeacherAvailabilityMessage);
+        Assert.Empty(vm.Teachers);
+        Assert.Null(vm.SelectedTeacher);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+                Assert.Fail("Условие не выполнилось за отведённое время.");
+            await Task.Delay(10);
+        }
+    }
+
     private static ScheduleEditorViewModel NewViewModel(IApiClient? api = null) =>
         new(api ?? Substitute.For<IApiClient>());
 
