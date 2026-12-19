@@ -23,11 +23,18 @@ public interface IApiClient
     Task<ScheduleCurriculumDto?> GetScheduleCurriculumAsync(int groupId, int semester);
     Task<RemainingHoursDto?> GetRemainingHoursAsync(int groupId, int disciplineId, int semester);
     Task<List<ScheduleLessonDto>?> GetLessonsAsync(int corpusId);
-    Task<List<TeacherDto>?> GetTeachersAsync(int? disciplineId = null, int? groupId = null);
+    Task<List<TeacherDto>?> GetTeachersAsync(
+        int? disciplineId = null,
+        int? groupId = null,
+        int? subgroupId = null,
+        string? lessonType = null,
+        int? semester = null);
     Task<List<CabinetDto>?> GetLookupCabinetsAsync(int? corpusId = null);
     Task<ScheduleSaveResult> CreateScheduleEntryAsync(ScheduleEntryRequest request);
     Task<ScheduleSaveResult> UpdateScheduleEntryAsync(int id, ScheduleEntryRequest request);
     Task<ApiResult> DeleteScheduleEntryAsync(int id);
+    Task<ScheduleSpecialResult> PlaceScheduleSpecialAsync(ScheduleSpecialRequest request);
+    Task<ApiResult> RemoveScheduleSpecialAsync(DateOnly date, int groupId, string kind);
     Task<ScheduleDraftResult> GenerateScheduleDraftAsync(int groupId, int semester, DateTime? date = null);
     Task<ScheduleSaveResult> SaveScheduleDraftAsync(List<ScheduleEntryRequest> lessons);
     Task<bool> CreateGroupAsync(string numberGroup, int corpusId, int specId, int courseId);
@@ -90,4 +97,12 @@ public interface IApiClient
     Task<List<TeacherSpecializationDto>?> GetTeacherSpecializationsAsync(int? teacherId = null);
     Task<ApiResult> CreateTeacherSpecializationAsync(TeacherSpecializationRequest request);
     Task<ApiResult> DeleteTeacherSpecializationAsync(int id);
+
+    // Сообщения преподавателей методистам.
+    Task<List<NoteRecipientDto>?> GetNoteRecipientsAsync();
+    Task<ApiResult> SendNoteAsync(int recipientId, string text);
+    Task<NoteInboxDto?> GetNoteInboxAsync();
+    Task<List<NoteDto>?> GetSentNotesAsync();
+    Task<int> GetUnreadNoteCountAsync();
+    Task<ApiResult> MarkNoteReadAsync(int id);
 }

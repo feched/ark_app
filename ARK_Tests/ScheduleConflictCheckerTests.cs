@@ -123,18 +123,67 @@ public class ScheduleConflictCheckerTests
         Assert.Equal(conflicts.Count, conflicts.Distinct().Count());
     }
 
+    [Fact]
+    public void FindConflicts_ParallelSubgroupsOfSameGroup_DoNotConflict()
+    {
+        var existing = new[]
+        {
+            Entry(1, day: 3, lesson: 2, group: 10, teacher: 20, cabinet: 30, subgroup: 1)
+        };
+
+        var conflicts = ScheduleConflictChecker.FindConflicts(
+            null, date: Day(3), lessonId: 2, groupId: 10,
+            teacherId: 21, cabinetId: 31, subgroupId: 2, existing);
+
+        Assert.Empty(conflicts);
+    }
+
+    [Fact]
+    public void FindConflicts_SameSubgroupOfSameGroup_Conflicts()
+    {
+        var existing = new[]
+        {
+            Entry(1, day: 3, lesson: 2, group: 10, teacher: 20, cabinet: 30, subgroup: 1)
+        };
+
+        var conflicts = ScheduleConflictChecker.FindConflicts(
+            null, date: Day(3), lessonId: 2, groupId: 10,
+            teacherId: 21, cabinetId: 31, subgroupId: 1, existing);
+
+        var conflict = Assert.Single(conflicts);
+        Assert.Equal(ScheduleConflictType.Group, conflict.Type);
+    }
+
+    [Fact]
+    public void FindConflicts_WholeGroupAndSubgroup_Conflict()
+    {
+        var existing = new[]
+        {
+            Entry(1, day: 3, lesson: 2, group: 10, teacher: 20, cabinet: 30, subgroup: null)
+        };
+
+        var conflicts = ScheduleConflictChecker.FindConflicts(
+            null, date: Day(3), lessonId: 2, groupId: 10,
+            teacherId: 21, cabinetId: 31, subgroupId: 1, existing);
+
+        var conflict = Assert.Single(conflicts);
+        Assert.Equal(ScheduleConflictType.Group, conflict.Type);
+    }
+
     /// <summary>Дата дня недели в тестовой неделе (2026-11-30 — понедельник).</summary>
     private static DateOnly Day(int dayOfWeek) =>
         new DateOnly(2026, 11, 30).AddDays(dayOfWeek - 1);
 
     private static ScheduleEntry Entry(
-        int id, int day, int lesson, int group, int teacher, int cabinet) => new()
+        int id, int day, int lesson, int group, int teacher, int cabinet,
+        int? subgroup = null) => new()
     {
         Id = id,
         Date = Day(day),
         DayOfWeek = day,
         LessonId = lesson,
         GroupId = group,
+        SubgroupId = subgroup,
         TeacherId = teacher,
         CabinetId = cabinet
     };

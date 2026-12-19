@@ -199,13 +199,19 @@ public partial class StudentViewModel : ObservableObject
         {
             var cells = groups.Select(g =>
             {
-                var entry = g.Entries.FirstOrDefault(e => e.LessonNumber == lesson.Number);
+                var entries = g.Entries
+                    .Where(e => e.LessonNumber == lesson.Number)
+                    .OrderBy(e => e.SubgroupNumber)
+                    .ThenBy(e => e.Id)
+                    .ToList();
+                var isCurrent = entries.Any(IsCurrentEntry);
                 return new ScheduleCellViewModel
                 {
-                    Entry = entry,
-                    IsCurrent = IsCurrentEntry(entry),
-                    Background = IsCurrentEntry(entry) ? "#E7F4F0" : "#FFFFFF",
-                    BorderBrush = IsCurrentEntry(entry) ? "#B9DED5" : "#E2ECE9"
+                    Entry = entries.FirstOrDefault(),
+                    Entries = entries,
+                    IsCurrent = isCurrent,
+                    Background = isCurrent ? "#E7F4F0" : "#FFFFFF",
+                    BorderBrush = isCurrent ? "#B9DED5" : "#E2ECE9"
                 };
             }).ToList();
 
@@ -351,15 +357,39 @@ public sealed class ScheduleRowViewModel
 public sealed class ScheduleCellViewModel
 {
     public ScheduleEntryDto? Entry { get; init; }
+    public IReadOnlyList<ScheduleEntryDto> Entries { get; init; } = Array.Empty<ScheduleEntryDto>();
+
+    private IReadOnlyList<ScheduleEntryDto> EffectiveEntries =>
+        Entries.Count > 0
+            ? Entries
+            : Entry is null ? Array.Empty<ScheduleEntryDto>() : new[] { Entry };
+
+    private IReadOnlyList<ScheduleCellEntryViewModel>? _entryLines;
+
+    public IReadOnlyList<ScheduleCellEntryViewModel> EntryLines =>
+        _entryLines ??= EffectiveEntries.Select(e => new ScheduleCellEntryViewModel(e)).ToList();
+
     public bool IsCurrent { get; init; }
     public string Background { get; init; } = "#FFFFFF";
     public string BorderBrush { get; init; } = "#E2ECE9";
 
-    public bool HasEntry => Entry is not null;
-    public string Discipline => Entry?.Discipline ?? string.Empty;
-    public string Teacher => Entry?.Teacher ?? string.Empty;
-    public string CabinetLabel => Entry?.CabinetLabel ?? string.Empty;
+    public bool HasEntry => EffectiveEntries.Count > 0;
+    public bool HasMultipleEntries => EffectiveEntries.Count > 1;
+    public string Discipline => Entry?.Discipline ?? EffectiveEntries.FirstOrDefault()?.Discipline ?? string.Empty;
+    public string Teacher => Entry?.Teacher ?? EffectiveEntries.FirstOrDefault()?.Teacher ?? string.Empty;
+    public string CabinetLabel => Entry?.CabinetLabel ?? EffectiveEntries.FirstOrDefault()?.CabinetLabel ?? string.Empty;
     public string EmptyText => "Нет занятий";
+}
+
+public sealed class ScheduleCellEntryViewModel
+{
+    public ScheduleCellEntryViewModel(ScheduleEntryDto entry) => Entry = entry;
+
+    public ScheduleEntryDto Entry { get; }
+    public string Discipline => Entry.DisciplineWithSubgroup;
+    public string Teacher => Entry.Teacher;
+    public string CabinetLabel => Entry.CabinetLabel;
+    public bool HasSubgroup => Entry.HasSubgroup;
 }
 
 public sealed class WeekDayHeaderViewModel

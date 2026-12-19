@@ -64,6 +64,21 @@ public partial class TeacherViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<int> _semesterOptions = new(Enumerable.Range(1, 12));
     [ObservableProperty] private int _selectedSemester = CurrentSemester();
 
+    [ObservableProperty] private bool _isMessagesOpen;
+    [ObservableProperty] private ObservableCollection<NoteRecipientDto> _noteRecipients = new();
+    [ObservableProperty] private NoteRecipientDto? _selectedNoteRecipient;
+    [ObservableProperty] private string _noteText = string.Empty;
+    [ObservableProperty] private ObservableCollection<NoteDto> _sentNotes = new();
+    [ObservableProperty] private bool _isNotesLoading;
+    [ObservableProperty] private string? _notesError;
+    [ObservableProperty] private string? _notesStatus;
+
+    public bool HasNotesError => !string.IsNullOrWhiteSpace(NotesError);
+    public bool HasNotesStatus => !string.IsNullOrWhiteSpace(NotesStatus);
+    public bool HasSentNotes => SentNotes.Count > 0;
+    public bool CanSendNote => !IsNotesLoading && SelectedNoteRecipient is not null &&
+                               !string.IsNullOrWhiteSpace(NoteText);
+
     public string RoleTitle => "Преподаватель";
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasDisciplines => !string.IsNullOrWhiteSpace(TeacherDisciplineLine);
@@ -379,6 +394,105 @@ public partial class TeacherViewModel : ObservableObject
     [RelayCommand]
     private void TogglePane() => IsPaneOpen = !IsPaneOpen;
 
+    // --- Сообщения методисту ---
+
+    [RelayCommand]
+    private void OpenMessages()
+    {
+        IsMessagesOpen = true;
+        _ = LoadMessagesAsync();
+    }
+
+    [RelayCommand]
+    private void CloseMessages() => IsMessagesOpen = false;
+
+    private async Task LoadMessagesAsync()
+    {
+        IsNotesLoading = true;
+        NotesError = null;
+        NotesStatus = null;
+        OnPropertyChanged(nameof(HasNotesError));
+        OnPropertyChanged(nameof(HasNotesStatus));
+
+        try
+        {
+            if (NoteRecipients.Count == 0)
+            {
+                var recipients = await _api.GetNoteRecipientsAsync() ?? new List<NoteRecipientDto>();
+                NoteRecipients = new ObservableCollection<NoteRecipientDto>(recipients);
+                SelectedNoteRecipient = NoteRecipients.FirstOrDefault();
+            }
+
+            var sent = await _api.GetSentNotesAsync() ?? new List<NoteDto>();
+            SentNotes = new ObservableCollection<NoteDto>(sent);
+        }
+        catch
+        {
+            NotesError = "Не удалось загрузить сообщения. Проверьте подключение к API.";
+        }
+        finally
+        {
+            IsNotesLoading = false;
+            OnPropertyChanged(nameof(HasNotesError));
+            OnPropertyChanged(nameof(HasSentNotes));
+            OnPropertyChanged(nameof(CanSendNote));
+        }
+    }
+
+    [RelayCommand]
+    private async Task SendNoteAsync()
+    {
+        if (SelectedNoteRecipient is null)
+        {
+            NotesError = "Выберите методиста.";
+            OnPropertyChanged(nameof(HasNotesError));
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(NoteText))
+        {
+            NotesError = "Введите текст сообщения.";
+            OnPropertyChanged(nameof(HasNotesError));
+            return;
+        }
+
+        IsNotesLoading = true;
+        NotesError = null;
+        NotesStatus = null;
+
+        try
+        {
+            var result = await _api.SendNoteAsync(SelectedNoteRecipient.Id, NoteText.Trim());
+            if (!result.Success)
+            {
+                NotesError = result.Error ?? "Не удалось отправить сообщение.";
+                return;
+            }
+
+            NoteText = string.Empty;
+            NotesStatus = "Сообщение отправлено методисту.";
+            var sent = await _api.GetSentNotesAsync() ?? new List<NoteDto>();
+            SentNotes = new ObservableCollection<NoteDto>(sent);
+        }
+        catch
+        {
+            NotesError = "Не удалось отправить сообщение. Проверьте подключение к API.";
+        }
+        finally
+        {
+            IsNotesLoading = false;
+            OnPropertyChanged(nameof(HasNotesError));
+            OnPropertyChanged(nameof(HasNotesStatus));
+            OnPropertyChanged(nameof(HasSentNotes));
+            OnPropertyChanged(nameof(CanSendNote));
+        }
+    }
+
+    partial void OnNoteTextChanged(string value) => OnPropertyChanged(nameof(CanSendNote));
+
+    partial void OnSelectedNoteRecipientChanged(NoteRecipientDto? value) =>
+        OnPropertyChanged(nameof(CanSendNote));
+
     [RelayCommand]
     private async Task LogoutAsync() => await _logout();
 
@@ -563,7 +677,9 @@ public sealed class TeacherLessonCardViewModel
 
     public string TimeStart => Entry.TimeStart;
     public string TimeEnd => Entry.TimeEnd;
-    public string Discipline => Entry.Discipline;
+    public string Discipline => Entry.IsSpecial
+        ? $"{Entry.Letter} · {Entry.SpecialLabel}".Trim(' ', '·')
+        : Entry.Discipline;
     public string GroupLabel =>
         string.IsNullOrWhiteSpace(Entry.GroupNumber) ? string.Empty : $"Группа {Entry.GroupNumber}";
 

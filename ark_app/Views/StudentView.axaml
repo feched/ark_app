@@ -81,8 +81,16 @@
                                        Foreground="{StaticResource EduMutedBrush}" />
                             <TextBlock Text="{Binding AccountTitle}" FontSize="12" FontWeight="SemiBold"
                                        Foreground="{StaticResource EduInkBrush}" />
-                            <Button Classes="link" Content="{Binding AccountActionText}"
-                                    Command="{Binding AccountActionCommand}" FontSize="11" />
+                            <Button Classes="link" Command="{Binding BackCommand}"
+                                    IsVisible="{Binding IsGuest}" FontSize="11">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <mi:MaterialIcon Kind="ArrowLeft" Width="13" Height="13" />
+                                    <TextBlock Text="Назад" FontSize="11" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="link" Content="Выйти"
+                                    Command="{Binding AccountActionCommand}"
+                                    IsVisible="{Binding !IsGuest}" FontSize="11" />
                         </StackPanel>
                     </Border>
 
@@ -332,19 +340,26 @@
                                                             <Border Background="{Binding Background}"
                                                                     CornerRadius="6" Padding="9,7">
                                                                 <Grid>
-                                                                    <StackPanel IsVisible="{Binding HasEntry}" Spacing="2">
-                                                                        <TextBlock Text="{Binding Discipline}"
-                                                                                   FontSize="11"
-                                                                                   FontWeight="SemiBold"
-                                                                                   TextWrapping="Wrap"
-                                                                                   Foreground="{StaticResource EduInkBrush}" />
-                                                                        <TextBlock Text="{Binding Teacher}"
-                                                                                   FontSize="9"
-                                                                                   Foreground="{StaticResource EduMutedBrush}" />
-                                                                        <TextBlock Text="{Binding CabinetLabel}"
-                                                                                   FontSize="9"
-                                                                                   Foreground="{StaticResource EduTealBrush}" />
-                                                                    </StackPanel>
+                                                                    <ItemsControl IsVisible="{Binding HasEntry}"
+                                                                                  ItemsSource="{Binding EntryLines}">
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate x:DataType="vm:ScheduleCellEntryViewModel">
+                                                                                <StackPanel Spacing="2" Margin="0,0,0,4">
+                                                                                    <TextBlock Text="{Binding Discipline}"
+                                                                                               FontSize="11"
+                                                                                               FontWeight="SemiBold"
+                                                                                               TextWrapping="Wrap"
+                                                                                               Foreground="{StaticResource EduInkBrush}" />
+                                                                                    <TextBlock Text="{Binding Teacher}"
+                                                                                               FontSize="9"
+                                                                                               Foreground="{StaticResource EduMutedBrush}" />
+                                                                                    <TextBlock Text="{Binding CabinetLabel}"
+                                                                                               FontSize="9"
+                                                                                               Foreground="{StaticResource EduTealBrush}" />
+                                                                                </StackPanel>
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
                                                                     <TextBlock IsVisible="{Binding !HasEntry}"
                                                                                Text="Нет занятий" FontSize="9"
                                                                                Foreground="#B3C1BE"

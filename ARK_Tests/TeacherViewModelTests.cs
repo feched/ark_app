@@ -148,7 +148,14 @@ public class TeacherViewModelTests
             TeacherName = "Иванова Елена Александровна",
             Disciplines = new List<TeacherDisciplineItemDto>
             {
-                new() { DisciplineId = 1, Discipline = "Математика", Groups = new List<string> { "207", "208" } }
+                new()
+                {
+                    DisciplineId = 1,
+                    Discipline = "Математика",
+                    Groups = new List<string> { "207", "208" },
+                    TotalHours = 60,
+                    IsSubgrouped = true
+                }
             }
         });
 
@@ -161,7 +168,11 @@ public class TeacherViewModelTests
         Assert.True(vm.IsDisciplinesVisible);
         Assert.False(vm.IsProfileVisible);
         Assert.Equal("Мои дисциплины", vm.CurrentSection);
-        Assert.Single(vm.DisciplineItems);
+        var discipline = Assert.Single(vm.DisciplineItems);
+        Assert.True(discipline.HasHours);
+        Assert.Equal("60 ч.", discipline.HoursValueLabel);
+        Assert.Equal("60 ч. · по подгруппам", discipline.HoursLabel);
+        Assert.Equal("по подгруппам", discipline.SubgroupMarker);
 
         vm.ShowScheduleCommand.Execute(null);
 

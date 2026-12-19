@@ -13,6 +13,48 @@ namespace API_ARK.DTOs
         public int? GroupId { get; set; }
         public string GroupName { get; set; } = string.Empty;
         public int? TotalQuantityHours { get; set; }
+
+        /// <summary>Дисциплина в плане делится на подгруппы.</summary>
+        public bool IsSubgrouped { get; set; }
+
+        /// <summary>Лабораторные/практические часы строки плана.</summary>
+        public int PracticalHours { get; set; }
+
+        /// <summary>Базовая нагрузка строки плана до удвоения подгрупп.</summary>
+        public int BaseHours { get; set; }
+
+        /// <summary>Код вида занятия (Theory/Practice); пусто для старой нагрузки.</summary>
+        public string LessonType { get; set; } = string.Empty;
+
+        /// <summary>Название вида занятия (Теория/Практика).</summary>
+        public string LessonTypeName { get; set; } = string.Empty;
+
+        /// <summary>Подгруппа для практики по подгруппам.</summary>
+        public int? SubgroupId { get; set; }
+        public string SubgroupNumber { get; set; } = string.Empty;
+
+        /// <summary>Номер семестра (1–12); NULL — нагрузка на все семестры.</summary>
+        public int? SemesterNumber { get; set; }
+
+        public string SemesterLabel => SemesterNumber.HasValue
+            ? $"{SemesterNumber.Value} семестр"
+            : "Все семестры";
+
+        public bool HasLessonType => !string.IsNullOrWhiteSpace(LessonType);
+
+        public string HoursLabel => HasLessonType && TotalQuantityHours.HasValue
+            ? $"{LessonTypeName} — {TotalQuantityHours.Value} ч ({ScopeLabel})"
+            : TotalQuantityHours.HasValue
+                ? $"{TotalQuantityHours.Value} ч." + (IsSubgrouped ? " · по подгруппам" : string.Empty)
+                : string.Empty;
+
+        public string ScopeLabel => !HasLessonType
+            ? string.Empty
+            : SubgroupId.HasValue
+                ? $"подгруппа {SubgroupNumber}"
+                : "вся группа";
+
+        public string SubgroupMarker => IsSubgrouped ? "по подгруппам" : string.Empty;
     }
 
     /// <summary>Запрос на закрепление дисциплины за преподавателем.</summary>
@@ -26,6 +68,17 @@ namespace API_ARK.DTOs
 
         public int? GroupId { get; set; }
         public int? TotalQuantityHours { get; set; }
+
+        /// <summary>Вид занятия: Theory/Практика/Practice. Пусто — старая нагрузка.</summary>
+        public string? LessonType { get; set; }
+
+        /// <summary>Подгруппа для практики по подгруппам.</summary>
+        public int? SubgroupId { get; set; }
+
+        /// <summary>
+        /// Номер семестра (1–12). Пусто — старая нагрузка на все семестры.
+        /// </summary>
+        public int? SemesterNumber { get; set; }
     }
 
     /// <summary>Закрепление специальности за преподавателем.</summary>
