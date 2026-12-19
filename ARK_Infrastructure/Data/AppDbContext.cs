@@ -432,7 +432,7 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.SubgroupId).HasColumnName("subgroup");
                 entity.Property(e => e.TypeFasteningId).HasColumnName("type_fastening");
                 entity.Property(e => e.TypeLessonsId).HasColumnName("type_lessons");
-                entity.Property(e => e.SemesterId).HasColumnName("semester");
+                entity.Property(e => e.SemesterNumber).HasColumnName("semester");
                 entity.Property(e => e.TotalQuantityHours).HasColumnName("total_quantity_hours");
 
                 entity.HasOne(e => e.Teacher)

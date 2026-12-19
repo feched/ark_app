@@ -40,6 +40,13 @@ public class WorkloadDto
     public int? SubgroupId { get; set; }
     public string SubgroupNumber { get; set; } = string.Empty;
 
+    /// <summary>Номер семестра (1–12); NULL — нагрузка на все семестры.</summary>
+    public int? SemesterNumber { get; set; }
+
+    public string SemesterLabel => SemesterNumber.HasValue
+        ? $"{SemesterNumber.Value} семестр"
+        : "Все семестры";
+
     public string ScopeLabel => !HasLessonType
         ? string.Empty
         : SubgroupId.HasValue
@@ -57,6 +64,13 @@ public class LessonTypeOption
     public string Name { get; set; } = string.Empty;
 }
 
+/// <summary>Семестр в селекторе нагрузки.</summary>
+public class SemesterOption
+{
+    public int Number { get; set; }
+    public string Name => $"{Number} семестр";
+}
+
 public class WorkloadRequest
 {
     public int TeacherId { get; set; }
@@ -66,6 +80,7 @@ public class WorkloadRequest
     public int? TotalQuantityHours { get; set; }
     public string? LessonType { get; set; }
     public int? SubgroupId { get; set; }
+    public int? SemesterNumber { get; set; }
 }
 
 /// <summary>Закрепление специальности за преподавателем.</summary>

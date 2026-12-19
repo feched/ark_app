@@ -25,11 +25,15 @@ public class WorkloadsController : ControllerBase
         _db = db;
     }
 
+    private const int MinSemester = 1;
+    private const int MaxSemester = 12;
+
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] int? teacherId,
         [FromQuery] int? disciplineId,
-        [FromQuery] int? curriculumId)
+        [FromQuery] int? curriculumId,
+        [FromQuery] int? semester = null)
     {
         var query = _db.Workloads
             .AsNoTracking()
@@ -47,10 +51,13 @@ public class WorkloadsController : ControllerBase
             query = query.Where(w => w.DisciplineId == disciplineId.Value);
         if (curriculumId.HasValue)
             query = query.Where(w => w.CurriculumId == curriculumId.Value);
+        if (semester.HasValue)
+            query = query.Where(w => w.SemesterNumber == semester.Value);
 
         var workloads = await query
             .OrderBy(w => w.Teacher!.LastName)
             .ThenBy(w => w.Discipline!.NameDiscipline)
+            .ThenBy(w => w.SemesterNumber)
             .ToListAsync();
 
         var items = await LoadCurriculumItemsAsync(workloads);
@@ -85,6 +92,9 @@ public class WorkloadsController : ControllerBase
         if (hasLessonType && lessonType is null)
             return BadRequest(new { message = "Некорректный вид занятия" });
 
+        if (request.SemesterNumber is < MinSemester or > MaxSemester)
+            return BadRequest(new { message = "Некорректный номер семестра" });
+
         // M14: строки нагрузки по видам занятий и подгруппам.
         if (lessonType is not null)
             return await CreateTypedAsync(request, lessonType);
@@ -95,11 +105,14 @@ public class WorkloadsController : ControllerBase
 
     private async Task<IActionResult> CreateLegacyAsync(WorkloadRequest request)
     {
+        var semester = request.SemesterNumber;
         var duplicate = await _db.Workloads
             .AsNoTracking()
             .AnyAsync(w => w.TeacherId == request.TeacherId &&
                            w.DisciplineId == request.DisciplineId &&
-                           w.CurriculumId == request.CurriculumId);
+                           w.CurriculumId == request.CurriculumId &&
+                           ((semester == null && w.SemesterNumber == null) ||
+                            (semester != null && w.SemesterNumber == semester)));
         if (duplicate)
             return Conflict(new { message = "Эта дисциплина уже закреплена за преподавателем" });
 
@@ -115,6 +128,7 @@ public class WorkloadsController : ControllerBase
             DisciplineId = request.DisciplineId,
             CurriculumId = request.CurriculumId,
             GroupId = request.GroupId,
+            SemesterNumber = semester,
             TotalQuantityHours = totalHours
         };
 
@@ -176,6 +190,7 @@ public class WorkloadsController : ControllerBase
             return BadRequest(new { message = "Дисциплина не делится на подгруппы" });
         }
 
+        var semester = request.SemesterNumber;
         var duplicate = await _db.Workloads
             .AsNoTracking()
             .AnyAsync(w => w.TeacherId == request.TeacherId &&
@@ -185,7 +200,9 @@ public class WorkloadsController : ControllerBase
                            ((groupId == null && w.GroupId == null) ||
                             (groupId != null && w.GroupId == groupId)) &&
                            ((subgroupId == null && w.SubgroupId == null) ||
-                            (subgroupId != null && w.SubgroupId == subgroupId)));
+                            (subgroupId != null && w.SubgroupId == subgroupId)) &&
+                           ((semester == null && w.SemesterNumber == null) ||
+                            (semester != null && w.SemesterNumber == semester)));
         if (duplicate)
             return Conflict(new { message = "Этот вид занятия уже закреплён за преподавателем" });
 
@@ -246,6 +263,7 @@ public class WorkloadsController : ControllerBase
             GroupId = groupId,
             SubgroupId = subgroupId,
             TypeLessonsId = typeId,
+            SemesterNumber = semester,
             TotalQuantityHours = requested
         };
 
@@ -494,7 +512,8 @@ public class WorkloadsController : ControllerBase
             LessonType = WorkloadLessonTypes.CodeForId(workload.TypeLessonsId) ?? string.Empty,
             LessonTypeName = WorkloadLessonTypes.NameForId(workload.TypeLessonsId),
             SubgroupId = workload.SubgroupId,
-            SubgroupNumber = workload.Subgroup?.NumberSubgroup ?? string.Empty
+            SubgroupNumber = workload.Subgroup?.NumberSubgroup ?? string.Empty,
+            SemesterNumber = workload.SemesterNumber
         };
     }
 

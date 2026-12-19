@@ -36,6 +36,8 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
         new LessonTypeOption { Code = "Practice", Name = "Практика" }
     };
     [ObservableProperty] private LessonTypeOption? _selectedLessonType;
+    [ObservableProperty] private ObservableCollection<SemesterOption> _semesters = new();
+    [ObservableProperty] private SemesterOption? _selectedSemester;
     [ObservableProperty] private string _disciplineText = string.Empty;
     [ObservableProperty] private ObservableCollection<CurriculumItemDto> _disciplineSuggestions = new();
     [ObservableProperty] private bool _isDisciplineSuggestionsOpen;
@@ -78,6 +80,7 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
     {
         _api = api;
         SelectedLessonType = LessonTypes.FirstOrDefault();
+        UpdateSemesters(null);
         _ = LoadAsync();
     }
 
@@ -142,6 +145,30 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
         OnPropertyChanged(nameof(ShowSubgroupSelector));
     }
 
+    /// <summary>
+    /// Семестры для выбора: если в строке плана есть часы по семестрам,
+    /// показываем только их, иначе — все 12. Предыдущий выбор сохраняется,
+    /// если такой семестр доступен.
+    /// </summary>
+    private void UpdateSemesters(CurriculumItemDto? discipline)
+    {
+        var numbers = discipline?.SemesterLoads
+            .Where(load => load.Hours > 0)
+            .Select(load => load.SemesterNumber)
+            .Distinct()
+            .OrderBy(number => number)
+            .ToList() ?? new List<int>();
+
+        if (numbers.Count == 0)
+            numbers = Enumerable.Range(1, 12).ToList();
+
+        var previous = SelectedSemester?.Number;
+        Semesters = new ObservableCollection<SemesterOption>(
+            numbers.Select(number => new SemesterOption { Number = number }));
+        SelectedSemester = Semesters.FirstOrDefault(s => s.Number == previous)
+                           ?? Semesters.FirstOrDefault();
+    }
+
     private async Task LoadSubgroupsAsync(int? groupId)
     {
         Subgroups = new ObservableCollection<SubgroupDto>();
@@ -194,6 +221,7 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
 
     partial void OnSelectedDisciplineChanged(CurriculumItemDto? value)
     {
+        UpdateSemesters(value);
         OnPropertyChanged(nameof(WorkloadsSummary));
         OnPropertyChanged(nameof(ShowSubgroupSelector));
 
@@ -279,6 +307,12 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
             return;
         }
 
+        if (SelectedSemester is null)
+        {
+            ErrorMessage = "Выберите семестр";
+            return;
+        }
+
         var isSubgroupedPractice =
             lessonType.Code == "Practice" && SelectedDiscipline!.IsSubgrouped;
         if (isSubgroupedPractice && SelectedSubgroup is null)
@@ -294,7 +328,8 @@ public partial class WorkloadViewModel : AdminPageViewModelBase
             CurriculumId = SelectedCurriculum?.Id,
             GroupId = SelectedGroup?.Id,
             LessonType = lessonType.Code,
-            SubgroupId = isSubgroupedPractice ? SelectedSubgroup!.Id : null
+            SubgroupId = isSubgroupedPractice ? SelectedSubgroup!.Id : null,
+            SemesterNumber = SelectedSemester.Number
         });
 
         if (!result.Success)

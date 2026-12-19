@@ -744,7 +744,7 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("group_");
 
-                    b.Property<int?>("SemesterId")
+                    b.Property<int?>("SemesterNumber")
                         .HasColumnType("integer")
                         .HasColumnName("semester");
 

@@ -32,7 +32,12 @@ namespace ARK_Domain.Entities
         /// <summary>Идентификаторы справочников исходной БД (необязательные).</summary>
         public int? TypeFasteningId { get; set; }
         public int? TypeLessonsId { get; set; }
-        public int? SemesterId { get; set; }
+
+        /// <summary>
+        /// Номер семестра (1–12), в котором преподаватель ведёт дисциплину.
+        /// NULL — старая нагрузка без привязки к семестру (действует на все).
+        /// </summary>
+        public int? SemesterNumber { get; set; }
 
         public int? TotalQuantityHours { get; set; }
     }

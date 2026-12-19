@@ -1449,7 +1449,8 @@ public partial class ScheduleEditorViewModel : ObservableObject
         try
         {
             teachers = await _api.GetTeachersAsync(
-                disciplineId.Value, SelectedGroup?.Id, subgroupId, lessonType);
+                disciplineId.Value, SelectedGroup?.Id, subgroupId, lessonType,
+                CurrentSemester);
         }
         catch
         {
@@ -1469,7 +1470,8 @@ public partial class ScheduleEditorViewModel : ObservableObject
                 ? $"практике подгруппы {SelectedSubgroup?.NumberSubgroup}".TrimEnd()
                 : "теории для всей группы";
             TeacherAvailabilityMessage =
-                $"Преподаватель не закреплён в нагрузке по {scope}. " +
+                $"Преподаватель не закреплён в нагрузке по {scope} " +
+                $"в семестре {CurrentSemester}. " +
                 "Добавьте преподавателя в разделе «Нагрузка».";
         }
         else

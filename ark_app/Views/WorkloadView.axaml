@@ -10,7 +10,7 @@
         <StackPanel Spacing="3">
             <TextBlock Text="Нагрузка преподавателей" FontSize="19" FontWeight="SemiBold"
                        Foreground="{StaticResource EduInkBrush}" />
-            <TextBlock Text="Закрепление дисциплин учебного плана за преподавателями по видам занятий и подгруппам. Эти связи фильтруют преподавателей в редакторе расписания."
+            <TextBlock Text="Закрепление дисциплин учебного плана за преподавателями по семестрам, видам занятий и подгруппам. Эти связи фильтруют преподавателей в редакторе расписания."
                        Classes="muted" FontSize="11" TextWrapping="Wrap" />
         </StackPanel>
 
@@ -84,7 +84,7 @@
                             VerticalAlignment="Bottom" Height="36" Padding="16,0" />
                 </Grid>
 
-                <Grid Grid.Row="1" ColumnDefinitions="1.2*,1.2*,1.8*,*" ColumnSpacing="12">
+                <Grid Grid.Row="1" ColumnDefinitions="1*,1*,1.2*,1.8*,*" ColumnSpacing="12">
                     <StackPanel Spacing="4">
                         <TextBlock Text="Группа" Classes="muted" FontSize="11" />
                         <ComboBox ItemsSource="{Binding Groups}"
@@ -94,6 +94,14 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="Семестр" Classes="muted" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding Semesters}"
+                                  SelectedItem="{Binding SelectedSemester}"
+                                  DisplayMemberBinding="{Binding Name}"
+                                  HorizontalAlignment="Stretch" Height="36" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Spacing="4">
                         <TextBlock Text="Вид занятия" Classes="muted" FontSize="11" />
                         <ComboBox ItemsSource="{Binding LessonTypes}"
                                   SelectedItem="{Binding SelectedLessonType}"
@@ -101,7 +109,7 @@
                                   HorizontalAlignment="Stretch" Height="36" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="2" Spacing="4"
+                    <StackPanel Grid.Column="3" Spacing="4"
                                 IsVisible="{Binding ShowSubgroupSelector}">
                         <TextBlock Text="Подгруппа (для практики по подгруппам)"
                                    Classes="muted" FontSize="11" />
@@ -112,7 +120,7 @@
                                   PlaceholderText="Выберите подгруппу" />
                     </StackPanel>
 
-                    <TextBlock Grid.Column="3" Classes="muted" FontSize="10"
+                    <TextBlock Grid.Column="4" Classes="muted" FontSize="10"
                                VerticalAlignment="Bottom" TextWrapping="Wrap"
                                Text="Часы по виду занятия рассчитываются из учебного плана; сверх плана строка будет отклонена." />
                 </Grid>
@@ -149,6 +157,8 @@
                                             Binding="{Binding CurriculumName}" Width="1.6*" />
                         <DataGridTextColumn Header="Группа"
                                             Binding="{Binding GroupName}" Width="0.7*" />
+                        <DataGridTextColumn Header="Семестр"
+                                            Binding="{Binding SemesterLabel}" Width="0.9*" />
                         <DataGridTextColumn Header="Вид занятия"
                                             Binding="{Binding LessonTypeName}" Width="0.9*" />
                         <DataGridTextColumn Header="Нагрузка"

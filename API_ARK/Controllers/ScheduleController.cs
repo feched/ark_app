@@ -429,12 +429,24 @@ public class ScheduleController : ControllerBase
         // Генератор тоже учитывает нагрузку: преподаватель, закреплённый за
         // дисциплинами, не должен попадать на чужие дисциплины. Практика,
         // закреплённая только за конкретной подгруппой, не может вести
-        // занятия всей группы, поэтому такие строки пропускаем.
+        // занятия всей группы, поэтому такие строки пропускаем. Учитываем
+        // также семестр и группу: закрепление в другом семестре/группе не
+        // даёт права вести дисциплину здесь.
+        var teachersWithAnyWorkload = await _db.Workloads
+            .AsNoTracking()
+            .Where(w => w.TeacherId != null)
+            .Select(w => w.TeacherId!.Value)
+            .Distinct()
+            .ToListAsync();
+
         var workloadRows = await _db.Workloads
             .AsNoTracking()
             .Where(w => w.TeacherId != null &&
                         w.DisciplineId != null &&
-                        w.SubgroupId == null)
+                        w.SubgroupId == null &&
+                        (w.GroupId == null || w.GroupId == group.Id) &&
+                        (w.SemesterNumber == null ||
+                         w.SemesterNumber == request.SemesterNumber))
             .Select(w => new
             {
                 TeacherId = w.TeacherId!.Value,
@@ -442,9 +454,7 @@ public class ScheduleController : ControllerBase
             })
             .ToListAsync();
 
-        var teachersWithWorkload = workloadRows
-            .Select(w => w.TeacherId)
-            .ToHashSet();
+        var teachersWithWorkload = teachersWithAnyWorkload.ToHashSet();
 
         var unboundTeacherIds = teacherIds
             .Where(id => !teachersWithWorkload.Contains(id))
@@ -800,7 +810,9 @@ public class ScheduleController : ControllerBase
             {
                 DisciplineId = w.DisciplineId!.Value,
                 w.TypeLessonsId,
-                w.SubgroupId
+                w.SubgroupId,
+                w.GroupId,
+                w.SemesterNumber
             })
             .ToListAsync();
 
@@ -816,24 +828,36 @@ public class ScheduleController : ControllerBase
                    "Выберите другого преподавателя или добавьте дисциплину в нагрузку.";
         }
 
-        // M14: если дисциплина закреплена по видам занятий, проверяем точное
+        // M14/M15: если дисциплина закреплена по видам занятий, проверяем точное
         // соответствие: подгруппа — практика этой подгруппы, вся группа —
-        // теория или практика всей группы. Старые строки без вида занятия
-        // по-прежнему разрешают любые занятия дисциплины.
+        // теория или практика всей группы. Учитываем группу и семестр урока:
+        // строки без семестра/группы (старые) действуют на все семестры и
+        // группы. Старые строки без вида занятия по-прежнему разрешают любые
+        // занятия дисциплины.
         var disciplineWorkloads = teacherWorkloads
             .Where(w => w.DisciplineId == request.DisciplineId)
             .ToList();
-        var typedWorkloads = disciplineWorkloads
-            .Where(w => WorkloadLessonTypes.IsTypedId(w.TypeLessonsId))
+        var typedForLesson = disciplineWorkloads
+            .Where(w => WorkloadLessonTypes.IsTypedId(w.TypeLessonsId) &&
+                        (w.GroupId == null || w.GroupId == request.GroupId) &&
+                        (w.SemesterNumber == null ||
+                         w.SemesterNumber == request.SemesterNumber))
             .ToList();
+        var hasLegacyForLesson = disciplineWorkloads.Any(w =>
+            !WorkloadLessonTypes.IsTypedId(w.TypeLessonsId) &&
+            (w.GroupId == null || w.GroupId == request.GroupId) &&
+            (w.SemesterNumber == null ||
+             w.SemesterNumber == request.SemesterNumber));
+        var hasTypedBinding = disciplineWorkloads.Any(w =>
+            WorkloadLessonTypes.IsTypedId(w.TypeLessonsId));
 
-        if (typedWorkloads.Count > 0)
+        if (typedForLesson.Count > 0)
         {
             var matchesTypedBinding = request.SubgroupId.HasValue
-                ? typedWorkloads.Any(w =>
+                ? typedForLesson.Any(w =>
                     w.TypeLessonsId == WorkloadLessonTypes.PracticeId &&
                     w.SubgroupId == request.SubgroupId.Value)
-                : typedWorkloads.Any(w =>
+                : typedForLesson.Any(w =>
                     w.SubgroupId == null &&
                     (w.TypeLessonsId == WorkloadLessonTypes.TheoryId ||
                      w.TypeLessonsId == WorkloadLessonTypes.PracticeId));
@@ -846,6 +870,12 @@ public class ScheduleController : ControllerBase
                     : "Преподаватель не закреплён в нагрузке за занятиями всей группы (теорией). " +
                       "Выберите другого преподавателя или измените нагрузку.";
             }
+        }
+        else if (!hasLegacyForLesson && hasTypedBinding)
+        {
+            return $"Преподаватель не закреплён в нагрузке за дисциплиной «{discipline.NameDiscipline}» " +
+                   $"в семестре {request.SemesterNumber} для этой группы. " +
+                   "Выберите другого преподавателя или измените нагрузку.";
         }
 
         // Если за преподавателем закреплены специальности, он может вести

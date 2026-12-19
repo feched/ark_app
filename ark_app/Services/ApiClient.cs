@@ -303,7 +303,8 @@ public sealed class ApiClient : IApiClient, IDisposable
         int? disciplineId = null,
         int? groupId = null,
         int? subgroupId = null,
-        string? lessonType = null)
+        string? lessonType = null,
+        int? semester = null)
     {
         var query = new List<string>();
         if (disciplineId.HasValue)
@@ -314,6 +315,8 @@ public sealed class ApiClient : IApiClient, IDisposable
             query.Add($"subgroupId={subgroupId.Value}");
         if (!string.IsNullOrWhiteSpace(lessonType))
             query.Add($"lessonType={Uri.EscapeDataString(lessonType)}");
+        if (semester.HasValue)
+            query.Add($"semester={semester.Value}");
 
         var suffix = query.Count > 0 ? $"?{string.Join("&", query)}" : string.Empty;
         return await _http.GetFromJsonAsync<List<TeacherDto>>($"api/lookups/teachers{suffix}");

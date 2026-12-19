@@ -559,7 +559,8 @@ public class ScheduleEditorViewModelTests
     {
         var api = Substitute.For<IApiClient>();
         var vm = NewViewModel(api);
-        api.GetTeachersAsync(Arg.Any<int?>(), Arg.Any<int?>())
+        api.GetTeachersAsync(Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<int?>(),
+                Arg.Any<string?>(), Arg.Any<int?>())
             .Returns(new List<TeacherDto> { new() { Id = 1, FullName = "Иванова Е. А." } });
         FillRequiredFields(vm);
         vm.SelectedGroup = new GroupDto
@@ -688,17 +689,19 @@ public class ScheduleEditorViewModelTests
         var api = Substitute.For<IApiClient>();
         var theoryTeacher = new TeacherDto { Id = 1, FullName = "Иванова Е. А." };
         var practiceTeacher = new TeacherDto { Id = 2, FullName = "Петров А. В." };
-        var calls = new List<(int? DisciplineId, int? GroupId, int? SubgroupId, string? LessonType)>();
+        var calls = new List<(int? DisciplineId, int? GroupId, int? SubgroupId, string? LessonType, int? Semester)>();
 
         api.GetTeachersAsync(
-                Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<string?>())
+                Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<string?>(),
+                Arg.Any<int?>())
             .Returns(call =>
             {
                 var disciplineId = call.ArgAt<int?>(0);
                 var groupId = call.ArgAt<int?>(1);
                 var subgroupId = call.ArgAt<int?>(2);
                 var lessonType = call.ArgAt<string?>(3);
-                calls.Add((disciplineId, groupId, subgroupId, lessonType));
+                var semester = call.ArgAt<int?>(4);
+                calls.Add((disciplineId, groupId, subgroupId, lessonType, semester));
                 if (lessonType == "Practice" && subgroupId == 11)
                     return Task.FromResult<List<TeacherDto>?>(new List<TeacherDto> { practiceTeacher });
                 if (lessonType == "Theory")
@@ -722,7 +725,8 @@ public class ScheduleEditorViewModelTests
         Assert.Same(practiceTeacher, vm.SelectedTeacher);
         Assert.Null(vm.TeacherAvailabilityMessage);
         Assert.Contains(calls, c =>
-            c.DisciplineId == 1 && c.GroupId == 1 && c.SubgroupId == 11 && c.LessonType == "Practice");
+            c.DisciplineId == 1 && c.GroupId == 1 && c.SubgroupId == 11 &&
+            c.LessonType == "Practice" && c.Semester == 1);
 
         vm.IsLessonBySubgroups = false;
         await WaitUntilAsync(() =>
@@ -731,7 +735,8 @@ public class ScheduleEditorViewModelTests
 
         Assert.Equal(new[] { theoryTeacher }, vm.Teachers);
         Assert.Contains(calls, c =>
-            c.DisciplineId == 1 && c.GroupId == 1 && c.SubgroupId == null && c.LessonType == "Theory");
+            c.DisciplineId == 1 && c.GroupId == 1 && c.SubgroupId == null &&
+            c.LessonType == "Theory" && c.Semester == 1);
     }
 
     [Fact]
@@ -739,7 +744,8 @@ public class ScheduleEditorViewModelTests
     {
         var api = Substitute.For<IApiClient>();
         api.GetTeachersAsync(
-                Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<string?>())
+                Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<string?>(),
+                Arg.Any<int?>())
             .Returns(Task.FromResult<List<TeacherDto>?>(new List<TeacherDto>()));
 
         var vm = NewViewModel(api);
@@ -753,6 +759,7 @@ public class ScheduleEditorViewModelTests
 
         Assert.Contains("Преподаватель не закреплён в нагрузке", vm.TeacherAvailabilityMessage);
         Assert.Contains("подгруппы 1", vm.TeacherAvailabilityMessage);
+        Assert.Contains("семестре 1", vm.TeacherAvailabilityMessage);
         Assert.Empty(vm.Teachers);
         Assert.Null(vm.SelectedTeacher);
     }

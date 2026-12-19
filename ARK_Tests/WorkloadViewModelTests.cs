@@ -35,6 +35,32 @@ public class WorkloadViewModelTests
         Assert.Equal(7, captured.GroupId);
         Assert.Equal("Practice", captured.LessonType);
         Assert.Equal(11, captured.SubgroupId);
+        Assert.Equal(1, captured.SemesterNumber);
+    }
+
+    [Fact]
+    public async Task AddWorkload_SelectedSemesterFromPlan_IsSentToApi()
+    {
+        var api = Substitute.For<IApiClient>();
+        SetupApi(api, new List<WorkloadDto>());
+        WorkloadRequest? captured = null;
+        api.CreateWorkloadAsync(Arg.Do<WorkloadRequest>(r => captured = r))
+            .Returns(ApiResult.Ok());
+
+        var vm = new WorkloadViewModel(api);
+        await WaitUntilAsync(() =>
+            vm.SelectedDiscipline is not null &&
+            vm.SelectedSemester is not null);
+
+        Assert.Equal(new[] { 1, 2 }, vm.Semesters.Select(s => s.Number).ToArray());
+        Assert.Equal("1 семестр", vm.Semesters[0].Name);
+
+        vm.SelectedSemester = vm.Semesters.Single(s => s.Number == 2);
+        await vm.AddWorkloadCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.ErrorMessage);
+        Assert.NotNull(captured);
+        Assert.Equal(2, captured!.SemesterNumber);
     }
 
     [Fact]
@@ -129,7 +155,12 @@ public class WorkloadViewModelTests
                     DisciplineName = "Математика",
                     IsSubgrouped = true,
                     Theory = 20,
-                    Labs = 30
+                    Labs = 30,
+                    SemesterLoads = new List<SemesterLoadDto>
+                    {
+                        new() { SemesterNumber = 1, Hours = 20 },
+                        new() { SemesterNumber = 2, Hours = 30 }
+                    }
                 }
             }
         });

@@ -849,6 +849,142 @@ public class WorkloadsApiTests
         Assert.Contains(day.Entries, e => e.LessonId == seed.Lesson2Id && e.SubgroupId == subgroup2Id);
     }
 
+    [Fact]
+    public async Task CreateWorkload_SplitsTeachersBySemesterInLookupAndSchedule()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        var teacher3Id = await ScheduleTestData.AddTeacherAsync(
+            factory, "schedule-teacher-3", "Сидоров", "Сергей", "Петрович");
+        var (subgroup1Id, _) =
+            await ScheduleTestData.AddSubgroupsAsync(factory, seed.Group1Id);
+        var curriculumId = await ScheduleTestData.AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester: 1, hours: 80,
+            labs: 30, isSubgrouped: true, theory: 20);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var item = await db.CurriculumItems
+                .Include(i => i.SemesterLoads)
+                .SingleAsync(i => i.CurriculumId == curriculumId &&
+                                  i.DisciplineId == seed.Discipline1Id);
+            item.SemesterLoads.Add(new SemesterLoad
+            {
+                SemesterNumber = 2,
+                Hours = 80
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var client = await MethodistClientAsync(factory);
+
+        var sem1Theory = await CreateTypedWorkloadAsync(
+            client, seed.Discipline1Id, seed.Teacher2Id, curriculumId, seed.Group1Id,
+            "Theory", null, semester: 1, hours: 10);
+        Assert.Equal(1, sem1Theory.SemesterNumber);
+        Assert.Equal("1 семестр", sem1Theory.SemesterLabel);
+        Assert.Equal(10, sem1Theory.TotalQuantityHours);
+
+        var sem2Theory = await CreateTypedWorkloadAsync(
+            client, seed.Discipline1Id, seed.Teacher1Id, curriculumId, seed.Group1Id,
+            "Theory", null, semester: 2, hours: 10);
+        Assert.Equal(2, sem2Theory.SemesterNumber);
+        Assert.Equal("2 семестр", sem2Theory.SemesterLabel);
+
+        await CreateTypedWorkloadAsync(
+            client, seed.Discipline1Id, seed.Teacher2Id, curriculumId, seed.Group1Id,
+            "Practice", subgroup1Id, semester: 1, hours: 15);
+        await CreateTypedWorkloadAsync(
+            client, seed.Discipline1Id, teacher3Id, curriculumId, seed.Group1Id,
+            "Practice", subgroup1Id, semester: 2, hours: 15);
+
+        var duplicateSameSemester = await client.PostAsJsonAsync("api/workloads", new WorkloadRequest
+        {
+            TeacherId = seed.Teacher2Id,
+            DisciplineId = seed.Discipline1Id,
+            CurriculumId = curriculumId,
+            GroupId = seed.Group1Id,
+            LessonType = "Theory",
+            SemesterNumber = 1,
+            TotalQuantityHours = 1
+        });
+        Assert.Equal(HttpStatusCode.Conflict, duplicateSameSemester.StatusCode);
+
+        var overLimitAcrossSemesters = await client.PostAsJsonAsync("api/workloads", new WorkloadRequest
+        {
+            TeacherId = seed.Teacher2Id,
+            DisciplineId = seed.Discipline1Id,
+            CurriculumId = curriculumId,
+            GroupId = seed.Group1Id,
+            LessonType = "Theory",
+            SemesterNumber = 2,
+            TotalQuantityHours = 1
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, overLimitAcrossSemesters.StatusCode);
+        Assert.Contains("Превышен лимит часов", await overLimitAcrossSemesters.Content.ReadAsStringAsync());
+
+        var invalidSemester = await client.PostAsJsonAsync("api/workloads", new WorkloadRequest
+        {
+            TeacherId = seed.Teacher1Id,
+            DisciplineId = seed.Discipline1Id,
+            CurriculumId = curriculumId,
+            GroupId = seed.Group1Id,
+            LessonType = "Theory",
+            SemesterNumber = 13
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidSemester.StatusCode);
+        Assert.Contains("семестр", await invalidSemester.Content.ReadAsStringAsync());
+
+        var theorySem1 = await client.GetFromJsonAsync<List<TeacherLookup>>(
+            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}&groupId={seed.Group1Id}&lessonType=Theory&semester=1");
+        Assert.Equal(new[] { seed.Teacher2Id }, theorySem1!.Select(t => t.Id));
+
+        var theorySem2 = await client.GetFromJsonAsync<List<TeacherLookup>>(
+            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}&groupId={seed.Group1Id}&lessonType=Theory&semester=2");
+        Assert.Equal(new[] { seed.Teacher1Id }, theorySem2!.Select(t => t.Id));
+
+        var theoryAllSemesters = await client.GetFromJsonAsync<List<TeacherLookup>>(
+            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}&groupId={seed.Group1Id}&lessonType=Theory");
+        Assert.Equal(2, theoryAllSemesters!.Count);
+
+        var practiceSem1 = await client.GetFromJsonAsync<List<TeacherLookup>>(
+            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}&groupId={seed.Group1Id}&subgroupId={subgroup1Id}&lessonType=Practice&semester=1");
+        Assert.Equal(new[] { seed.Teacher2Id }, practiceSem1!.Select(t => t.Id));
+
+        var practiceSem2 = await client.GetFromJsonAsync<List<TeacherLookup>>(
+            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}&groupId={seed.Group1Id}&subgroupId={subgroup1Id}&lessonType=Practice&semester=2");
+        Assert.Equal(new[] { teacher3Id }, practiceSem2!.Select(t => t.Id));
+
+        var invalidLookup = await client.GetAsync(
+            $"api/lookups/teachers?disciplineId={seed.Discipline1Id}&groupId={seed.Group1Id}&lessonType=Theory&semester=13");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidLookup.StatusCode);
+
+        var sem1Entry = EntryRequest(seed, seed.Teacher2Id, seed.Cabinet1Id, lessonId: seed.Lesson1Id);
+        sem1Entry.SemesterNumber = 1;
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("api/schedule", sem1Entry)).StatusCode);
+
+        var sem1WrongTeacher = EntryRequest(seed, teacher3Id, seed.Cabinet2Id,
+            lessonId: seed.Lesson2Id, dayOfWeek: 4);
+        sem1WrongTeacher.SemesterNumber = 1;
+        var wrongSem1 = await client.PostAsJsonAsync("api/schedule", sem1WrongTeacher);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongSem1.StatusCode);
+        Assert.Contains("семестре 1", await wrongSem1.Content.ReadAsStringAsync());
+
+        var sem2Entry = EntryRequest(seed, seed.Teacher1Id, seed.Cabinet2Id,
+            lessonId: seed.Lesson2Id, dayOfWeek: 4);
+        sem2Entry.SemesterNumber = 2;
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("api/schedule", sem2Entry)).StatusCode);
+
+        var sem2WrongTeacher = EntryRequest(seed, seed.Teacher2Id, seed.Cabinet1Id,
+            lessonId: seed.Lesson1Id, dayOfWeek: 5);
+        sem2WrongTeacher.SemesterNumber = 2;
+        var wrongSem2 = await client.PostAsJsonAsync("api/schedule", sem2WrongTeacher);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongSem2.StatusCode);
+        Assert.Contains("семестре 2", await wrongSem2.Content.ReadAsStringAsync());
+    }
+
     private static async Task<WorkloadDto> CreateTypedWorkloadAsync(
         HttpClient client,
         int disciplineId,
@@ -856,7 +992,9 @@ public class WorkloadsApiTests
         int curriculumId,
         int groupId,
         string lessonType,
-        int? subgroupId)
+        int? subgroupId,
+        int? semester = null,
+        int? hours = null)
     {
         var response = await client.PostAsJsonAsync("api/workloads", new WorkloadRequest
         {
@@ -865,7 +1003,9 @@ public class WorkloadsApiTests
             CurriculumId = curriculumId,
             GroupId = groupId,
             LessonType = lessonType,
-            SubgroupId = subgroupId
+            SubgroupId = subgroupId,
+            SemesterNumber = semester,
+            TotalQuantityHours = hours
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<WorkloadDto>())!;

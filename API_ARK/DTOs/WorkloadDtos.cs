@@ -33,6 +33,13 @@ namespace API_ARK.DTOs
         public int? SubgroupId { get; set; }
         public string SubgroupNumber { get; set; } = string.Empty;
 
+        /// <summary>Номер семестра (1–12); NULL — нагрузка на все семестры.</summary>
+        public int? SemesterNumber { get; set; }
+
+        public string SemesterLabel => SemesterNumber.HasValue
+            ? $"{SemesterNumber.Value} семестр"
+            : "Все семестры";
+
         public bool HasLessonType => !string.IsNullOrWhiteSpace(LessonType);
 
         public string HoursLabel => HasLessonType && TotalQuantityHours.HasValue
@@ -67,6 +74,11 @@ namespace API_ARK.DTOs
 
         /// <summary>Подгруппа для практики по подгруппам.</summary>
         public int? SubgroupId { get; set; }
+
+        /// <summary>
+        /// Номер семестра (1–12). Пусто — старая нагрузка на все семестры.
+        /// </summary>
+        public int? SemesterNumber { get; set; }
     }
 
     /// <summary>Закрепление специальности за преподавателем.</summary>

@@ -68,14 +68,22 @@ public class LookupsController : ControllerBase
     /// группа, практика с подгруппой — указанная подгруппа). Если таких
     /// закреплений нет, возвращается пустой список: редактор расписания
     /// показывает понятное сообщение вместо молчаливого пустого выбора.
+    /// M15: <paramref name="semester"/> (1–12) дополнительно фильтрует
+    /// закрепления по семестру; строки без семестра считаются общими для
+    /// всех семестров. Без <paramref name="semester"/> возвращаются
+    /// преподаватели всех семестров.
     /// </remarks>
     [HttpGet("teachers")]
     public async Task<IActionResult> GetTeachers(
         [FromQuery] int? disciplineId,
         [FromQuery] int? groupId,
         [FromQuery] int? subgroupId = null,
-        [FromQuery] string? lessonType = null)
+        [FromQuery] string? lessonType = null,
+        [FromQuery] int? semester = null)
     {
+        if (semester is < 1 or > 12)
+            return BadRequest(new { message = "Некорректный номер семестра" });
+
         var hasTypedFilter = subgroupId.HasValue || !string.IsNullOrWhiteSpace(lessonType);
         if (hasTypedFilter)
         {
@@ -104,6 +112,14 @@ public class LookupsController : ControllerBase
                 typedQuery = typedQuery.Where(w => w.SubgroupId == subgroupId.Value);
             else
                 typedQuery = typedQuery.Where(w => w.SubgroupId == null);
+
+            if (groupId.HasValue)
+                typedQuery = typedQuery.Where(w =>
+                    w.GroupId == null || w.GroupId == groupId.Value);
+
+            if (semester.HasValue)
+                typedQuery = typedQuery.Where(w =>
+                    w.SemesterNumber == null || w.SemesterNumber == semester.Value);
 
             var typedTeacherIds = await typedQuery
                 .Select(w => w.TeacherId!.Value)
