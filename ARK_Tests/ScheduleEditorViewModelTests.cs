@@ -764,6 +764,166 @@ public class ScheduleEditorViewModelTests
         Assert.Null(vm.SelectedTeacher);
     }
 
+    // --- M16: практика и экзамен из контекстного меню группы ---
+
+    [Fact]
+    public async Task PlacePractice_FromGroupCommand_SendsPracticeAndReloadsDay()
+    {
+        var api = Substitute.For<IApiClient>();
+        SetupEditorDay(api);
+        api.PlaceScheduleSpecialAsync(Arg.Any<ScheduleSpecialRequest>())
+            .Returns(ScheduleSpecialResult.Ok(new ScheduleSpecialPlacementDto
+            {
+                PlacedCount = 8,
+                SkippedCount = 0,
+                TotalCount = 8,
+                Message = "Практика ПП: размещено 8 уроков"
+            }));
+
+        var vm = NewViewModel(api);
+        await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
+        var group = vm.GroupColumns[0];
+
+        group.PlacePracticeCommand!.Execute("PP");
+
+        await WaitUntilAsync(() => vm.StatusMessage == "Практика ПП: размещено 8 уроков.");
+        await api.Received(1).PlaceScheduleSpecialAsync(Arg.Is<ScheduleSpecialRequest>(request =>
+            request.GroupId == 7 &&
+            request.Kind == "Practice" &&
+            request.PracticeType == "PP" &&
+            request.CabinetId == null &&
+            request.SemesterNumber == 3 &&
+            request.Date == DateOnly.FromDateTime(DateTime.Today)));
+    }
+
+    [Fact]
+    public async Task PlaceExam_FromGroupCommand_OpensCabinetDialogAndConfirmsWithExam()
+    {
+        var api = Substitute.For<IApiClient>();
+        SetupEditorDay(api);
+        api.PlaceScheduleSpecialAsync(Arg.Any<ScheduleSpecialRequest>())
+            .Returns(ScheduleSpecialResult.Ok(new ScheduleSpecialPlacementDto
+            {
+                PlacedCount = 7,
+                SkippedCount = 0,
+                TotalCount = 7,
+                Message = "Экзамен: размещено 7 уроков"
+            }));
+
+        var vm = NewViewModel(api);
+        await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
+        var group = vm.GroupColumns[0];
+
+        group.PlaceExamCommand!.Execute(null);
+
+        Assert.True(vm.IsExamDialogOpen);
+        Assert.Equal(7, vm.ExamDialogGroupId);
+        Assert.NotNull(vm.SelectedExamCabinet);
+        Assert.Contains("101", vm.ExamDialogSummary);
+
+        vm.SelectedExamCabinet = new CabinetDto { Id = 9, NumCab = "202" };
+        await vm.ConfirmExamCommand.ExecuteAsync(null);
+
+        await WaitUntilAsync(() => !vm.IsExamDialogOpen && vm.StatusMessage is not null);
+        Assert.Contains("Экзамен", vm.StatusMessage);
+        await api.Received(1).PlaceScheduleSpecialAsync(Arg.Is<ScheduleSpecialRequest>(request =>
+            request.GroupId == 7 &&
+            request.Kind == "Exam" &&
+            request.CabinetId == 9 &&
+            request.PracticeType == null &&
+            request.SemesterNumber == 3));
+    }
+
+    [Fact]
+    public async Task RemoveSpecial_FromGroupCommand_CallsDeleteForSelectedDate()
+    {
+        var api = Substitute.For<IApiClient>();
+        SetupEditorDay(api);
+        api.RemoveScheduleSpecialAsync(Arg.Any<DateOnly>(), Arg.Any<int>(), Arg.Any<string>())
+            .Returns(ApiResult.Ok());
+
+        var vm = NewViewModel(api);
+        await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
+        var group = vm.GroupColumns[0];
+
+        group.RemoveExamCommand!.Execute(null);
+
+        await WaitUntilAsync(() => vm.StatusMessage is not null);
+        Assert.Contains("Экзамен убран", vm.StatusMessage);
+        await api.Received(1).RemoveScheduleSpecialAsync(
+            DateOnly.FromDateTime(DateTime.Today), 7, "Exam");
+    }
+
+    [Fact]
+    public void EditEntry_ForSpecialEntry_DoesNotOpenLessonEditor()
+    {
+        var vm = NewViewModel();
+        var cell = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        {
+            Lesson = new ScheduleLessonDto { Id = 11, Number = 3 }
+        };
+
+        vm.EditEntry(cell, new ScheduleEntryDto
+        {
+            IsSpecial = true,
+            SpecialKind = "Practice",
+            PracticeType = "UP",
+            PracticeTypeName = "УП",
+            SpecialLabel = "Практика · УП",
+            Letter = "А",
+            LessonNumber = 3
+        });
+
+        Assert.False(vm.IsEditorOpen);
+        Assert.Contains("Практика · УП", vm.StatusMessage);
+        Assert.Contains("А", vm.StatusMessage);
+        Assert.Contains("ПКМ", vm.StatusMessage);
+    }
+
+    private static void SetupEditorDay(IApiClient api)
+    {
+        var corpus = new CorpusDto { Id = 3, NameCorpus = "Корпус" };
+        var group = new GroupDto
+        {
+            Id = 7,
+            NumberGroup = "101",
+            CourseName = "2 курс",
+            CourseId = 2,
+            CorpusId = 3
+        };
+        var lesson = new ScheduleLessonDto { Id = 11, Number = 1, TimeStart = "09:00", TimeEnd = "09:45" };
+        var cabinet = new CabinetDto { Id = 5, NumCab = "101", CorpusId = 3 };
+
+        api.GetCorpusesAsync().Returns(new List<CorpusDto> { corpus });
+        api.GetDisciplinesAsync().Returns(new List<DisciplineDto>());
+        api.GetTeachersAsync().Returns(new List<TeacherDto>());
+        api.GetGroupsAsync(3).Returns(new List<GroupDto> { group });
+        api.GetLessonsAsync(3).Returns(new List<ScheduleLessonDto> { lesson });
+        api.GetLookupCabinetsAsync(3).Returns(new List<CabinetDto> { cabinet });
+        api.GetSubgroupsAsync(7).Returns(new List<SubgroupDto>());
+        api.GetCorpusScheduleAsync(3, Arg.Any<DateTime>(), Arg.Any<int?>())
+            .Returns(Task.FromResult<CorpusScheduleDto?>(new CorpusScheduleDto
+            {
+                CorpusId = 3,
+                Date = ScheduleTestDataDate,
+                DayOfWeek = 3,
+                Lessons = new List<ScheduleLessonDto> { lesson },
+                Groups = new List<CorpusScheduleGroupDto>
+                {
+                    new()
+                    {
+                        GroupId = 7,
+                        NumberGroup = "101",
+                        CourseName = "2 курс",
+                        Entries = new List<ScheduleEntryDto>()
+                    }
+                }
+            }));
+    }
+
+    private const string ScheduleTestDataDate = "2026-12-19";
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(2);

@@ -157,7 +157,30 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:ScheduleEditorGroupViewModel">
                                         <Border BorderBrush="{StaticResource EduLineBrush}"
-                                                BorderThickness="0,0,1,1" Padding="9,8">
+                                                BorderThickness="0,0,1,1" Padding="9,8"
+                                                Background="Transparent">
+                                            <Border.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Практика (ПРАКТИКА)">
+                                                        <MenuItem Header="УП — учебная практика"
+                                                                  Command="{Binding PlacePracticeCommand}"
+                                                                  CommandParameter="UP" />
+                                                        <MenuItem Header="ПП — производственная практика"
+                                                                  Command="{Binding PlacePracticeCommand}"
+                                                                  CommandParameter="PP" />
+                                                        <MenuItem Header="ППД — преддипломная практика"
+                                                                  Command="{Binding PlacePracticeCommand}"
+                                                                  CommandParameter="PPD" />
+                                                    </MenuItem>
+                                                    <MenuItem Header="Экзамен (ЭКЗАМЕН)…"
+                                                              Command="{Binding PlaceExamCommand}" />
+                                                    <Separator />
+                                                    <MenuItem Header="Убрать практику"
+                                                              Command="{Binding RemovePracticeCommand}" />
+                                                    <MenuItem Header="Убрать экзамен"
+                                                              Command="{Binding RemoveExamCommand}" />
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding NumberGroup}" FontSize="12"
                                                            FontWeight="Bold"
@@ -667,6 +690,45 @@
                 </StackPanel>
             </Border>
         </Grid>
+        <!-- M16: выбор аудитории для экзамена -->
+        <Grid Grid.ColumnSpan="2" IsVisible="{Binding IsExamDialogOpen}" Background="#99000000">
+            <Border Classes="card" Width="460" Padding="22"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Провести экзамен" FontSize="18" FontWeight="Bold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <TextBlock Text="{Binding ExamDialogSummary}" FontSize="12"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="Занятые уроки и занятая аудитория будут пропущены."
+                               FontSize="10" Foreground="{StaticResource EduMutedBrush}"
+                               TextWrapping="Wrap" />
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Аудитория" FontSize="10"
+                                   Foreground="{StaticResource EduMutedBrush}" />
+                        <ComboBox ItemsSource="{Binding Cabinets}"
+                                  SelectedItem="{Binding SelectedExamCabinet}"
+                                  DisplayMemberBinding="{Binding NumCab}"
+                                  HorizontalAlignment="Stretch" Height="34" FontSize="12" />
+                    </StackPanel>
+                    <Border IsVisible="{Binding HasError}" Background="#FFF6E8"
+                            CornerRadius="8" Padding="10" BorderBrush="#F0D3A8"
+                            BorderThickness="1">
+                        <TextBlock Text="{Binding ErrorMessage}" FontSize="10"
+                                   Foreground="#8A4B08" TextWrapping="Wrap" />
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Spacing="10"
+                                HorizontalAlignment="Right">
+                        <Button Classes="secondary" Content="Отмена"
+                                Command="{Binding CancelExamDialogCommand}" />
+                        <Button Classes="primary" Content="Разместить"
+                                Command="{Binding ConfirmExamCommand}"
+                                IsEnabled="{Binding !IsSaving}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
         <!-- Подтверждение удаления урока -->
         <Grid Grid.ColumnSpan="2" IsVisible="{Binding IsDeleteConfirmOpen}" Background="#99000000">
             <Border Classes="card" Width="460" Padding="22"

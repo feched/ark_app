@@ -113,6 +113,12 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private bool _isDeleteConfirmOpen;
     [ObservableProperty] private string _deleteSummary = string.Empty;
 
+    // M16: выбор аудитории для экзамена из контекстного меню группы.
+    [ObservableProperty] private bool _isExamDialogOpen;
+    [ObservableProperty] private int _examDialogGroupId;
+    [ObservableProperty] private string _examDialogSummary = string.Empty;
+    [ObservableProperty] private CabinetDto? _selectedExamCabinet;
+
     // Генератор черновика расписания.
     [ObservableProperty] private bool _isGeneratorOpen;
     [ObservableProperty] private bool _isGenerating;
@@ -284,7 +290,15 @@ public partial class ScheduleEditorViewModel : ObservableObject
             {
                 GroupId = g.GroupId,
                 NumberGroup = g.NumberGroup,
-                CourseName = g.CourseName
+                CourseName = g.CourseName,
+                PlacePracticeCommand = new RelayCommand<string>(type =>
+                {
+                    if (!string.IsNullOrWhiteSpace(type))
+                        _ = PlacePracticeAsync(g.GroupId, type!);
+                }),
+                PlaceExamCommand = new RelayCommand(() => OpenExamDialog(g.GroupId)),
+                RemovePracticeCommand = new RelayCommand(() => _ = RemoveSpecialAsync(g.GroupId, "Practice")),
+                RemoveExamCommand = new RelayCommand(() => _ = RemoveSpecialAsync(g.GroupId, "Exam"))
             }));
 
         var rows = new List<ScheduleEditorRowViewModel>();
@@ -375,8 +389,170 @@ public partial class ScheduleEditorViewModel : ObservableObject
         OpenEditor(cell, null);
     }
 
-    internal void EditEntry(ScheduleEditorCellViewModel cell, ScheduleEntryDto entry) =>
+    internal void EditEntry(ScheduleEditorCellViewModel cell, ScheduleEntryDto entry)
+    {
+        if (entry.IsSpecial)
+        {
+            SetError(null);
+            SetConflict(null);
+            SetStatus(
+                $"{entry.SpecialLabel}: урок {cell.Lesson.Number} ({entry.Letter}). " +
+                "Убрать событие можно через ПКМ по группе.");
+            return;
+        }
+
         OpenEditor(cell, entry);
+    }
+
+    // --- M16: практика (УП/ПП/ППД) и экзамен по ПКМ на группе ---
+
+    private Task PlacePracticeAsync(int groupId, string practiceType) =>
+        PlaceSpecialAsync(groupId, "Practice", practiceType, null);
+
+    private void OpenExamDialog(int groupId)
+    {
+        SetError(null);
+        SetConflict(null);
+        SetStatus(null);
+
+        if (Cabinets.Count == 0)
+        {
+            SetError("В корпусе нет аудиторий для проведения экзамена.");
+            return;
+        }
+
+        ExamDialogGroupId = groupId;
+        var group = Groups.FirstOrDefault(g => g.Id == groupId);
+        var groupNumber = group?.NumberGroup
+                          ?? GroupColumns.FirstOrDefault(c => c.GroupId == groupId)?.NumberGroup
+                          ?? groupId.ToString();
+        var preferredCabinetId = SelectedExamCabinet?.Id ?? SelectedCabinet?.Id;
+        SelectedExamCabinet = Cabinets.FirstOrDefault(c => c.Id == preferredCabinetId)
+                              ?? Cabinets.FirstOrDefault();
+        ExamDialogSummary = $"Группа {groupNumber} · {DateHeader} · 7 уроков (ЭКЗАМЕН)";
+        IsExamDialogOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelExamDialog()
+    {
+        IsExamDialogOpen = false;
+        SetError(null);
+    }
+
+    [RelayCommand]
+    private async Task ConfirmExamAsync()
+    {
+        if (!IsExamDialogOpen)
+            return;
+
+        if (SelectedExamCabinet is null)
+        {
+            SetError("Выберите аудиторию для экзамена.");
+            return;
+        }
+
+        var groupId = ExamDialogGroupId;
+        var cabinetId = SelectedExamCabinet.Id;
+        IsExamDialogOpen = false;
+        await PlaceSpecialAsync(groupId, "Exam", null, cabinetId);
+    }
+
+    private async Task PlaceSpecialAsync(
+        int groupId,
+        string kind,
+        string? practiceType,
+        int? cabinetId)
+    {
+        if (IsSaving)
+            return;
+
+        var date = SelectedDate?.Date ?? DateTime.Today;
+        var request = new ScheduleSpecialRequest
+        {
+            Date = DateOnly.FromDateTime(date),
+            GroupId = groupId,
+            Kind = kind,
+            PracticeType = practiceType,
+            CabinetId = cabinetId,
+            SemesterNumber = ResolveSemesterForGroup(groupId)
+        };
+
+        IsSaving = true;
+        SetError(null);
+        SetConflict(null);
+        SetStatus(null);
+
+        try
+        {
+            var result = await _api.PlaceScheduleSpecialAsync(request);
+            if (!result.Success)
+            {
+                SetError(result.Error ?? "Не удалось разместить событие.");
+                return;
+            }
+
+            await LoadDayAsync();
+            var fallbackLabel = kind == "Exam"
+                ? "Экзамен"
+                : $"Практика {PracticeTypeLabel(practiceType)}".TrimEnd();
+            SetStatus(string.IsNullOrWhiteSpace(result.Message)
+                ? $"{fallbackLabel}: размещено уроков — {result.PlacedCount}."
+                : $"{result.Message}.");
+        }
+        catch
+        {
+            SetError("Не удалось разместить событие. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private async Task RemoveSpecialAsync(int groupId, string kind)
+    {
+        if (IsSaving)
+            return;
+
+        var date = SelectedDate?.Date ?? DateTime.Today;
+        IsSaving = true;
+        SetError(null);
+        SetConflict(null);
+        SetStatus(null);
+
+        try
+        {
+            var result = await _api.RemoveScheduleSpecialAsync(
+                DateOnly.FromDateTime(date), groupId, kind);
+            if (!result.Success)
+            {
+                SetError(result.Error ?? "Не удалось убрать событие.");
+                return;
+            }
+
+            await LoadDayAsync();
+            SetStatus(kind == "Exam"
+                ? "Экзамен убран из расписания группы."
+                : "Практика убрана из расписания группы.");
+        }
+        catch
+        {
+            SetError("Не удалось убрать событие. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private static string PracticeTypeLabel(string? practiceType) => practiceType switch
+    {
+        "UP" => "УП",
+        "PP" => "ПП",
+        "PPD" => "ППД",
+        _ => string.Empty
+    };
 
     [RelayCommand]
     private void AddSecondSubgroup()
@@ -1594,6 +1770,10 @@ public sealed class ScheduleEditorGroupViewModel
     public int GroupId { get; init; }
     public string NumberGroup { get; init; } = string.Empty;
     public string CourseName { get; init; } = string.Empty;
+    public IRelayCommand<string>? PlacePracticeCommand { get; init; }
+    public IRelayCommand? PlaceExamCommand { get; init; }
+    public IRelayCommand? RemovePracticeCommand { get; init; }
+    public IRelayCommand? RemoveExamCommand { get; init; }
 }
 
 public sealed class ScheduleEditorRowViewModel

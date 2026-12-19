@@ -343,6 +343,25 @@ public sealed class ApiClient : IApiClient, IDisposable
     public Task<ApiResult> DeleteScheduleEntryAsync(int id) =>
         SendAsync(HttpMethod.Delete, $"api/schedule/{id}", null);
 
+    public async Task<ScheduleSpecialResult> PlaceScheduleSpecialAsync(ScheduleSpecialRequest request)
+    {
+        var response = await _http.PostAsJsonAsync("api/schedule/special", request);
+        if (!response.IsSuccessStatusCode)
+            return ScheduleSpecialResult.Fail(await ReadErrorAsync(response));
+
+        var placement = await response.Content.ReadFromJsonAsync<ScheduleSpecialPlacementDto>(JsonOptions);
+        return placement is null
+            ? ScheduleSpecialResult.Fail("Сервер вернул пустой ответ.")
+            : ScheduleSpecialResult.Ok(placement, "Событие размещено.");
+    }
+
+    public Task<ApiResult> RemoveScheduleSpecialAsync(DateOnly date, int groupId, string kind) =>
+        SendAsync(
+            HttpMethod.Delete,
+            $"api/schedule/special?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+            $"&groupId={groupId}&kind={Uri.EscapeDataString(kind)}",
+            null);
+
     public async Task<ScheduleDraftResult> GenerateScheduleDraftAsync(
         int groupId,
         int semester,

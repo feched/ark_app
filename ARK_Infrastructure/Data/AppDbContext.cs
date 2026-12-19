@@ -26,6 +26,7 @@ namespace ARK_Infrastructure.Data
         public DbSet<TypeCabinet> TypeCabinets => Set<TypeCabinet>();
         public DbSet<Lesson> Lessons => Set<Lesson>();
         public DbSet<ScheduleEntry> ScheduleEntries => Set<ScheduleEntry>();
+        public DbSet<ScheduleSpecialEntry> ScheduleSpecialEntries => Set<ScheduleSpecialEntry>();
         public DbSet<Curriculum> Curricula => Set<Curriculum>();
         public DbSet<CurriculumItem> CurriculumItems => Set<CurriculumItem>();
         public DbSet<Note> Notes => Set<Note>();
@@ -328,6 +329,59 @@ namespace ARK_Infrastructure.Data
                 // Быстрый подсчёт занятых часов по дисциплине и семестру.
                 entity.HasIndex(e => new { e.GroupId, e.DisciplineId, e.SemesterNumber })
                       .HasDatabaseName("idx_schedule_entry_group_discipline_semester");
+            });
+
+            // Особые события расписания (M16): буквы практики и экзамена.
+            modelBuilder.Entity<ScheduleSpecialEntry>(entity =>
+            {
+                entity.ToTable("schedule_special_entry");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_special_entry");
+                entity.Property(e => e.Date)
+                      .HasColumnName("date_")
+                      .HasColumnType("date")
+                      .IsRequired();
+                entity.Property(e => e.DayOfWeek).HasColumnName("day_of_week").IsRequired();
+                entity.Property(e => e.LessonId).HasColumnName("lesson").IsRequired();
+                entity.Property(e => e.GroupId).HasColumnName("group_").IsRequired();
+                entity.Property(e => e.Kind)
+                      .HasColumnName("kind")
+                      .HasMaxLength(16)
+                      .IsRequired();
+                entity.Property(e => e.PracticeType)
+                      .HasColumnName("practice_type")
+                      .HasMaxLength(8);
+                entity.Property(e => e.CabinetId).HasColumnName("cabinet");
+                entity.Property(e => e.SemesterNumber)
+                      .HasColumnName("semester_number")
+                      .IsRequired()
+                      .HasDefaultValue(1);
+                entity.Property(e => e.CreatedAt)
+                      .HasColumnName("created_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasDefaultValueSql("now()")
+                      .HasConversion(utcDateTime);
+
+                entity.HasOne(e => e.Lesson)
+                      .WithMany()
+                      .HasForeignKey(e => e.LessonId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Group)
+                      .WithMany()
+                      .HasForeignKey(e => e.GroupId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Cabinet)
+                      .WithMany()
+                      .HasForeignKey(e => e.CabinetId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                // Один особый урок на слот группы (независимо от семестра).
+                entity.HasIndex(e => new { e.Date, e.LessonId, e.GroupId })
+                      .IsUnique()
+                      .HasDatabaseName("ux_schedule_special_group_slot");
+                // Быстрая проверка занятости аудитории экзаменом.
+                entity.HasIndex(e => new { e.Date, e.LessonId, e.CabinetId })
+                      .HasDatabaseName("idx_schedule_special_cabinet_slot");
             });
 
             // Учебный план: заголовок специальности и года набора.

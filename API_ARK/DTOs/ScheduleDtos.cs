@@ -32,6 +32,42 @@ namespace API_ARK.DTOs
         public string CorpusName { get; set; } = string.Empty;
         public int SemesterNumber { get; set; }
         public bool IsReplacement { get; set; }
+
+        // M16: особая запись — буква практики или экзамена.
+        public bool IsSpecial { get; set; }
+        public string SpecialKind { get; set; } = string.Empty;
+        public string SpecialKindLabel { get; set; } = string.Empty;
+        public string PracticeType { get; set; } = string.Empty;
+        public string PracticeTypeName { get; set; } = string.Empty;
+        public string Letter { get; set; } = string.Empty;
+        public string SpecialLabel { get; set; } = string.Empty;
+    }
+
+    /// <summary>Запрос на размещение практики (УП/ПП/ППД) или экзамена.</summary>
+    public class ScheduleSpecialRequest
+    {
+        public DateOnly Date { get; set; }
+        public int GroupId { get; set; }
+
+        /// <summary><c>Practice</c> или <c>Exam</c>.</summary>
+        public string Kind { get; set; } = string.Empty;
+
+        /// <summary>Вид практики: <c>UP</c>, <c>PP</c> или <c>PPD</c>.</summary>
+        public string? PracticeType { get; set; }
+
+        /// <summary>Аудитория экзамена (обязательна для экзамена).</summary>
+        public int? CabinetId { get; set; }
+
+        public int? SemesterNumber { get; set; }
+    }
+
+    /// <summary>Результат размещения особых букв практики/экзамена по урокам.</summary>
+    public class ScheduleSpecialPlacementDto
+    {
+        public int PlacedCount { get; set; }
+        public int SkippedCount { get; set; }
+        public int TotalCount { get; set; }
+        public string Message { get; set; } = string.Empty;
     }
 
     public class ScheduleDayDto

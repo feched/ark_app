@@ -207,6 +207,43 @@ public static class ScheduleTestData
         return entry.Id;
     }
 
+    /// <summary>
+    /// Добавляет в корпус недостающие звонки 1–8 и возвращает словарь
+    /// «номер урока → id звонка».
+    /// </summary>
+    public static async Task<Dictionary<int, int>> EnsureEightLessonsAsync(
+        ApiFactory factory,
+        int corpusId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var lessons = await db.Lessons
+            .Where(l => l.CorpusId == corpusId)
+            .ToListAsync();
+
+        for (var number = 1; number <= 8; number++)
+        {
+            if (lessons.Any(l => l.NumberLesson == number.ToString()))
+                continue;
+
+            var start = new TimeOnly(8, 0).AddMinutes((number - 1) * 50);
+            var lesson = new Lesson
+            {
+                NumberLesson = number.ToString(),
+                TimeStart = start,
+                TimeEnd = start.AddMinutes(45),
+                CorpusId = corpusId
+            };
+            lessons.Add(lesson);
+            db.Lessons.Add(lesson);
+        }
+
+        await db.SaveChangesAsync();
+
+        return lessons.ToDictionary(l => int.Parse(l.NumberLesson), l => l.Id);
+    }
+
     /// <summary>Добавляет преподавателя для тестовых сценариев с несколькими преподавателями.</summary>
     public static async Task<int> AddTeacherAsync(
         ApiFactory factory,

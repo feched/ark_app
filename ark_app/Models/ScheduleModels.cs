@@ -39,11 +39,22 @@ public class ScheduleEntryDto
     public int SemesterNumber { get; set; }
     public bool IsReplacement { get; set; }
 
+    // M16: особая запись — буква практики или экзамена.
+    public bool IsSpecial { get; set; }
+    public string SpecialKind { get; set; } = string.Empty;
+    public string SpecialKindLabel { get; set; } = string.Empty;
+    public string PracticeType { get; set; } = string.Empty;
+    public string PracticeTypeName { get; set; } = string.Empty;
+    public string Letter { get; set; } = string.Empty;
+    public string SpecialLabel { get; set; } = string.Empty;
+
     public bool HasSubgroup => SubgroupId.HasValue;
     public string SubgroupLabel => HasSubgroup ? $"(Подгруппа {SubgroupNumber})" : string.Empty;
-    public string DisciplineWithSubgroup => HasSubgroup
-        ? $"{Discipline} {SubgroupLabel}"
-        : Discipline;
+    public string DisciplineWithSubgroup => IsSpecial
+        ? $"{Letter} · {SpecialLabel}".Trim(' ', '·')
+        : HasSubgroup
+            ? $"{Discipline} {SubgroupLabel}"
+            : Discipline;
 
     public string CabinetLabel => string.IsNullOrWhiteSpace(Cabinet) ? string.Empty : $"Ауд. {Cabinet}";
 }
@@ -206,6 +217,47 @@ public class ScheduleSaveResult
     public static ScheduleSaveResult Ok() => new() { Success = true };
     public static ScheduleSaveResult Fail(string error, List<string>? conflicts = null) =>
         new() { Success = false, Error = error, Conflicts = conflicts ?? new List<string>() };
+}
+
+/// <summary>Запрос на размещение практики (УП/ПП/ППД) или экзамена.</summary>
+public class ScheduleSpecialRequest
+{
+    public DateOnly Date { get; set; }
+    public int GroupId { get; set; }
+    public string Kind { get; set; } = string.Empty;
+    public string? PracticeType { get; set; }
+    public int? CabinetId { get; set; }
+    public int? SemesterNumber { get; set; }
+}
+
+public class ScheduleSpecialPlacementDto
+{
+    public int PlacedCount { get; set; }
+    public int SkippedCount { get; set; }
+    public int TotalCount { get; set; }
+    public string Message { get; set; } = string.Empty;
+}
+
+public class ScheduleSpecialResult
+{
+    public bool Success { get; init; }
+    public string? Error { get; init; }
+    public int PlacedCount { get; init; }
+    public int SkippedCount { get; init; }
+    public int TotalCount { get; init; }
+    public string? Message { get; init; }
+
+    public static ScheduleSpecialResult Ok(ScheduleSpecialPlacementDto dto, string? fallbackMessage = null) => new()
+    {
+        Success = true,
+        PlacedCount = dto.PlacedCount,
+        SkippedCount = dto.SkippedCount,
+        TotalCount = dto.TotalCount,
+        Message = string.IsNullOrWhiteSpace(dto.Message) ? fallbackMessage : dto.Message
+    };
+
+    public static ScheduleSpecialResult Fail(string? error) =>
+        new() { Success = false, Error = error };
 }
 
 /// <summary>Урок, предложенный генератором черновика.</summary>

@@ -677,7 +677,9 @@ public sealed class TeacherLessonCardViewModel
 
     public string TimeStart => Entry.TimeStart;
     public string TimeEnd => Entry.TimeEnd;
-    public string Discipline => Entry.Discipline;
+    public string Discipline => Entry.IsSpecial
+        ? $"{Entry.Letter} · {Entry.SpecialLabel}".Trim(' ', '·')
+        : Entry.Discipline;
     public string GroupLabel =>
         string.IsNullOrWhiteSpace(Entry.GroupNumber) ? string.Empty : $"Группа {Entry.GroupNumber}";
 
