@@ -158,6 +158,9 @@ namespace API_ARK.DTOs
 
         /// <summary>Дисциплина в плане делится на подгруппы.</summary>
         public bool IsSubgrouped { get; set; }
+
+        /// <summary>Дисциплина «Разговоры о важном» (вне учебного плана).</summary>
+        public bool IsRv { get; set; }
     }
 
     /// <summary>Дисциплина плана, доступная для выбранной группы и семестра.</summary>

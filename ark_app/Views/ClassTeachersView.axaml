@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ark_app.ViewModels"
+             x:Class="ark_app.Views.ClassTeachersView"
+             x:DataType="vm:ClassTeachersViewModel">
+
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+
+        <StackPanel Spacing="3">
+            <TextBlock Text="Классные руководители" FontSize="19" FontWeight="SemiBold"
+                       Foreground="{StaticResource EduInkBrush}" />
+            <TextBlock Text="Закрепление преподавателя за группой в роли классного руководителя. Только классный руководитель может вести у группы «Разговоры о важном»; часы по этой дисциплине считаются по фактически поставленным урокам."
+                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Classes="card" Padding="14">
+            <Grid ColumnDefinitions="1.2*,1.8*,Auto,Auto,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Группа" Classes="muted" FontSize="11" />
+                    <ComboBox ItemsSource="{Binding Items}"
+                              SelectedItem="{Binding SelectedItem}"
+                              DisplayMemberBinding="{Binding NumberGroup}"
+                              HorizontalAlignment="Stretch" Height="36" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Spacing="4">
+                    <TextBlock Text="Преподаватель (классный руководитель)" Classes="muted" FontSize="11" />
+                    <ComboBox ItemsSource="{Binding Teachers}"
+                              SelectedItem="{Binding SelectedTeacher}"
+                              DisplayMemberBinding="{Binding FullName}"
+                              HorizontalAlignment="Stretch" Height="36"
+                              PlaceholderText="Выберите преподавателя" />
+                </StackPanel>
+
+                <Button Grid.Column="2" Classes="primary" Content="Назначить"
+                        Command="{Binding AssignCommand}"
+                        IsEnabled="{Binding CanAssign}"
+                        VerticalAlignment="Bottom" Height="36" Padding="16,0" />
+
+                <Button Grid.Column="3" Classes="secondary" Content="Снять"
+                        Command="{Binding UnassignCommand}"
+                        IsEnabled="{Binding CanUnassign}"
+                        VerticalAlignment="Bottom" Height="36" Padding="16,0" />
+
+                <Button Grid.Column="4" Classes="secondary" Content="Обновить"
+                        Command="{Binding LoadCommand}"
+                        VerticalAlignment="Bottom" Height="36" Padding="16,0" />
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                           Foreground="#B03A2E" FontSize="11" VerticalAlignment="Center"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}"
+                           Foreground="#0C7A55" FontSize="11" VerticalAlignment="Center"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
+            <TextBlock Grid.Row="1" Text="{Binding Summary}"
+                       FontSize="12" FontWeight="SemiBold"
+                       Foreground="{StaticResource EduInkBrush}" />
+
+            <Border Grid.Row="2" Classes="card" ClipToBounds="True">
+                <DataGrid ItemsSource="{Binding Items}"
+                          SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                          IsReadOnly="True" AutoGenerateColumns="False"
+                          GridLinesVisibility="Horizontal">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Группа"
+                                            Binding="{Binding NumberGroup}" Width="0.7*" />
+                        <DataGridTextColumn Header="Курс"
+                                            Binding="{Binding CourseName}" Width="0.8*" />
+                        <DataGridTextColumn Header="Специальность"
+                                            Binding="{Binding SpecializationName}" Width="2*" />
+                        <DataGridTextColumn Header="Классный руководитель"
+                                            Binding="{Binding TeacherLabel}" Width="1.5*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

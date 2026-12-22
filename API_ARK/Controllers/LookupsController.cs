@@ -84,6 +84,44 @@ public class LookupsController : ControllerBase
         if (semester is < 1 or > 12)
             return BadRequest(new { message = "Некорректный номер семестра" });
 
+        // M17: «Разговоры о важном» не имеют нагрузки — преподавателя
+        // определяет закрепление классного руководителя за группой.
+        if (disciplineId.HasValue)
+        {
+            var isRv = await _db.Disciplines
+                .AsNoTracking()
+                .Where(d => d.Id == disciplineId.Value)
+                .Select(d => (bool?)d.IsRv)
+                .FirstOrDefaultAsync();
+
+            if (isRv == true)
+            {
+                var result = new List<object>();
+                if (groupId.HasValue)
+                {
+                    var classTeacher = await _db.ClassTeachers
+                        .AsNoTracking()
+                        .Where(ct => ct.GroupId == groupId.Value)
+                        .Select(ct => ct.Teacher)
+                        .Where(t => t != null &&
+                                    t.Role != null &&
+                                    t.Role.NameRole == "Teacher")
+                        .FirstOrDefaultAsync();
+
+                    if (classTeacher is not null)
+                    {
+                        result.Add(new
+                        {
+                            Id = classTeacher.Id,
+                            FullName = FormatTeacherName(classTeacher)
+                        });
+                    }
+                }
+
+                return Ok(result);
+            }
+        }
+
         var hasTypedFilter = subgroupId.HasValue || !string.IsNullOrWhiteSpace(lessonType);
         if (hasTypedFilter)
         {

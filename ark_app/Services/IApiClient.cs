@@ -98,6 +98,11 @@ public interface IApiClient
     Task<ApiResult> CreateTeacherSpecializationAsync(TeacherSpecializationRequest request);
     Task<ApiResult> DeleteTeacherSpecializationAsync(int id);
 
+    // Классные руководители групп (M17).
+    Task<List<ClassTeacherDto>?> GetClassTeachersAsync();
+    Task<ApiResult> AssignClassTeacherAsync(int groupId, int teacherId);
+    Task<ApiResult> UnassignClassTeacherAsync(int groupId);
+
     // Сообщения преподавателей методистам.
     Task<List<NoteRecipientDto>?> GetNoteRecipientsAsync();
     Task<ApiResult> SendNoteAsync(int recipientId, string text);

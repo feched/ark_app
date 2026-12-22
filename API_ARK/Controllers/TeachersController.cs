@@ -75,6 +75,15 @@ public class TeachersController : ControllerBase
 
         var rows = new Dictionary<int, TeacherDisciplineAccumulator>();
 
+        // M17: часы «Разговоров о важном» не задаются нагрузкой, а считаются
+        // по фактически поставленным в расписание урокам.
+        var rvDisciplineIds = (await _db.Disciplines
+                .AsNoTracking()
+                .Where(d => d.IsRv)
+                .Select(d => d.Id)
+                .ToListAsync())
+            .ToHashSet();
+
         foreach (var entry in entries.Where(e => e.Discipline is not null))
         {
             if (!rows.TryGetValue(entry.DisciplineId, out var row))
@@ -90,6 +99,13 @@ public class TeachersController : ControllerBase
             var groupNumber = entry.Group?.NumberGroup ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(groupNumber))
                 row.Groups.Add(groupNumber);
+
+            if (rvDisciplineIds.Contains(entry.DisciplineId))
+            {
+                row.IsRv = true;
+                row.TotalHours = (row.TotalHours ?? 0) +
+                                 CurriculumValidationService.AcademicHoursPerLesson;
+            }
         }
 
         foreach (var workload in workloads)
@@ -133,7 +149,8 @@ public class TeachersController : ControllerBase
                     .OrderBy(number => number)
                     .ToList(),
                 TotalHours = d.TotalHours,
-                IsSubgrouped = d.IsSubgrouped
+                IsSubgrouped = d.IsSubgrouped,
+                IsRv = d.IsRv
             })
             .ToList();
 
@@ -178,6 +195,7 @@ public class TeachersController : ControllerBase
         public HashSet<string> Groups { get; } = new();
         public int? TotalHours { get; set; }
         public bool IsSubgrouped { get; set; }
+        public bool IsRv { get; set; }
     }
 
     internal static string FormatFullName(User user)
@@ -202,6 +220,7 @@ public class TeachersController : ControllerBase
         public List<string> Groups { get; set; } = new();
         public int? TotalHours { get; set; }
         public bool IsSubgrouped { get; set; }
+        public bool IsRv { get; set; }
         public bool HasHours => TotalHours.HasValue;
         public string HoursLabel => TotalHours.HasValue
             ? $"{TotalHours.Value} ч." + (IsSubgrouped ? " · по подгруппам" : string.Empty)

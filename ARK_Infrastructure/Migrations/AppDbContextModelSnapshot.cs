@@ -53,6 +53,35 @@ namespace ARK_Infrastructure.Migrations
                     b.ToTable("cabinet", (string)null);
                 });
 
+            modelBuilder.Entity("ARK_Domain.Entities.ClassTeacher", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_class_teacher");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("group_");
+
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("integer")
+                        .HasColumnName("teacher");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_class_teacher_group");
+
+                    b.HasIndex("TeacherId")
+                        .HasDatabaseName("idx_class_teacher_teacher");
+
+                    b.ToTable("class_teacher", (string)null);
+                });
+
             modelBuilder.Entity("ARK_Domain.Entities.Corpus", b =>
                 {
                     b.Property<int>("Id")
@@ -222,6 +251,12 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnName("id_discipline");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsRv")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_rv");
 
                     b.Property<string>("NameDiscipline")
                         .IsRequired()
@@ -867,6 +902,25 @@ namespace ARK_Infrastructure.Migrations
                     b.Navigation("Corpus");
 
                     b.Navigation("TypeCabinet");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.ClassTeacher", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.User", "Teacher")
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Teacher");
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.Curriculum", b =>

@@ -149,5 +149,8 @@ public partial class ModeratorViewModel : ObservableObject
     private void ShowSchedule() => SetPage(new ScheduleEditorViewModel(_api), "Расписание");
 
     [RelayCommand]
+    private void ShowClassTeachers() => SetPage(new ClassTeachersViewModel(_api), "Классные руководители");
+
+    [RelayCommand]
     private async Task LogoutAsync() => await _logout();
 }

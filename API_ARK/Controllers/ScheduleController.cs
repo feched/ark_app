@@ -245,13 +245,38 @@ public class ScheduleController : ControllerBase
         if (group is null)
             return NotFound(new { message = "Группа не найдена" });
 
-        if (!await _db.Disciplines.AsNoTracking().AnyAsync(d => d.Id == disciplineId))
+        var discipline = await _db.Disciplines.AsNoTracking()
+            .Where(d => d.Id == disciplineId)
+            .Select(d => new { d.IsRv })
+            .FirstOrDefaultAsync();
+        if (discipline is null)
             return NotFound(new { message = "Дисциплина не найдена" });
 
         var plan = await GetPlannedHoursAsync(group, disciplineId, semester);
         var lessonsScheduled = await CountScheduledLessonsAsync(
             groupId, disciplineId, semester, null);
         var scheduledHours = CurriculumValidationService.CalculateScheduledHours(lessonsScheduled);
+
+        // M17: «Разговоры о важном» не входят в учебный план — лимита часов
+        // нет, но фактически поставленные уроки всё равно учитываем.
+        if (discipline.IsRv)
+        {
+            return Ok(new RemainingHoursDto
+            {
+                GroupId = groupId,
+                DisciplineId = disciplineId,
+                SemesterNumber = semester,
+                HasPlan = false,
+                IsRv = true,
+                IsSubgrouped = false,
+                PlannedHours = 0,
+                ScheduledHours = scheduledHours,
+                RemainingHours = 0,
+                LessonsScheduled = lessonsScheduled,
+                LessonsRemaining = 0,
+                HoursPerLesson = CurriculumValidationService.AcademicHoursPerLesson
+            });
+        }
 
         return Ok(new RemainingHoursDto
         {
@@ -1064,6 +1089,25 @@ public class ScheduleController : ControllerBase
         if (discipline is null)
             return "Дисциплина не найдена";
 
+        if (discipline.IsRv)
+        {
+            // M17: «Разговоры о важном» не входят в учебный план и не имеют
+            // фиксированной нагрузки. Вести их у группы может только её
+            // классный руководитель; занятия всегда проводятся для всей группы.
+            if (request.SubgroupId.HasValue)
+                return "Разговоры о важном проводятся для всей группы без деления на подгруппы";
+
+            var isClassTeacher = await _db.ClassTeachers.AsNoTracking()
+                .AnyAsync(ct => ct.GroupId == request.GroupId &&
+                                ct.TeacherId == request.TeacherId);
+            if (!isClassTeacher)
+            {
+                return $"«{discipline.NameDiscipline}» может вести только классный руководитель группы. " +
+                       "Назначьте преподавателя классным руководителем в разделе «Классные руководители».";
+            }
+        }
+        else
+        {
         // Если для преподавателя настроена нагрузка, он может вести только
         // закреплённые за ним дисциплины. Без нагрузки ограничение не
         // применяется — так старые данные и черновики остаются рабочими.
@@ -1160,6 +1204,7 @@ public class ScheduleController : ControllerBase
                    "Выберите другого преподавателя или добавьте специальность " +
                    "в закрепления преподавателя.";
         }
+        }
 
         if (request.SubgroupId.HasValue)
         {
@@ -1191,6 +1236,11 @@ public class ScheduleController : ControllerBase
             .FirstOrDefaultAsync(g => g.Id == request.GroupId);
         if (group is null)
             return "Группа не найдена";
+
+        // M17: у «Разговоров о важном» нет часов учебного плана и лимита.
+        if (await _db.Disciplines.AsNoTracking()
+                .AnyAsync(d => d.Id == request.DisciplineId && d.IsRv))
+            return null;
 
         var plan = await GetPlannedHoursAsync(group, request.DisciplineId, request.SemesterNumber);
         if (plan.Curriculum is null)
@@ -1267,6 +1317,14 @@ public class ScheduleController : ControllerBase
             .AsNoTracking()
             .ToDictionaryAsync(d => d.Id, d => d.NameDiscipline);
 
+        // M17: «Разговоры о важном» не входят в учебный план и не ограничены
+        // его часами.
+        var rvDisciplineIds = await _db.Disciplines
+            .AsNoTracking()
+            .Where(d => d.IsRv)
+            .Select(d => d.Id)
+            .ToListAsync();
+
         var scheduled = await _db.ScheduleEntries
             .AsNoTracking()
             .Where(e => semesters.Contains(e.SemesterNumber))
@@ -1283,6 +1341,9 @@ public class ScheduleController : ControllerBase
         {
             if (!groups.TryGetValue(lesson.GroupId, out var group))
                 return "Группа не найдена";
+
+            if (rvDisciplineIds.Contains(lesson.DisciplineId))
+                continue;
 
             var key = (lesson.GroupId, lesson.DisciplineId, lesson.SemesterNumber);
 

@@ -10,7 +10,7 @@
 
 ## 2. Текущая схема
 
-На данный момент модель содержит семнадцать сущностей: справочники, пользователей и сессии, подгруппы, звонки (`lessons`), недельную сетку расписания (`schedule_entry`), особые события практики и экзамена (`schedule_special_entry`), а также нормализованный учебный план (`curriculum`, `curriculum_item`, `semester_load`).
+На данный момент модель содержит справочники, пользователей и сессии, подгруппы, звонки (`lessons`), недельную сетку расписания (`schedule_entry`), особые события практики и экзамена (`schedule_special_entry`), нормализованный учебный план (`curriculum`, `curriculum_item`, `semester_load`), нагрузку преподавателей и классных руководителей групп (`class_teacher`).
 
 ```mermaid
 erDiagram
@@ -20,6 +20,8 @@ erDiagram
     course ||--o{ group_ : "course"
     specialization ||--o{ group_ : "specialization"
     group_ ||--o{ subgroup : "group_"
+    group_ ||--o| class_teacher : "group_"
+    users ||--o{ class_teacher : "teacher"
     corpus ||--o{ cabinet : "corpus"
     type_cabinet ||--o{ cabinet : "type_cabinet"
     corpus ||--o{ lessons : "corpus"
@@ -163,6 +165,7 @@ erDiagram
 | `Curriculum` | `curriculum` | `ARK_Domain` |
 | `CurriculumItem` | `curriculum_item` | `ARK_Domain` |
 | `SemesterLoad` | `semester_load` | `ARK_Domain` |
+| `ClassTeacher` | `class_teacher` | `ARK_Domain` |
 
 ### 2.2. Миграции
 
@@ -182,6 +185,7 @@ erDiagram
 | `SeedWorkloadLessonTypes` | Идемпотентно заполняет `type_lessons` строками `1 — Теория`, `2 — Практика` и синхронизирует последовательность |
 | `AddWorkloadSemesterNumber` | Удаляет устаревший FK `workload_semester_fkey`; существующая колонка `workload.semester` начинает хранить номер семестра `1`–`12` (`Workload.SemesterNumber`) |
 | `AddScheduleSpecialEntries` | Создаёт таблицу `schedule_special_entry` для букв практики и экзамена с уникальным индексом слота группы и индексом аудитории |
+| `AddRvAndClassTeachers` | Добавляет `discipline.is_rv` (boolean, default `false`), создаёт таблицу `class_teacher` (уникальный индекс по группе) и идемпотентно добавляет дисциплину «Разговоры о важном» |
 
 > **Важно:** миграция `AddUserSessions` рассчитана и на чистую базу, и на базу с уже существующими таблицами `users`/`roles` из исходной схемы. На чистой базе после `dotnet ef database update` таблицы аутентификации уже существуют, но пусты. Демонстрационные пользователи создаются скриптом `scripts/seed_demo_users.sql`.
 
@@ -263,6 +267,13 @@ erDiagram
 - При размещении и при создании/изменении обычного урока проверяются и обычные, и особые записи: событие занимает слот группы и аудиторию экзамена. Конфликты возвращаются в том же формате `409`, что и накладки обычных уроков. Генератор черновика также считает слоты особых событий занятыми.
 - Особые события объединяются с обычными уроками в ответах расписания группы, корпуса и преподавателя; в DTO они помечены `IsSpecial`, содержат `Letter`, `SpecialLabel` и вид практики/аудиторию экзамена.
 
+### 2.11. «Разговоры о важном» и классные руководители M17
+
+- `discipline.is_rv` (boolean, default `false`) — признак системной дисциплины «Разговоры о важном» (`Discipline.IsRv`). Миграция `AddRvAndClassTeachers` идемпотентно добавляет дисциплину «Разговоры о важном» с `is_rv = true`, а `DatabaseBootstrapper` гарантирует её наличие при запуске. Дисциплина не входит в `curriculum_item`, `workload` и не имеет плановых часов; API запрещает её удаление и переименование.
+- `class_teacher` — закрепление классного руководителя за группой: `id_class_teacher`, `group_` (FK на `group_`, `ON DELETE CASCADE`), `teacher` (FK на `users`, `ON DELETE CASCADE`). Уникальный индекс `ux_class_teacher_group` по `group_` разрешает не более одного классного руководителя на группу; индекс `idx_class_teacher_teacher` ускоряет выборку по преподавателю.
+- Классный руководитель — единственный, кто может вести «Разговоры о важном» у своей группы. Часы РВ не хранятся в БД: они вычисляются по `schedule_entry` (количество уроков РВ × 2 академических часа) для кабинета преподавателя и остатка часов.
+- Группы переводятся на следующий курс автоматически при старте API (`GroupProgressionService`): курс определяется по `group_.year_admission` и началу учебного года (1 сентября), при отставании меняются `group_.course` и первая цифра `group_.number_group` (`102 → 202 → 302 → 402`). Операция идемпотентна, выпустившиеся группы (курс > 4) не меняются.
+
 ## 3. Целевая схема
 
 Целевая модель описана в исходной схеме проекта и включает следующие группы таблиц.
@@ -302,6 +313,7 @@ erDiagram
 |---|---|
 | `curriculum` | Учебный план: заголовок (M3), строки `curriculum_item`, часы `semester_load` |
 | `workload` | Нагрузка преподавателя |
+| `class_teacher` | Классный руководитель группы (M17) |
 | `schedule_version` | Версии расписания |
 | `schedule` | Занятия расписания (целевая таблица; M2 использует `schedule_entry`) |
 | `replacement` | Замены и переносы |

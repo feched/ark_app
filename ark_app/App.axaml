@@ -72,6 +72,9 @@
         <DataTemplate DataType="vm:ScheduleEditorViewModel">
             <views:ScheduleEditorView />
         </DataTemplate>
+        <DataTemplate DataType="vm:ClassTeachersViewModel">
+            <views:ClassTeachersView />
+        </DataTemplate>
     </Application.DataTemplates>
 
     <Application.Styles>

@@ -115,6 +115,7 @@ public class TeacherDisciplineItemDto
     public List<string> Groups { get; set; } = new();
     public int? TotalHours { get; set; }
     public bool IsSubgrouped { get; set; }
+    public bool IsRv { get; set; }
 
     public bool HasHours => TotalHours.HasValue;
     public string HoursValueLabel => TotalHours.HasValue
@@ -170,6 +171,7 @@ public class RemainingHoursDto
     public int LessonsRemaining { get; set; }
     public int HoursPerLesson { get; set; }
     public bool IsSubgrouped { get; set; }
+    public bool IsRv { get; set; }
 }
 
 public class ScheduleCurriculumDisciplineDto

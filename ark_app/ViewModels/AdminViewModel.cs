@@ -15,6 +15,7 @@ public partial class AdminViewModel : ObservableObject
     private WorkloadViewModel? _workload;
     private CurriculaViewModel? _curricula;
     private ScheduleEditorViewModel? _schedule;
+    private ClassTeachersViewModel? _classTeachers;
 
     public string Role => "Admin";
     public string RoleTitle => "Администратор";
@@ -58,12 +59,16 @@ public partial class AdminViewModel : ObservableObject
     [RelayCommand]
     private void ShowSchedule() => SetPage(Schedule, "Расписание");
 
+    [RelayCommand]
+    private void ShowClassTeachers() => SetPage(ClassTeachers, "Классные руководители");
+
     private UsersViewModel Users => _users ??= new UsersViewModel(_api);
     private InfrastructureViewModel Infrastructure => _infrastructure ??= new InfrastructureViewModel(_api);
     private AcademicProcessViewModel AcademicProcess => _academicProcess ??= new AcademicProcessViewModel(_api);
     private WorkloadViewModel Workload => _workload ??= new WorkloadViewModel(_api);
     private CurriculaViewModel Curricula => _curricula ??= new CurriculaViewModel(_api);
     private ScheduleEditorViewModel Schedule => _schedule ??= new ScheduleEditorViewModel(_api);
+    private ClassTeachersViewModel ClassTeachers => _classTeachers ??= new ClassTeachersViewModel(_api);
 
     [RelayCommand]
     private async Task LogoutAsync() => await _logout();

@@ -66,6 +66,13 @@
                         <TextBlock Text="Расписание" />
                     </StackPanel>
                 </Button>
+
+                <Button Classes="nav" Command="{Binding ShowClassTeachersCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="AccountStar" Width="18" Height="18" />
+                        <TextBlock Text="Классные руководители" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
 
             <StackPanel Grid.Row="2" Margin="14,0,14,18" Spacing="10">

@@ -33,6 +33,7 @@ namespace ARK_Infrastructure.Data
         public DbSet<SemesterLoad> SemesterLoads => Set<SemesterLoad>();
         public DbSet<Workload> Workloads => Set<Workload>();
         public DbSet<TeacherSpecialization> TeacherSpecializations => Set<TeacherSpecialization>();
+        public DbSet<ClassTeacher> ClassTeachers => Set<ClassTeacher>();
 
 
 
@@ -200,6 +201,9 @@ namespace ARK_Infrastructure.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Id).HasColumnName("id_discipline");
                 entity.Property(e => e.NameDiscipline).HasColumnName("name_discipline");
+                entity.Property(e => e.IsRv)
+                      .HasColumnName("is_rv")
+                      .HasDefaultValue(false);
             });
 
             // Маппинг таблицы cabinet
@@ -538,6 +542,32 @@ namespace ARK_Infrastructure.Data
                 entity.HasIndex(e => new { e.TeacherId, e.SpecializationId })
                       .IsUnique()
                       .HasDatabaseName("ux_teacher_specialization");
+            });
+
+            // Классные руководители групп (M17): одна запись на группу.
+            modelBuilder.Entity<ClassTeacher>(entity =>
+            {
+                entity.ToTable("class_teacher");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_class_teacher");
+                entity.Property(e => e.GroupId).HasColumnName("group_");
+                entity.Property(e => e.TeacherId).HasColumnName("teacher");
+
+                entity.HasOne(e => e.Group)
+                      .WithMany()
+                      .HasForeignKey(e => e.GroupId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Teacher)
+                      .WithMany()
+                      .HasForeignKey(e => e.TeacherId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(e => e.GroupId)
+                      .IsUnique()
+                      .HasDatabaseName("ux_class_teacher_group");
+                entity.HasIndex(e => e.TeacherId)
+                      .HasDatabaseName("idx_class_teacher_teacher");
             });
 
             // Сообщения преподавателей методистам (таблица note уже есть

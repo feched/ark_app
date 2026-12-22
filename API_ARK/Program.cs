@@ -1,79 +1,9 @@
-using System.Text;
-using API_ARK.Services;
-using ARK_Infrastructure.Data;
-using ARK_Infrastructure.Services;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi;
+using API_ARK;
 
-var builder = WebApplication.CreateBuilder(args);
-
-// 1. Подключение к БД
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
-
-// 2. Настройка JWT
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["Jwt:Issuer"],
-            ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!)),
-            ClockSkew = TimeSpan.FromSeconds(30)
-        };
-    });
-
-builder.Services.AddAuthorization();
-builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<TokenService>();
-builder.Services.AddSingleton<CurriculumExcelParser>();
-
-builder.Services.AddControllers();
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(options =>
-{
-    options.SwaggerDoc("v1", new OpenApiInfo { Title = "ARK API", Version = "v1" });
-
-    // 1. Определяем схему безопасности (без свойства Reference)
-    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-    {
-        Name = "Authorization",
-        Description = "Введите JWT токен вот так: Bearer {ваш_токен}",
-        In = ParameterLocation.Header,
-        Type = SecuritySchemeType.Http, // Рекомендуется Http + Scheme = "bearer"
-        Scheme = "bearer",
-        BearerFormat = "JWT"
-    });
-
-    // 2. Добавляем требование безопасности через OpenApiSecuritySchemeReference
-    
-    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
-    {
-        [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>()
-    });
-});
-
-
-var app = builder.Build();
-
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
-
-app.UseHttpsRedirection();
-app.UseAuthentication(); // Важно: строго перед Authorization
-app.UseAuthorization();
-app.MapControllers();
-
+// Точка входа автономного API (dotnet run / тесты WebApplicationFactory).
+// Сборка хоста вынесена в ArkApiHost, чтобы тот же API можно было поднять
+// внутри единого exe-лаунчера EduCore.
+var app = ArkApiHost.Build(args);
 app.Run();
 
 /// <summary>Точка входа доступна интеграционным тестам через WebApplicationFactory.</summary>

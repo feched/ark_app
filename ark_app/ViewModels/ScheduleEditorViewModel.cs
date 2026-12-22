@@ -743,7 +743,10 @@ public partial class ScheduleEditorViewModel : ObservableObject
             return;
         }
 
-        if (IsLessonBySubgroups && SelectedSubgroup is null)
+        // «Разговоры о важном» всегда проводятся для всей группы (M17).
+        var useSubgroups = IsLessonBySubgroups && SelectedDiscipline.IsRv != true;
+
+        if (useSubgroups && SelectedSubgroup is null)
         {
             SetError("Выберите подгруппу или отключите урок по подгруппам.");
             return;
@@ -770,7 +773,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             DayOfWeek = IsoDayOfWeek(SelectedDate?.Date ?? DateTime.Today),
             LessonId = lesson.Id,
             GroupId = SelectedGroup!.Id,
-            SubgroupId = IsLessonBySubgroups ? SelectedSubgroup?.Id : null,
+            SubgroupId = useSubgroups ? SelectedSubgroup?.Id : null,
             TeacherId = SelectedTeacher!.Id,
             CabinetId = SelectedCabinet!.Id,
             DisciplineId = SelectedDiscipline!.Id,
@@ -1259,6 +1262,25 @@ public partial class ScheduleEditorViewModel : ObservableObject
             return;
         }
 
+        // M17: «Разговоры о важном» вне учебного плана — лимита часов нет,
+        // показываем только сколько уроков уже поставлено.
+        if (remaining.IsRv)
+        {
+            var scheduledRv = Math.Max(0, remaining.Scheduled);
+            HasRemainingInfo = true;
+            IsRemainingLoading = false;
+            IsRemainingNormal = false;
+            IsRemainingWarning = false;
+            IsRemainingExceeded = false;
+            IsRemainingNoPlan = true;
+            RemainingProgress = 0;
+            RemainingPercentText = string.Empty;
+            RemainingText =
+                $"«Разговоры о важном» вне учебного плана · запланировано: {scheduledRv} ч · " +
+                "лимит по часам не действует";
+            return;
+        }
+
         if (!remaining.HasPlan)
         {
             ShowRemainingNoPlan(
@@ -1612,12 +1634,13 @@ public partial class ScheduleEditorViewModel : ObservableObject
             return;
         }
 
-        var subgroupId = IsLessonBySubgroups ? SelectedSubgroup?.Id : null;
-        var lessonType = IsLessonBySubgroups ? "Practice" : "Theory";
+        var isRv = SelectedDiscipline?.IsRv == true;
+        var subgroupId = IsLessonBySubgroups && !isRv ? SelectedSubgroup?.Id : null;
+        var lessonType = IsLessonBySubgroups && !isRv ? "Practice" : "Theory";
 
         // Пока подгруппа ещё не загружена, не запрашиваем практику всей
         // группы: список обновится, когда подгруппа будет выбрана.
-        if (IsLessonBySubgroups && !subgroupId.HasValue)
+        if (IsLessonBySubgroups && !isRv && !subgroupId.HasValue)
             return;
 
         var version = ++_teacherLoadVersion;
@@ -1642,13 +1665,24 @@ public partial class ScheduleEditorViewModel : ObservableObject
         // преподавателей нет, — показываем понятное сообщение и сбрасываем выбор.
         if (teachers.Count == 0)
         {
-            var scope = IsLessonBySubgroups
-                ? $"практике подгруппы {SelectedSubgroup?.NumberSubgroup}".TrimEnd()
-                : "теории для всей группы";
-            TeacherAvailabilityMessage =
-                $"Преподаватель не закреплён в нагрузке по {scope} " +
-                $"в семестре {CurrentSemester}. " +
-                "Добавьте преподавателя в разделе «Нагрузка».";
+            // M17: «Разговоры о важном» ведёт только классный руководитель.
+            if (SelectedDiscipline?.IsRv == true)
+            {
+                TeacherAvailabilityMessage = SelectedGroup is null
+                    ? "Выберите группу: преподавателя определяет классный руководитель."
+                    : $"У группы {SelectedGroup.NumberGroup} не назначен классный руководитель. " +
+                      "Назначьте его в разделе «Классные руководители».";
+            }
+            else
+            {
+                var scope = IsLessonBySubgroups
+                    ? $"практике подгруппы {SelectedSubgroup?.NumberSubgroup}".TrimEnd()
+                    : "теории для всей группы";
+                TeacherAvailabilityMessage =
+                    $"Преподаватель не закреплён в нагрузке по {scope} " +
+                    $"в семестре {CurrentSemester}. " +
+                    "Добавьте преподавателя в разделе «Нагрузка».";
+            }
         }
         else
         {

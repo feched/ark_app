@@ -25,6 +25,9 @@ namespace ark_app.Models
         /// <summary>Дисциплина делится на подгруппы.</summary>
         public bool IsSubgrouped { get; set; }
 
+        /// <summary>Системная дисциплина «Разговоры о важном» (M17).</summary>
+        public bool IsRv { get; set; }
+
         /// <summary>Сколько строк учебных планов ссылается на дисциплину.</summary>
         public int CurriculumCount { get; set; }
 

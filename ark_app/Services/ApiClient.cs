@@ -9,6 +9,7 @@ namespace ark_app.Services;
 public sealed class ApiClient : IApiClient, IDisposable
 {
     private const string DefaultBaseUrl = "https://localhost:7015/";
+    private const string ApiUrlEnvironmentVariable = "EDUCORE_API_URL";
 
     private readonly HttpClient _http;
     private readonly HttpClient _authHttp;
@@ -27,13 +28,21 @@ public sealed class ApiClient : IApiClient, IDisposable
     {
     }
 
-    public ApiClient(TokenStorage storage, string baseUrl = DefaultBaseUrl, bool ignoreSslErrors = true)
+    public ApiClient(TokenStorage storage, string? baseUrl = null, bool ignoreSslErrors = true)
     {
         _storage = storage;
 
+        // Единый exe-лаунчер поднимает API внутри процесса на свободном порту
+        // и передаёт адрес через переменную окружения EDUCORE_API_URL.
+        var effectiveBaseUrl = string.IsNullOrWhiteSpace(baseUrl)
+            ? Environment.GetEnvironmentVariable(ApiUrlEnvironmentVariable) ?? DefaultBaseUrl
+            : baseUrl;
+        if (!effectiveBaseUrl.EndsWith('/'))
+            effectiveBaseUrl += "/";
+
         _authHttp = new HttpClient(CreateHandler(ignoreSslErrors))
         {
-            BaseAddress = new Uri(baseUrl),
+            BaseAddress = new Uri(effectiveBaseUrl),
             Timeout = TimeSpan.FromSeconds(30)
         };
 
@@ -47,7 +56,7 @@ public sealed class ApiClient : IApiClient, IDisposable
 
         _http = new HttpClient(authHandler)
         {
-            BaseAddress = new Uri(baseUrl),
+            BaseAddress = new Uri(effectiveBaseUrl),
             Timeout = TimeSpan.FromSeconds(30)
         };
     }
@@ -654,6 +663,17 @@ public sealed class ApiClient : IApiClient, IDisposable
 
     public Task<ApiResult> DeleteTeacherSpecializationAsync(int id) =>
         SendAsync(HttpMethod.Delete, $"api/workloads/specializations/{id}", null);
+
+    // --- Классные руководители групп (M17) ---
+
+    public Task<List<ClassTeacherDto>?> GetClassTeachersAsync() =>
+        GetListAsync<ClassTeacherDto>("api/class-teachers");
+
+    public Task<ApiResult> AssignClassTeacherAsync(int groupId, int teacherId) =>
+        SendAsync(HttpMethod.Put, $"api/class-teachers/{groupId}", new { TeacherId = teacherId });
+
+    public Task<ApiResult> UnassignClassTeacherAsync(int groupId) =>
+        SendAsync(HttpMethod.Delete, $"api/class-teachers/{groupId}", null);
 
     // --- Сообщения преподавателей методистам ---
 
