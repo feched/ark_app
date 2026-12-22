@@ -24,20 +24,10 @@ public partial class CabinetsViewModel : ObservableObject
 
     partial void OnNewNumCabChanged(string value)
     {
-        // Допускаем не только цифры, но и тире, дробь и буквы:
-        // кабинеты бывают «2-4», «12а», «1/2».
-        var normalized = (value ?? string.Empty)
-            .Replace('–', '-')
-            .Replace('—', '-')
-            .Replace('−', '-');
-
-        var filtered = new string(normalized
-            .Where(ch => char.IsLetterOrDigit(ch) ||
-                         ch is '-' or '/' or '.' or ' ' or '№')
-            .ToArray());
-
-        if (!string.Equals(filtered, value, System.StringComparison.Ordinal))
-            NewNumCab = filtered;
+        // В номере кабинета допускаются буквы, цифры и разделители («2-4», «204а»).
+        var sanitized = CabinetNumberInput.Sanitize(value);
+        if (!string.Equals(sanitized, value, System.StringComparison.Ordinal))
+            NewNumCab = sanitized;
     }
 
     [RelayCommand]
