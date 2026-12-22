@@ -9,6 +9,7 @@ namespace ark_app.Services;
 public sealed class ApiClient : IApiClient, IDisposable
 {
     private const string DefaultBaseUrl = "https://localhost:7015/";
+    private const string ApiUrlEnvironmentVariable = "EDUCORE_API_URL";
 
     private readonly HttpClient _http;
     private readonly HttpClient _authHttp;
@@ -27,13 +28,21 @@ public sealed class ApiClient : IApiClient, IDisposable
     {
     }
 
-    public ApiClient(TokenStorage storage, string baseUrl = DefaultBaseUrl, bool ignoreSslErrors = true)
+    public ApiClient(TokenStorage storage, string? baseUrl = null, bool ignoreSslErrors = true)
     {
         _storage = storage;
 
+        // Единый exe-лаунчер поднимает API внутри процесса на свободном порту
+        // и передаёт адрес через переменную окружения EDUCORE_API_URL.
+        var effectiveBaseUrl = string.IsNullOrWhiteSpace(baseUrl)
+            ? Environment.GetEnvironmentVariable(ApiUrlEnvironmentVariable) ?? DefaultBaseUrl
+            : baseUrl;
+        if (!effectiveBaseUrl.EndsWith('/'))
+            effectiveBaseUrl += "/";
+
         _authHttp = new HttpClient(CreateHandler(ignoreSslErrors))
         {
-            BaseAddress = new Uri(baseUrl),
+            BaseAddress = new Uri(effectiveBaseUrl),
             Timeout = TimeSpan.FromSeconds(30)
         };
 
@@ -47,7 +56,7 @@ public sealed class ApiClient : IApiClient, IDisposable
 
         _http = new HttpClient(authHandler)
         {
-            BaseAddress = new Uri(baseUrl),
+            BaseAddress = new Uri(effectiveBaseUrl),
             Timeout = TimeSpan.FromSeconds(30)
         };
     }
@@ -301,13 +310,22 @@ public sealed class ApiClient : IApiClient, IDisposable
 
     public async Task<List<TeacherDto>?> GetTeachersAsync(
         int? disciplineId = null,
-        int? groupId = null)
+        int? groupId = null,
+        int? subgroupId = null,
+        string? lessonType = null,
+        int? semester = null)
     {
         var query = new List<string>();
         if (disciplineId.HasValue)
             query.Add($"disciplineId={disciplineId.Value}");
         if (groupId.HasValue)
             query.Add($"groupId={groupId.Value}");
+        if (subgroupId.HasValue)
+            query.Add($"subgroupId={subgroupId.Value}");
+        if (!string.IsNullOrWhiteSpace(lessonType))
+            query.Add($"lessonType={Uri.EscapeDataString(lessonType)}");
+        if (semester.HasValue)
+            query.Add($"semester={semester.Value}");
 
         var suffix = query.Count > 0 ? $"?{string.Join("&", query)}" : string.Empty;
         return await _http.GetFromJsonAsync<List<TeacherDto>>($"api/lookups/teachers{suffix}");
@@ -333,6 +351,25 @@ public sealed class ApiClient : IApiClient, IDisposable
 
     public Task<ApiResult> DeleteScheduleEntryAsync(int id) =>
         SendAsync(HttpMethod.Delete, $"api/schedule/{id}", null);
+
+    public async Task<ScheduleSpecialResult> PlaceScheduleSpecialAsync(ScheduleSpecialRequest request)
+    {
+        var response = await _http.PostAsJsonAsync("api/schedule/special", request);
+        if (!response.IsSuccessStatusCode)
+            return ScheduleSpecialResult.Fail(await ReadErrorAsync(response));
+
+        var placement = await response.Content.ReadFromJsonAsync<ScheduleSpecialPlacementDto>(JsonOptions);
+        return placement is null
+            ? ScheduleSpecialResult.Fail("Сервер вернул пустой ответ.")
+            : ScheduleSpecialResult.Ok(placement, "Событие размещено.");
+    }
+
+    public Task<ApiResult> RemoveScheduleSpecialAsync(DateOnly date, int groupId, string kind) =>
+        SendAsync(
+            HttpMethod.Delete,
+            $"api/schedule/special?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+            $"&groupId={groupId}&kind={Uri.EscapeDataString(kind)}",
+            null);
 
     public async Task<ScheduleDraftResult> GenerateScheduleDraftAsync(
         int groupId,
@@ -626,6 +663,53 @@ public sealed class ApiClient : IApiClient, IDisposable
 
     public Task<ApiResult> DeleteTeacherSpecializationAsync(int id) =>
         SendAsync(HttpMethod.Delete, $"api/workloads/specializations/{id}", null);
+
+    // --- Классные руководители групп (M17) ---
+
+    public Task<List<ClassTeacherDto>?> GetClassTeachersAsync() =>
+        GetListAsync<ClassTeacherDto>("api/class-teachers");
+
+    public Task<ApiResult> AssignClassTeacherAsync(int groupId, int teacherId) =>
+        SendAsync(HttpMethod.Put, $"api/class-teachers/{groupId}", new { TeacherId = teacherId });
+
+    public Task<ApiResult> UnassignClassTeacherAsync(int groupId) =>
+        SendAsync(HttpMethod.Delete, $"api/class-teachers/{groupId}", null);
+
+    // --- Сообщения преподавателей методистам ---
+
+    public Task<List<NoteRecipientDto>?> GetNoteRecipientsAsync() =>
+        GetListAsync<NoteRecipientDto>("api/notes/recipients");
+
+    public Task<ApiResult> SendNoteAsync(int recipientId, string text) =>
+        SendAsync(HttpMethod.Post, "api/notes", new { RecipientId = recipientId, Text = text });
+
+    public async Task<NoteInboxDto?> GetNoteInboxAsync()
+    {
+        var response = await _http.GetAsync("api/notes/inbox");
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<NoteInboxDto>(JsonOptions);
+    }
+
+    public Task<List<NoteDto>?> GetSentNotesAsync() =>
+        GetListAsync<NoteDto>("api/notes/sent");
+
+    public async Task<int> GetUnreadNoteCountAsync()
+    {
+        var response = await _http.GetAsync("api/notes/unread-count");
+        if (!response.IsSuccessStatusCode)
+            return 0;
+
+        using var document = await JsonDocument.ParseAsync(
+            await response.Content.ReadAsStreamAsync());
+        return document.RootElement.TryGetProperty("count", out var count)
+            ? count.GetInt32()
+            : 0;
+    }
+
+    public Task<ApiResult> MarkNoteReadAsync(int id) =>
+        SendAsync(HttpMethod.Post, $"api/notes/{id}/read", null);
 
     private async Task<List<T>?> GetListAsync<T>(string url)
     {

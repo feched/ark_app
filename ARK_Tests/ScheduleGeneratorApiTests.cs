@@ -205,6 +205,44 @@ public class ScheduleGeneratorApiTests
     }
 
     [Fact]
+    public async Task SaveDraft_WithConflictAcrossSemesters_ReturnsConflict()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.AddEntryAsync(
+            factory, 3, seed.Lesson1Id, seed.Group1Id,
+            seed.Teacher1Id, seed.Cabinet1Id, seed.Discipline1Id, semesterNumber: 1);
+
+        using var client = await MethodistClientAsync(factory);
+
+        var request = new SaveDraftRequest
+        {
+            Lessons = new List<ScheduleEntryRequest>
+            {
+                new()
+                {
+                    Date = ScheduleTestData.WeekDate(3),
+                    DayOfWeek = 3,
+                    LessonId = seed.Lesson1Id,
+                    GroupId = seed.Group2Id,
+                    TeacherId = seed.Teacher1Id,
+                    CabinetId = seed.Cabinet2Id,
+                    DisciplineId = seed.Discipline1Id,
+                    SemesterNumber = 2
+                }
+            }
+        };
+
+        var response = await client.PostAsJsonAsync("api/schedule/save-draft", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ScheduleConflictResponse>();
+        Assert.NotNull(body);
+        Assert.Contains(body!.Conflicts, c => c.Type == "teacher");
+        Assert.Equal(1, await CountEntriesAsync(factory));
+    }
+
+    [Fact]
     public async Task GenerateDraft_AsStudent_IsForbidden()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();

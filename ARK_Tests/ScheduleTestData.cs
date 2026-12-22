@@ -113,7 +113,11 @@ public static class ScheduleTestData
         int disciplineId,
         int year,
         int semester,
-        int hours)
+        int hours,
+        int labs = 0,
+        bool isSubgrouped = false,
+        int theory = 0,
+        int practice = 0)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -129,7 +133,11 @@ public static class ScheduleTestData
         var item = new CurriculumItem
         {
             DisciplineId = disciplineId,
-            Index = 1
+            Index = 1,
+            Theory = theory,
+            Labs = labs,
+            Practice = practice,
+            IsSubgrouped = isSubgrouped
         };
         item.SemesterLoads.Add(new SemesterLoad
         {
@@ -173,7 +181,8 @@ public static class ScheduleTestData
         int cabinetId,
         int disciplineId,
         int semesterNumber = 1,
-        DateOnly? date = null)
+        DateOnly? date = null,
+        int? subgroupId = null)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -185,6 +194,7 @@ public static class ScheduleTestData
             DayOfWeek = ((int)entryDate.DayOfWeek + 6) % 7 + 1,
             LessonId = lessonId,
             GroupId = groupId,
+            SubgroupId = subgroupId,
             TeacherId = teacherId,
             CabinetId = cabinetId,
             DisciplineId = disciplineId,
@@ -195,6 +205,77 @@ public static class ScheduleTestData
         db.ScheduleEntries.Add(entry);
         await db.SaveChangesAsync();
         return entry.Id;
+    }
+
+    /// <summary>
+    /// Добавляет в корпус недостающие звонки 1–8 и возвращает словарь
+    /// «номер урока → id звонка».
+    /// </summary>
+    public static async Task<Dictionary<int, int>> EnsureEightLessonsAsync(
+        ApiFactory factory,
+        int corpusId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var lessons = await db.Lessons
+            .Where(l => l.CorpusId == corpusId)
+            .ToListAsync();
+
+        for (var number = 1; number <= 8; number++)
+        {
+            if (lessons.Any(l => l.NumberLesson == number.ToString()))
+                continue;
+
+            var start = new TimeOnly(8, 0).AddMinutes((number - 1) * 50);
+            var lesson = new Lesson
+            {
+                NumberLesson = number.ToString(),
+                TimeStart = start,
+                TimeEnd = start.AddMinutes(45),
+                CorpusId = corpusId
+            };
+            lessons.Add(lesson);
+            db.Lessons.Add(lesson);
+        }
+
+        await db.SaveChangesAsync();
+
+        return lessons.ToDictionary(l => int.Parse(l.NumberLesson), l => l.Id);
+    }
+
+    /// <summary>Добавляет преподавателя для тестовых сценариев с несколькими преподавателями.</summary>
+    public static async Task<int> AddTeacherAsync(
+        ApiFactory factory,
+        string login,
+        string lastName,
+        string firstName = "Иван",
+        string patronymic = "Иванович")
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var teacherRole = await db.Roles.FirstAsync(r => r.NameRole == "Teacher");
+        var teacher = NewTeacher(teacherRole, login, lastName, firstName, patronymic);
+        db.Users.Add(teacher);
+        await db.SaveChangesAsync();
+        return teacher.Id;
+    }
+
+    /// <summary>Создаёт для группы две подгруппы (1 и 2) и возвращает их идентификаторы.</summary>
+    public static async Task<(int FirstId, int SecondId)> AddSubgroupsAsync(
+        ApiFactory factory,
+        int groupId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var first = new Subgroup { GroupId = groupId, NumberSubgroup = "1" };
+        var second = new Subgroup { GroupId = groupId, NumberSubgroup = "2" };
+
+        db.Subgroups.AddRange(first, second);
+        await db.SaveChangesAsync();
+
+        return (first.Id, second.Id);
     }
 
     /// <summary>

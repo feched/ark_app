@@ -1,6 +1,8 @@
+using ark_app.Models;
 using ark_app.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 
 namespace ark_app.Views;
 
@@ -9,6 +11,19 @@ public partial class ScheduleEditorView : UserControl
     public ScheduleEditorView()
     {
         InitializeComponent();
+    }
+
+    /// <summary>
+    /// Клик по подсказке дисциплины. Обработчик в code-behind надёжнее
+    /// привязки команды: содержимое Popup живёт в отдельном визуальном дереве.
+    /// </summary>
+    private void OnDisciplineSuggestionClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ScheduleEditorViewModel vm)
+            return;
+
+        if (sender is Button { DataContext: DisciplineDto discipline })
+            vm.SelectDisciplineSuggestionCommand.Execute(discipline);
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)

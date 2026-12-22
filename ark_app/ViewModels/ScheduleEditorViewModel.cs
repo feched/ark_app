@@ -18,6 +18,9 @@ namespace ark_app.ViewModels;
 /// </summary>
 public partial class ScheduleEditorViewModel : ObservableObject
 {
+    /// <summary>С какого процента начинать предупреждать о близком лимите.</summary>
+    private const double RemainingWarningThreshold = 85;
+
     private readonly IApiClient _api;
 
     private CorpusScheduleDto? _day;
@@ -25,7 +28,10 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private bool _suppressReload;
     private bool _suppressTeacherReload;
     private int _teacherLoadVersion;
+    private int _remainingLoadVersion;
+    private int _subgroupLoadVersion;
     private int? _editingEntryId;
+    private int? _editingEntrySemester;
 
     private ScheduleEntryRequest? _clipboard;
     private string _clipboardDescription = string.Empty;
@@ -44,6 +50,15 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplines = new();
     [ObservableProperty] private DisciplineDto? _selectedDiscipline;
 
+    /// <summary>Подсказки поиска дисциплины по индексу и названию.</summary>
+    [ObservableProperty] private ObservableCollection<DisciplineDto> _disciplineSuggestions = new();
+    [ObservableProperty] private bool _isDisciplineSuggestionsOpen;
+
+    /// <summary>Выбранная подгруппа для урока.</summary>
+    [ObservableProperty] private ObservableCollection<SubgroupDto> _subgroups = new();
+    [ObservableProperty] private SubgroupDto? _selectedSubgroup;
+    [ObservableProperty] private bool _isLessonBySubgroups;
+
     /// <summary>
     /// Текст в поле дисциплины. Нужен, чтобы введённое вручную название
     /// (без клика по подсказке) всё равно превращалось в выбранную дисциплину.
@@ -51,18 +66,22 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private string _disciplineText = string.Empty;
     private bool _syncingDisciplineText;
 
-    [ObservableProperty] private ObservableCollection<int> _semesterOptions =
-        new(Enumerable.Range(1, 12));
-    [ObservableProperty] private int _selectedSemester = 1;
-
     [ObservableProperty] private bool _hasRemainingInfo;
+    [ObservableProperty] private bool _isRemainingLoading;
     [ObservableProperty] private bool _isRemainingNormal;
+    [ObservableProperty] private bool _isRemainingWarning;
     [ObservableProperty] private bool _isRemainingExceeded;
+    [ObservableProperty] private bool _isRemainingNoPlan;
     [ObservableProperty] private string _remainingText = string.Empty;
+    [ObservableProperty] private string _remainingPercentText = string.Empty;
     [ObservableProperty] private double _remainingProgress;
 
     [ObservableProperty] private ObservableCollection<TeacherDto> _teachers = new();
     [ObservableProperty] private TeacherDto? _selectedTeacher;
+    [ObservableProperty] private string? _teacherAvailabilityMessage;
+
+    public bool HasTeacherAvailabilityMessage =>
+        !string.IsNullOrWhiteSpace(TeacherAvailabilityMessage);
 
     [ObservableProperty] private ObservableCollection<CabinetDto> _cabinets = new();
     [ObservableProperty] private CabinetDto? _selectedCabinet;
@@ -94,18 +113,25 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private bool _isDeleteConfirmOpen;
     [ObservableProperty] private string _deleteSummary = string.Empty;
 
+    // M16: выбор аудитории для экзамена из контекстного меню группы.
+    [ObservableProperty] private bool _isExamDialogOpen;
+    [ObservableProperty] private int _examDialogGroupId;
+    [ObservableProperty] private string _examDialogSummary = string.Empty;
+    [ObservableProperty] private CabinetDto? _selectedExamCabinet;
+
     // Генератор черновика расписания.
     [ObservableProperty] private bool _isGeneratorOpen;
     [ObservableProperty] private bool _isGenerating;
     [ObservableProperty] private bool _isSavingDraft;
     [ObservableProperty] private GroupDto? _generatorGroup;
-    [ObservableProperty] private int _generatorSemester = 1;
     [ObservableProperty] private ObservableCollection<GeneratedLessonDto> _generatedLessons = new();
     [ObservableProperty] private ObservableCollection<GeneratedLessonFailureDto> _failedLessons = new();
     [ObservableProperty] private bool _hasDraftPreview;
     [ObservableProperty] private bool _hasFailedLessons;
     [ObservableProperty] private string _generatorSummary = string.Empty;
     [ObservableProperty] private string? _generatorError;
+
+    public int GeneratorSemester => ResolveSemester(GeneratorGroup);
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasConflict => !string.IsNullOrWhiteSpace(ConflictMessage);
@@ -115,6 +141,15 @@ public partial class ScheduleEditorViewModel : ObservableObject
     public bool HasGroups => GroupColumns.Count > 0;
     public int GroupColumnCountSafe => Math.Max(1, GroupColumns.Count);
     public bool IsEmpty => Rows.Count == 0 || GroupColumns.Count == 0;
+
+    /// <summary>
+    /// В занятой ячейке уже есть урок одной подгруппы — можно добавить
+    /// параллельный урок для второй подгруппы в том же слоте.
+    /// </summary>
+    public bool CanAddSecondSubgroup =>
+        IsEditorOpen && IsEditing && IsLessonBySubgroups &&
+        _selectedCell?.Entries.Count == 1 &&
+        _selectedCell.Entries[0].SubgroupId.HasValue;
 
     public ScheduleEditorViewModel(IApiClient api)
     {
@@ -209,7 +244,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         try
         {
             var date = SelectedDate?.Date ?? DateTime.Today;
-            _day = await _api.GetCorpusScheduleAsync(SelectedCorpus.Id, date, SelectedSemester);
+            _day = await _api.GetCorpusScheduleAsync(SelectedCorpus.Id, date);
             BuildGrid();
             SetStatus($"Расписание на {DateHeader} загружено.");
         }
@@ -255,7 +290,15 @@ public partial class ScheduleEditorViewModel : ObservableObject
             {
                 GroupId = g.GroupId,
                 NumberGroup = g.NumberGroup,
-                CourseName = g.CourseName
+                CourseName = g.CourseName,
+                PlacePracticeCommand = new RelayCommand<string>(type =>
+                {
+                    if (!string.IsNullOrWhiteSpace(type))
+                        _ = PlacePracticeAsync(g.GroupId, type!);
+                }),
+                PlaceExamCommand = new RelayCommand(() => OpenExamDialog(g.GroupId)),
+                RemovePracticeCommand = new RelayCommand(() => _ = RemoveSpecialAsync(g.GroupId, "Practice")),
+                RemoveExamCommand = new RelayCommand(() => _ = RemoveSpecialAsync(g.GroupId, "Exam"))
             }));
 
         var rows = new List<ScheduleEditorRowViewModel>();
@@ -263,17 +306,23 @@ public partial class ScheduleEditorViewModel : ObservableObject
         {
             var cells = groups.Select(group =>
             {
-                var entry = group.Entries.FirstOrDefault(e => e.LessonNumber == lesson.Number);
+                var entries = group.Entries
+                    .Where(e => e.LessonNumber == lesson.Number)
+                    .OrderBy(e => e.SubgroupNumber)
+                    .ThenBy(e => e.Id)
+                    .ToList();
                 var cell = new ScheduleEditorCellViewModel(
-                    EditCell, CopyCell, PasteCell, ContinueCell)
+                    EditCell, EditEntry, CopyCell, PasteCell, ContinueCell)
                 {
                     DayOfWeek = _day.DayOfWeek,
                     Date = _day.Date,
                     GroupId = group.GroupId,
                     GroupNumber = group.NumberGroup,
                     Lesson = lesson,
-                    Entry = entry
+                    Entry = entries.FirstOrDefault(),
+                    Entries = entries
                 };
+                cell.InitializeEntryLines();
                 return cell;
             }).ToList();
 
@@ -298,9 +347,227 @@ public partial class ScheduleEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
     }
 
+    partial void OnIsEditingChanged(bool value) =>
+        OnPropertyChanged(nameof(CanAddSecondSubgroup));
+
+    partial void OnTeacherAvailabilityMessageChanged(string? value) =>
+        OnPropertyChanged(nameof(HasTeacherAvailabilityMessage));
+
+    partial void OnSelectedSubgroupChanged(SubgroupDto? value)
+    {
+        if (_suppressTeacherReload)
+            return;
+
+        // Подгруппа определяет и вид занятия (практика), и закреплённого
+        // за ней преподавателя.
+        _ = LoadTeachersAsync(SelectedDiscipline?.Id);
+    }
+
+    partial void OnIsLessonBySubgroupsChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanAddSecondSubgroup));
+        if (_suppressTeacherReload)
+            return;
+
+        _ = LoadTeachersAsync(SelectedDiscipline?.Id);
+    }
+
+    partial void OnIsEditorOpenChanged(bool value) =>
+        OnPropertyChanged(nameof(CanAddSecondSubgroup));
+
+    partial void OnGeneratorGroupChanged(GroupDto? value) =>
+        OnPropertyChanged(nameof(GeneratorSemester));
+
     internal void EditCell(ScheduleEditorCellViewModel cell)
     {
-        _editingEntryId = cell.Entry?.Id;
+        if (cell.Entry is not null)
+        {
+            EditEntry(cell, cell.Entry);
+            return;
+        }
+
+        OpenEditor(cell, null);
+    }
+
+    internal void EditEntry(ScheduleEditorCellViewModel cell, ScheduleEntryDto entry)
+    {
+        if (entry.IsSpecial)
+        {
+            SetError(null);
+            SetConflict(null);
+            SetStatus(
+                $"{entry.SpecialLabel}: урок {cell.Lesson.Number} ({entry.Letter}). " +
+                "Убрать событие можно через ПКМ по группе.");
+            return;
+        }
+
+        OpenEditor(cell, entry);
+    }
+
+    // --- M16: практика (УП/ПП/ППД) и экзамен по ПКМ на группе ---
+
+    private Task PlacePracticeAsync(int groupId, string practiceType) =>
+        PlaceSpecialAsync(groupId, "Practice", practiceType, null);
+
+    private void OpenExamDialog(int groupId)
+    {
+        SetError(null);
+        SetConflict(null);
+        SetStatus(null);
+
+        if (Cabinets.Count == 0)
+        {
+            SetError("В корпусе нет аудиторий для проведения экзамена.");
+            return;
+        }
+
+        ExamDialogGroupId = groupId;
+        var group = Groups.FirstOrDefault(g => g.Id == groupId);
+        var groupNumber = group?.NumberGroup
+                          ?? GroupColumns.FirstOrDefault(c => c.GroupId == groupId)?.NumberGroup
+                          ?? groupId.ToString();
+        var preferredCabinetId = SelectedExamCabinet?.Id ?? SelectedCabinet?.Id;
+        SelectedExamCabinet = Cabinets.FirstOrDefault(c => c.Id == preferredCabinetId)
+                              ?? Cabinets.FirstOrDefault();
+        ExamDialogSummary = $"Группа {groupNumber} · {DateHeader} · 7 уроков (ЭКЗАМЕН)";
+        IsExamDialogOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelExamDialog()
+    {
+        IsExamDialogOpen = false;
+        SetError(null);
+    }
+
+    [RelayCommand]
+    private async Task ConfirmExamAsync()
+    {
+        if (!IsExamDialogOpen)
+            return;
+
+        if (SelectedExamCabinet is null)
+        {
+            SetError("Выберите аудиторию для экзамена.");
+            return;
+        }
+
+        var groupId = ExamDialogGroupId;
+        var cabinetId = SelectedExamCabinet.Id;
+        IsExamDialogOpen = false;
+        await PlaceSpecialAsync(groupId, "Exam", null, cabinetId);
+    }
+
+    private async Task PlaceSpecialAsync(
+        int groupId,
+        string kind,
+        string? practiceType,
+        int? cabinetId)
+    {
+        if (IsSaving)
+            return;
+
+        var date = SelectedDate?.Date ?? DateTime.Today;
+        var request = new ScheduleSpecialRequest
+        {
+            Date = DateOnly.FromDateTime(date),
+            GroupId = groupId,
+            Kind = kind,
+            PracticeType = practiceType,
+            CabinetId = cabinetId,
+            SemesterNumber = ResolveSemesterForGroup(groupId)
+        };
+
+        IsSaving = true;
+        SetError(null);
+        SetConflict(null);
+        SetStatus(null);
+
+        try
+        {
+            var result = await _api.PlaceScheduleSpecialAsync(request);
+            if (!result.Success)
+            {
+                SetError(result.Error ?? "Не удалось разместить событие.");
+                return;
+            }
+
+            await LoadDayAsync();
+            var fallbackLabel = kind == "Exam"
+                ? "Экзамен"
+                : $"Практика {PracticeTypeLabel(practiceType)}".TrimEnd();
+            SetStatus(string.IsNullOrWhiteSpace(result.Message)
+                ? $"{fallbackLabel}: размещено уроков — {result.PlacedCount}."
+                : $"{result.Message}.");
+        }
+        catch
+        {
+            SetError("Не удалось разместить событие. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private async Task RemoveSpecialAsync(int groupId, string kind)
+    {
+        if (IsSaving)
+            return;
+
+        var date = SelectedDate?.Date ?? DateTime.Today;
+        IsSaving = true;
+        SetError(null);
+        SetConflict(null);
+        SetStatus(null);
+
+        try
+        {
+            var result = await _api.RemoveScheduleSpecialAsync(
+                DateOnly.FromDateTime(date), groupId, kind);
+            if (!result.Success)
+            {
+                SetError(result.Error ?? "Не удалось убрать событие.");
+                return;
+            }
+
+            await LoadDayAsync();
+            SetStatus(kind == "Exam"
+                ? "Экзамен убран из расписания группы."
+                : "Практика убрана из расписания группы.");
+        }
+        catch
+        {
+            SetError("Не удалось убрать событие. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    private static string PracticeTypeLabel(string? practiceType) => practiceType switch
+    {
+        "UP" => "УП",
+        "PP" => "ПП",
+        "PPD" => "ППД",
+        _ => string.Empty
+    };
+
+    [RelayCommand]
+    private void AddSecondSubgroup()
+    {
+        if (!CanAddSecondSubgroup || _selectedCell is null)
+            return;
+
+        OpenEditor(_selectedCell, null, addSecondSubgroup: true);
+    }
+
+    private void OpenEditor(ScheduleEditorCellViewModel cell, ScheduleEntryDto? entry,
+        bool addSecondSubgroup = false)
+    {
+        _editingEntryId = entry?.Id;
+        _editingEntrySemester = entry?.SemesterNumber;
         _selectedCell = cell;
         SelectedGroup = Groups.FirstOrDefault(g => g.Id == cell.GroupId)
                         ?? new GroupDto { Id = cell.GroupId, NumberGroup = cell.GroupNumber };
@@ -308,44 +575,119 @@ public partial class ScheduleEditorViewModel : ObservableObject
         LessonCount = 1;
 
         _suppressTeacherReload = true;
-        if (cell.Entry is not null)
+        if (entry is not null)
         {
-            SelectedDiscipline = FindDiscipline(cell.Entry.DisciplineId);
-            SelectedTeacher = Teachers.FirstOrDefault(t => t.Id == cell.Entry.TeacherId);
+            SelectedDiscipline = FindDiscipline(entry.DisciplineId);
+            SelectedTeacher = Teachers.FirstOrDefault(t => t.Id == entry.TeacherId);
             if (SelectedTeacher is null)
             {
                 SelectedTeacher = new TeacherDto
                 {
-                    Id = cell.Entry.TeacherId,
-                    FullName = cell.Entry.Teacher
+                    Id = entry.TeacherId,
+                    FullName = entry.Teacher
                 };
                 Teachers.Add(SelectedTeacher);
             }
-            SelectedCabinet = Cabinets.FirstOrDefault(c => c.Id == cell.Entry.CabinetId);
+            SelectedCabinet = Cabinets.FirstOrDefault(c => c.Id == entry.CabinetId);
             IsEditing = true;
             EditorTitle = "Редактирование урока";
+            IsLessonBySubgroups = entry.SubgroupId.HasValue;
+            _ = LoadSubgroupsForEditAsync(cell.GroupId, entry.SubgroupId);
         }
         else
         {
             IsEditing = false;
-            EditorTitle = "Новый урок";
+            EditorTitle = addSecondSubgroup ? "Новый урок (вторая подгруппа)" : "Новый урок";
             // Не подставляем первую дисциплину каталога: у неё может быть
             // 0 часов в этом семестре, и редактор сразу показывал бы
             // «лимит исчерпан». Возьмём дисциплину из плана группы.
-            SelectedDiscipline = null;
-            SelectedTeacher ??= Teachers.FirstOrDefault();
-            SelectedCabinet ??= Cabinets.FirstOrDefault();
-            _ = SelectDefaultDisciplineAsync(cell.GroupId, SelectedSemester);
+            if (addSecondSubgroup)
+            {
+                var existing = cell.Entries.FirstOrDefault();
+                SelectedDiscipline = existing is null ? null : FindDiscipline(existing.DisciplineId);
+                SelectedTeacher ??= Teachers.FirstOrDefault();
+                SelectedCabinet ??= Cabinets.FirstOrDefault();
+                IsLessonBySubgroups = true;
+                var usedSubgroupIds = cell.Entries
+                    .Where(e => e.SubgroupId.HasValue)
+                    .Select(e => e.SubgroupId!.Value)
+                    .ToHashSet();
+                _ = LoadSubgroupsAsync(cell.GroupId, usedSubgroupIds);
+            }
+            else
+            {
+                SelectedDiscipline = null;
+                SelectedTeacher ??= Teachers.FirstOrDefault();
+                SelectedCabinet ??= Cabinets.FirstOrDefault();
+                IsLessonBySubgroups = false;
+                _ = LoadSubgroupsAsync(cell.GroupId);
+                _ = SelectDefaultDisciplineAsync(cell.GroupId, ResolveSemester(SelectedGroup));
+            }
         }
         _suppressTeacherReload = false;
 
-        EditorSubtitle = $"{DateHeader} · {LessonLabel(cell.Lesson.Number)} · Группа {cell.GroupNumber}";
+        if (addSecondSubgroup && SelectedDiscipline is not null)
+            _ = LoadTeachersAsync(SelectedDiscipline.Id);
+
+        EditorSubtitle = $"{DateHeader} · {LessonLabel(cell.Lesson.Number)} · Группа {cell.GroupNumber}" +
+                         (entry?.SubgroupNumber is { Length: > 0 } subgroup
+                             ? $" · Подгруппа {subgroup}"
+                             : string.Empty);
         SetError(null);
         SetConflict(null);
         SetStatus(null);
+        TeacherAvailabilityMessage = null;
         IsEditorOpen = true;
 
         _ = LoadRemainingAsync();
+    }
+
+    private async Task LoadSubgroupsAsync(int groupId, IReadOnlySet<int>? excludedSubgroupIds = null)
+    {
+        var version = ++_subgroupLoadVersion;
+        try
+        {
+            var subgroups = await _api.GetSubgroupsAsync(groupId) ?? new List<SubgroupDto>();
+            if (version != _subgroupLoadVersion || SelectedGroup?.Id != groupId)
+                return;
+
+            Subgroups = new ObservableCollection<SubgroupDto>(subgroups);
+            if (excludedSubgroupIds is not null)
+            {
+                SelectedSubgroup = subgroups.FirstOrDefault(s => !excludedSubgroupIds.Contains(s.Id))
+                                   ?? subgroups.FirstOrDefault();
+            }
+            else if (SelectedSubgroup is null || subgroups.All(s => s.Id != SelectedSubgroup.Id))
+            {
+                SelectedSubgroup = Subgroups.FirstOrDefault();
+            }
+        }
+        catch
+        {
+            if (version == _subgroupLoadVersion)
+                Subgroups = new ObservableCollection<SubgroupDto>();
+        }
+    }
+
+    private async Task LoadSubgroupsForEditAsync(int groupId, int? subgroupId)
+    {
+        var version = ++_subgroupLoadVersion;
+        try
+        {
+            var subgroups = await _api.GetSubgroupsAsync(groupId) ?? new List<SubgroupDto>();
+            if (version != _subgroupLoadVersion || SelectedGroup?.Id != groupId)
+                return;
+
+            Subgroups = new ObservableCollection<SubgroupDto>(subgroups);
+            SelectedSubgroup = subgroups.FirstOrDefault(s => s.Id == subgroupId)
+                               ?? Subgroups.FirstOrDefault();
+            IsLessonBySubgroups = subgroupId.HasValue;
+        }
+        catch
+        {
+            if (version == _subgroupLoadVersion)
+                Subgroups = new ObservableCollection<SubgroupDto>();
+        }
     }
 
     [RelayCommand]
@@ -360,6 +702,20 @@ public partial class ScheduleEditorViewModel : ObservableObject
             var match = Disciplines.FirstOrDefault(d =>
                 string.Equals(d.NameDiscipline, typedDiscipline,
                     StringComparison.OrdinalIgnoreCase));
+
+            // Введён индекс («мдк 02 02») или название с другими разделителями:
+            // принимаем единственное совпадение после нормализации.
+            if (match is null)
+            {
+                var normalized = SearchText.Normalize(typedDiscipline);
+                var normalizedMatches = Disciplines
+                    .Where(d => SearchText.Normalize(d.NameDiscipline) == normalized ||
+                                SearchText.Normalize(d.Code) == normalized)
+                    .ToList();
+
+                if (normalizedMatches.Count == 1)
+                    match = normalizedMatches[0];
+            }
 
             if (match is not null)
             {
@@ -387,6 +743,15 @@ public partial class ScheduleEditorViewModel : ObservableObject
             return;
         }
 
+        // «Разговоры о важном» всегда проводятся для всей группы (M17).
+        var useSubgroups = IsLessonBySubgroups && SelectedDiscipline.IsRv != true;
+
+        if (useSubgroups && SelectedSubgroup is null)
+        {
+            SetError("Выберите подгруппу или отключите урок по подгруппам.");
+            return;
+        }
+
         IsSaving = true;
         SetError(null);
         SetConflict(null);
@@ -408,10 +773,11 @@ public partial class ScheduleEditorViewModel : ObservableObject
             DayOfWeek = IsoDayOfWeek(SelectedDate?.Date ?? DateTime.Today),
             LessonId = lesson.Id,
             GroupId = SelectedGroup!.Id,
+            SubgroupId = useSubgroups ? SelectedSubgroup?.Id : null,
             TeacherId = SelectedTeacher!.Id,
             CabinetId = SelectedCabinet!.Id,
             DisciplineId = SelectedDiscipline!.Id,
-            SemesterNumber = SelectedSemester
+            SemesterNumber = CurrentSemester
         }).ToList();
 
         try
@@ -457,6 +823,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             if (saved > 0)
             {
                 await LoadDayAsync();
+                await LoadRemainingAsync();
                 SetStatus($"Создано уроков: {saved} из {requests.Count}.");
             }
 
@@ -484,8 +851,11 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private void Cancel()
     {
         IsEditorOpen = false;
+        _editingEntryId = null;
+        _editingEntrySemester = null;
         SetError(null);
         SetConflict(null);
+        TeacherAvailabilityMessage = null;
     }
 
     // --- Удаление урока ---
@@ -530,6 +900,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             IsDeleteConfirmOpen = false;
             IsEditorOpen = false;
             _editingEntryId = null;
+            _editingEntrySemester = null;
             _selectedCell = null;
             await LoadDayAsync();
             SetStatus("Урок удалён.");
@@ -569,9 +940,12 @@ public partial class ScheduleEditorViewModel : ObservableObject
         {
             DisciplineId = cell.Entry.DisciplineId,
             TeacherId = cell.Entry.TeacherId,
-            CabinetId = cell.Entry.CabinetId
+            CabinetId = cell.Entry.CabinetId,
+            SubgroupId = cell.Entry.SubgroupId
         };
-        _clipboardDescription = $"{cell.Entry.Discipline} · {cell.Entry.Teacher}";
+        _clipboardDescription = cell.Entry.HasSubgroup
+            ? $"{cell.Entry.Discipline} {cell.Entry.SubgroupLabel} · {cell.Entry.Teacher}"
+            : $"{cell.Entry.Discipline} · {cell.Entry.Teacher}";
         ClipboardSummary = _clipboardDescription;
         HasClipboard = true;
 
@@ -650,10 +1024,11 @@ public partial class ScheduleEditorViewModel : ObservableObject
             DayOfWeek = IsoDayOfWeek(SelectedDate?.Date ?? DateTime.Today),
             LessonId = target.Lesson.Id,
             GroupId = target.GroupId,
+            SubgroupId = _clipboard.SubgroupId,
             TeacherId = _clipboard.TeacherId,
             CabinetId = _clipboard.CabinetId,
             DisciplineId = _clipboard.DisciplineId,
-            SemesterNumber = SelectedSemester
+            SemesterNumber = ResolveSemesterForGroup(target.GroupId)
         };
 
         try
@@ -739,6 +1114,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             DayOfWeek = IsoDayOfWeek(SelectedDate?.Date ?? DateTime.Today),
             LessonId = target.Lesson.Id,
             GroupId = source.GroupId,
+            SubgroupId = source.Entry.SubgroupId,
             TeacherId = source.Entry.TeacherId,
             CabinetId = source.Entry.CabinetId,
             DisciplineId = source.Entry.DisciplineId,
@@ -798,7 +1174,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             // Пока план загружался, пользователь мог выбрать другую дисциплину
             // или закрыть редактор — тогда ничего не меняем.
             if (!IsEditorOpen || IsEditing || SelectedDiscipline is not null ||
-                SelectedGroup?.Id != groupId || SelectedSemester != semester)
+                SelectedGroup?.Id != groupId || ResolveSemester(SelectedGroup) != semester)
             {
                 return;
             }
@@ -815,21 +1191,26 @@ public partial class ScheduleEditorViewModel : ObservableObject
     {
         if (SelectedGroup is null || SelectedDiscipline is null)
         {
-            ClearRemaining();
+            _remainingLoadVersion++;
+            ShowRemainingIdle();
             return;
         }
 
+        var version = ++_remainingLoadVersion;
         var groupId = SelectedGroup.Id;
         var disciplineId = SelectedDiscipline.Id;
-        var semester = SelectedSemester;
+        var semester = CurrentSemester;
+
+        ShowRemainingLoading();
 
         try
         {
             var remaining = await _api.GetRemainingHoursAsync(groupId, disciplineId, semester);
 
-            if (SelectedGroup?.Id != groupId ||
+            if (version != _remainingLoadVersion ||
+                SelectedGroup?.Id != groupId ||
                 SelectedDiscipline?.Id != disciplineId ||
-                SelectedSemester != semester)
+                CurrentSemester != semester)
             {
                 return;
             }
@@ -838,35 +1219,129 @@ public partial class ScheduleEditorViewModel : ObservableObject
         }
         catch
         {
-            ClearRemaining();
+            if (version == _remainingLoadVersion)
+            {
+                ShowRemainingNoPlan(
+                    "Не удалось загрузить часы по учебному плану. " +
+                    "Проверьте подключение к API и обновите страницу.");
+            }
         }
+    }
+
+    private void ShowRemainingIdle()
+    {
+        HasRemainingInfo = true;
+        IsRemainingLoading = false;
+        IsRemainingNormal = false;
+        IsRemainingWarning = false;
+        IsRemainingExceeded = false;
+        IsRemainingNoPlan = true;
+        RemainingText = "Выберите дисциплину, чтобы увидеть часы по учебному плану.";
+        RemainingPercentText = string.Empty;
+        RemainingProgress = 0;
+    }
+
+    private void ShowRemainingLoading()
+    {
+        HasRemainingInfo = true;
+        IsRemainingLoading = true;
+        IsRemainingNormal = false;
+        IsRemainingWarning = false;
+        IsRemainingExceeded = false;
+        IsRemainingNoPlan = true;
+        RemainingText = "Загружаем часы по учебному плану…";
+        RemainingPercentText = string.Empty;
+        RemainingProgress = 0;
     }
 
     private void ApplyRemaining(RemainingHoursDto? remaining)
     {
-        if (remaining is null || !remaining.HasPlan)
+        if (remaining is null)
         {
-            ClearRemaining();
+            ShowRemainingNoPlan("Не удалось получить данные учебного плана.");
             return;
         }
 
+        // M17: «Разговоры о важном» вне учебного плана — лимита часов нет,
+        // показываем только сколько уроков уже поставлено.
+        if (remaining.IsRv)
+        {
+            var scheduledRv = Math.Max(0, remaining.Scheduled);
+            HasRemainingInfo = true;
+            IsRemainingLoading = false;
+            IsRemainingNormal = false;
+            IsRemainingWarning = false;
+            IsRemainingExceeded = false;
+            IsRemainingNoPlan = true;
+            RemainingProgress = 0;
+            RemainingPercentText = string.Empty;
+            RemainingText =
+                $"«Разговоры о важном» вне учебного плана · запланировано: {scheduledRv} ч · " +
+                "лимит по часам не действует";
+            return;
+        }
+
+        if (!remaining.HasPlan)
+        {
+            ShowRemainingNoPlan(
+                "Для этой группы и семестра учебный план не найден — " +
+                "ограничение по часам не действует.");
+            return;
+        }
+
+        var planned = Math.Max(0, remaining.Planned);
+        var scheduled = Math.Max(0, remaining.Scheduled);
+
         HasRemainingInfo = true;
-        IsRemainingExceeded = remaining.Remaining <= 0;
-        IsRemainingNormal = !IsRemainingExceeded;
-        RemainingProgress = remaining.Planned > 0
-            ? Math.Min(100, remaining.Scheduled * 100.0 / remaining.Planned)
+        IsRemainingLoading = false;
+        IsRemainingNoPlan = false;
+
+        RemainingProgress = planned > 0
+            ? Math.Clamp(scheduled * 100.0 / planned, 0, 100)
             : 100;
-        RemainingText =
-            $"План: {remaining.Planned} ч · запланировано: {remaining.Scheduled} ч · " +
-            $"осталось: {remaining.Remaining} ч ({remaining.LessonsRemaining} ур.)";
+        RemainingPercentText = planned > 0
+            ? $"{Math.Round(RemainingProgress)}%"
+            : "—";
+
+        IsRemainingExceeded = remaining.Remaining <= 0;
+        IsRemainingWarning = !IsRemainingExceeded &&
+                             RemainingProgress >= RemainingWarningThreshold;
+        IsRemainingNormal = !IsRemainingExceeded && !IsRemainingWarning;
+
+        if (planned == 0)
+        {
+            RemainingText =
+                "На этот семестр часы не выделены — уроки будут отклонены.";
+        }
+        else if (remaining.Remaining < 0)
+        {
+            RemainingText =
+                $"План: {planned} ч · запланировано: {scheduled} ч · " +
+                $"перерасход: {-remaining.Remaining} ч";
+        }
+        else if (remaining.Remaining == 0)
+        {
+            RemainingText =
+                $"План: {planned} ч · запланировано: {scheduled} ч · лимит исчерпан";
+        }
+        else
+        {
+            RemainingText =
+                $"План: {planned} ч · запланировано: {scheduled} ч · " +
+                $"осталось: {remaining.Remaining} ч ({remaining.LessonsRemaining} ур.)";
+        }
     }
 
-    private void ClearRemaining()
+    private void ShowRemainingNoPlan(string message)
     {
-        HasRemainingInfo = false;
+        HasRemainingInfo = true;
+        IsRemainingLoading = false;
         IsRemainingNormal = false;
+        IsRemainingWarning = false;
         IsRemainingExceeded = false;
-        RemainingText = string.Empty;
+        IsRemainingNoPlan = true;
+        RemainingText = message;
+        RemainingPercentText = string.Empty;
         RemainingProgress = 0;
     }
 
@@ -876,7 +1351,6 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private void OpenGenerator()
     {
         GeneratorGroup = SelectedGroup ?? Groups.FirstOrDefault();
-        GeneratorSemester = SelectedSemester;
         GeneratedLessons = new ObservableCollection<GeneratedLessonDto>();
         FailedLessons = new ObservableCollection<GeneratedLessonFailureDto>();
         HasDraftPreview = false;
@@ -972,7 +1446,6 @@ public partial class ScheduleEditorViewModel : ObservableObject
             }
 
             var group = GeneratorGroup;
-            var semester = GeneratorSemester;
             var savedCount = lessons.Count;
 
             IsGeneratorOpen = false;
@@ -980,10 +1453,10 @@ public partial class ScheduleEditorViewModel : ObservableObject
             _suppressReload = true;
             if (group is not null)
                 SelectedGroup = group;
-            SelectedSemester = semester;
             _suppressReload = false;
 
             await LoadDayAsync();
+            await LoadRemainingAsync();
             SetStatus($"Черновик сохранён: {savedCount} ур.");
         }
         catch
@@ -1015,7 +1488,11 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private void Today() => SelectedDate = DateTimeOffset.Now.Date;
 
     [RelayCommand]
-    private async Task RefreshAsync() => await LoadDayAsync();
+    private async Task RefreshAsync()
+    {
+        await LoadDayAsync();
+        await LoadRemainingAsync();
+    }
 
     partial void OnSelectedCorpusChanged(CorpusDto? value)
     {
@@ -1038,6 +1515,20 @@ public partial class ScheduleEditorViewModel : ObservableObject
             }
         }
 
+        if (value is not null)
+        {
+            IsDisciplineSuggestionsOpen = false;
+            DisciplineSuggestions = new ObservableCollection<DisciplineDto>();
+        }
+
+        if (!IsEditing && value?.IsSubgrouped == true)
+        {
+            IsLessonBySubgroups = true;
+            SelectedSubgroup ??= Subgroups.FirstOrDefault();
+            if (SelectedGroup is not null && Subgroups.Count == 0)
+                _ = LoadSubgroupsAsync(SelectedGroup.Id);
+        }
+
         if (_suppressTeacherReload && _suppressReload)
             return;
 
@@ -1049,7 +1540,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
         if (value is null)
         {
-            ClearRemaining();
+            ShowRemainingIdle();
             return;
         }
 
@@ -1058,6 +1549,9 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
     partial void OnDisciplineTextChanged(string value)
     {
+        if (!_syncingDisciplineText)
+            UpdateDisciplineSuggestions(value);
+
         if (_syncingDisciplineText)
             return;
 
@@ -1066,7 +1560,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             return;
 
         // Точное совпадение названия закрепляет выбор, даже если пользователь
-        // не кликнул подсказку в AutoCompleteBox.
+        // не кликнул подсказку.
         var exact = Disciplines.FirstOrDefault(d =>
             string.Equals(d.NameDiscipline, text, StringComparison.OrdinalIgnoreCase));
 
@@ -1078,25 +1572,84 @@ public partial class ScheduleEditorViewModel : ObservableObject
         _syncingDisciplineText = false;
     }
 
+    private void UpdateDisciplineSuggestions(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            DisciplineSuggestions = new ObservableCollection<DisciplineDto>();
+            IsDisciplineSuggestionsOpen = false;
+            return;
+        }
+
+        var matches = _allDisciplines
+            .Where(d => SearchText.Matches(query, d.NameDiscipline, d.Code))
+            .Take(12)
+            .ToList();
+
+        DisciplineSuggestions = new ObservableCollection<DisciplineDto>(matches);
+        IsDisciplineSuggestionsOpen = matches.Count > 0;
+    }
+
+    [RelayCommand]
+    private void SelectDisciplineSuggestion(DisciplineDto? discipline)
+    {
+        if (discipline is null)
+            return;
+
+        _syncingDisciplineText = true;
+        DisciplineText = discipline.NameDiscipline;
+        SelectedDiscipline = discipline;
+        _syncingDisciplineText = false;
+        IsDisciplineSuggestionsOpen = false;
+        DisciplineSuggestions = new ObservableCollection<DisciplineDto>();
+    }
+
+    [RelayCommand]
+    private void CloseDisciplineSuggestions()
+    {
+        IsDisciplineSuggestionsOpen = false;
+    }
+
     partial void OnSelectedGroupChanged(GroupDto? value)
     {
+        if (_suppressReload)
+            return;
+
+        if (value is not null)
+            _ = LoadSubgroupsAsync(value.Id);
+
         if (_suppressTeacherReload || SelectedDiscipline is null)
             return;
 
+        // При смене группы меняются и допуск преподавателей, и часы плана.
         _ = LoadTeachersAsync(SelectedDiscipline.Id);
+        _ = LoadRemainingAsync();
     }
 
     private async Task LoadTeachersAsync(int? disciplineId)
     {
         if (!disciplineId.HasValue)
+        {
+            TeacherAvailabilityMessage = null;
+            return;
+        }
+
+        var isRv = SelectedDiscipline?.IsRv == true;
+        var subgroupId = IsLessonBySubgroups && !isRv ? SelectedSubgroup?.Id : null;
+        var lessonType = IsLessonBySubgroups && !isRv ? "Practice" : "Theory";
+
+        // Пока подгруппа ещё не загружена, не запрашиваем практику всей
+        // группы: список обновится, когда подгруппа будет выбрана.
+        if (IsLessonBySubgroups && !isRv && !subgroupId.HasValue)
             return;
 
         var version = ++_teacherLoadVersion;
-        List<TeacherDto> teachers;
+        List<TeacherDto>? teachers;
         try
         {
-            teachers = await _api.GetTeachersAsync(disciplineId.Value, SelectedGroup?.Id)
-                       ?? new List<TeacherDto>();
+            teachers = await _api.GetTeachersAsync(
+                disciplineId.Value, SelectedGroup?.Id, subgroupId, lessonType,
+                CurrentSemester);
         }
         catch
         {
@@ -1104,12 +1657,38 @@ public partial class ScheduleEditorViewModel : ObservableObject
         }
 
         // Пока шёл запрос, могли выбрать другую группу или дисциплину.
-        if (version != _teacherLoadVersion)
+        if (version != _teacherLoadVersion || teachers is null)
             return;
 
-        // Сервер отдаёт только преподавателей, закреплённых за этой
-        // дисциплиной (или вообще без нагрузки). Пустой список значит, что
-        // подходящих преподавателей нет, — тогда и выбор нужно сбросить.
+        // Сервер отдаёт только преподавателей, закреплённых за этим видом
+        // занятия и подгруппой. Пустой список значит, что подходящих
+        // преподавателей нет, — показываем понятное сообщение и сбрасываем выбор.
+        if (teachers.Count == 0)
+        {
+            // M17: «Разговоры о важном» ведёт только классный руководитель.
+            if (SelectedDiscipline?.IsRv == true)
+            {
+                TeacherAvailabilityMessage = SelectedGroup is null
+                    ? "Выберите группу: преподавателя определяет классный руководитель."
+                    : $"У группы {SelectedGroup.NumberGroup} не назначен классный руководитель. " +
+                      "Назначьте его в разделе «Классные руководители».";
+            }
+            else
+            {
+                var scope = IsLessonBySubgroups
+                    ? $"практике подгруппы {SelectedSubgroup?.NumberSubgroup}".TrimEnd()
+                    : "теории для всей группы";
+                TeacherAvailabilityMessage =
+                    $"Преподаватель не закреплён в нагрузке по {scope} " +
+                    $"в семестре {CurrentSemester}. " +
+                    "Добавьте преподавателя в разделе «Нагрузка».";
+            }
+        }
+        else
+        {
+            TeacherAvailabilityMessage = null;
+        }
+
         var current = SelectedTeacher;
         Teachers = new ObservableCollection<TeacherDto>(teachers);
         SelectedTeacher = current is not null && teachers.Any(t => t.Id == current.Id)
@@ -1121,14 +1700,6 @@ public partial class ScheduleEditorViewModel : ObservableObject
     {
         UpdateDateHeader();
 
-        if (_suppressReload)
-            return;
-
-        _ = LoadDayAsync();
-    }
-
-    partial void OnSelectedSemesterChanged(int value)
-    {
         if (_suppressReload)
             return;
 
@@ -1166,6 +1737,50 @@ public partial class ScheduleEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(HasGeneratorError));
     }
 
+    /// <summary>
+    /// Семестр текущего редактора: у существующего урока сохраняется его
+    /// привязка, у нового она определяется курсом группы (1 курс — 1 семестр,
+    /// 2 курс — 3 семестр и т. д.).
+    /// </summary>
+    private int CurrentSemester =>
+        _editingEntryId.HasValue && _editingEntrySemester is >= 1 and <= 12
+            ? _editingEntrySemester.Value
+            : ResolveSemester(SelectedGroup);
+
+    internal static int ResolveSemester(GroupDto? group)
+    {
+        if (group is null)
+            return 1;
+
+        var course = ParseCourseNumber(group.CourseName);
+        if (course <= 0)
+            course = group.CourseId;
+        if (course <= 0)
+            course = 1;
+
+        return Math.Clamp((course - 1) * 2 + 1, 1, 12);
+    }
+
+    private int ResolveSemesterForGroup(int groupId)
+    {
+        var group = Groups.FirstOrDefault(g => g.Id == groupId);
+        if (group is null && SelectedGroup?.Id == groupId)
+            group = SelectedGroup;
+        return ResolveSemester(group);
+    }
+
+    private static int ParseCourseNumber(string? courseName)
+    {
+        if (string.IsNullOrWhiteSpace(courseName))
+            return 0;
+
+        var match = System.Text.RegularExpressions.Regex.Match(courseName, @"\d+");
+        return match.Success &&
+               int.TryParse(match.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : 0;
+    }
+
     private static int IsoDayOfWeek(DateTime date) => ((int)date.DayOfWeek + 6) % 7 + 1;
 
     private static int IsoDayOfWeek(int dayOfWeek) => dayOfWeek is >= 1 and <= 7 ? dayOfWeek : 1;
@@ -1189,6 +1804,10 @@ public sealed class ScheduleEditorGroupViewModel
     public int GroupId { get; init; }
     public string NumberGroup { get; init; } = string.Empty;
     public string CourseName { get; init; } = string.Empty;
+    public IRelayCommand<string>? PlacePracticeCommand { get; init; }
+    public IRelayCommand? PlaceExamCommand { get; init; }
+    public IRelayCommand? RemovePracticeCommand { get; init; }
+    public IRelayCommand? RemoveExamCommand { get; init; }
 }
 
 public sealed class ScheduleEditorRowViewModel
@@ -1203,6 +1822,7 @@ public sealed class ScheduleEditorCellViewModel
 {
     public ScheduleEditorCellViewModel(
         Action<ScheduleEditorCellViewModel> select,
+        Action<ScheduleEditorCellViewModel, ScheduleEntryDto> selectEntry,
         Action<ScheduleEditorCellViewModel> copy,
         Action<ScheduleEditorCellViewModel> paste,
         Action<ScheduleEditorCellViewModel> continueLesson)
@@ -1211,7 +1831,10 @@ public sealed class ScheduleEditorCellViewModel
         CopyCommand = new RelayCommand(() => copy(this));
         PasteCommand = new RelayCommand(() => paste(this));
         ContinueCommand = new RelayCommand(() => continueLesson(this));
+        _selectEntry = selectEntry;
     }
+
+    private readonly Action<ScheduleEditorCellViewModel, ScheduleEntryDto> _selectEntry;
 
     public int DayOfWeek { get; init; }
     public string Date { get; init; } = string.Empty;
@@ -1219,12 +1842,24 @@ public sealed class ScheduleEditorCellViewModel
     public string GroupNumber { get; init; } = string.Empty;
     public ScheduleLessonDto Lesson { get; init; } = new();
     public ScheduleEntryDto? Entry { get; init; }
+    public IReadOnlyList<ScheduleEntryDto> Entries { get; init; } = Array.Empty<ScheduleEntryDto>();
     public IRelayCommand SelectCommand { get; }
     public IRelayCommand CopyCommand { get; }
     public IRelayCommand PasteCommand { get; }
     public IRelayCommand ContinueCommand { get; }
 
-    public bool HasEntry => Entry is not null;
+    public IReadOnlyList<ScheduleEditorEntryViewModel> EntryLines { get; private set; } =
+        Array.Empty<ScheduleEditorEntryViewModel>();
+
+    public void InitializeEntryLines() =>
+        EntryLines = Entries
+            .Select(entry => new ScheduleEditorEntryViewModel(
+                entry,
+                new RelayCommand(() => _selectEntry(this, entry))))
+            .ToList();
+
+    public bool HasEntry => Entries.Count > 0;
+    public bool HasMultipleEntries => Entries.Count > 1;
     public string Discipline => Entry?.Discipline ?? string.Empty;
     public string Teacher => Entry?.Teacher ?? string.Empty;
     public string CabinetLabel => Entry?.CabinetLabel ?? string.Empty;
@@ -1232,4 +1867,21 @@ public sealed class ScheduleEditorCellViewModel
     public string BorderBrush => HasEntry ? "#CFE6DF" : "#E2ECE9";
     public string EmptyText => "+";
     public string Tooltip => HasEntry ? "Изменить урок · правый клик — копировать" : "Добавить урок";
+}
+
+/// <summary>Строка урока внутри ячейки: для подгрупп показываем обе параллельные пары.</summary>
+public sealed class ScheduleEditorEntryViewModel
+{
+    public ScheduleEditorEntryViewModel(ScheduleEntryDto entry, IRelayCommand selectCommand)
+    {
+        Entry = entry;
+        SelectCommand = selectCommand;
+    }
+
+    public ScheduleEntryDto Entry { get; }
+    public IRelayCommand SelectCommand { get; }
+    public string Discipline => Entry.DisciplineWithSubgroup;
+    public string Teacher => Entry.Teacher;
+    public string CabinetLabel => Entry.CabinetLabel;
+    public bool HasSubgroup => Entry.HasSubgroup;
 }

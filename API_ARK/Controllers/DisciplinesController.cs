@@ -1,4 +1,4 @@
-﻿using API_ARK.DTOs;
+using API_ARK.DTOs;
 using API_ARK.Services;
 using ARK_Domain.Entities;
 using ARK_Infrastructure.Data;
@@ -17,17 +17,37 @@ namespace API_ARK.Controllers
         public DisciplinesController(AppDbContext db) { _db = db; }
 
         [HttpGet]
-        public async Task<IActionResult> GetAll() =>
-            Ok(await _db.Disciplines
+        public async Task<IActionResult> GetAll([FromQuery] string? search = null)
+        {
+            var disciplines = await _db.Disciplines
                 .AsNoTracking()
                 .OrderBy(d => d.NameDiscipline)
                 .Select(d => new
                 {
                     d.Id,
                     d.NameDiscipline,
-                    CurriculumCount = _db.CurriculumItems.Count(i => i.DisciplineId == d.Id)
+                    d.IsRv,
+                    CurriculumCount = _db.CurriculumItems.Count(i => i.DisciplineId == d.Id),
+                    Code = _db.CurriculumItems
+                        .Where(i => i.DisciplineId == d.Id && i.Code != null && i.Code != "")
+                        .OrderBy(i => i.Code)
+                        .Select(i => i.Code)
+                        .FirstOrDefault(),
+                    IsSubgrouped = _db.CurriculumItems
+                        .Any(i => i.DisciplineId == d.Id && i.IsSubgrouped)
                 })
-                .ToListAsync());
+                .ToListAsync();
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                disciplines = disciplines
+                    .Where(d => ARK_Domain.Services.SearchNormalizer.Matches(d.NameDiscipline, search) ||
+                                ARK_Domain.Services.SearchNormalizer.Matches(d.Code, search))
+                    .ToList();
+            }
+
+            return Ok(disciplines);
+        }
 
         [Authorize(Roles = "Admin")]
         [HttpGet("{id:int}/dependencies")]
@@ -72,6 +92,15 @@ namespace API_ARK.Controllers
                 return BadRequest(new { message = "Название дисциплины обязательно" });
 
             var name = request.NameDiscipline.Trim();
+            if (discipline.IsRv &&
+                !string.Equals(discipline.NameDiscipline, name, StringComparison.Ordinal))
+            {
+                return BadRequest(new
+                {
+                    message = "Системную дисциплину «Разговоры о важном» нельзя переименовать"
+                });
+            }
+
             var normalized = name.ToLower();
             if (await _db.Disciplines.AnyAsync(d =>
                     d.NameDiscipline.Trim().ToLower() == normalized && d.Id != id))
@@ -89,6 +118,16 @@ namespace API_ARK.Controllers
             var discipline = await _db.Disciplines.FirstOrDefaultAsync(d => d.Id == id);
             if (discipline is null)
                 return NotFound(new { message = "Дисциплина не найдена" });
+
+            // «Разговоры о важном» — системная дисциплина, она должна
+            // оставаться в справочнике для планирования часов преподавателей.
+            if (discipline.IsRv)
+            {
+                return Conflict(new
+                {
+                    message = "Системную дисциплину «Разговоры о важном» нельзя удалить"
+                });
+            }
 
             // Дисциплину, которая используется в учебном плане, удалять нельзя:
             // иначе пострадает сам план. Сначала её нужно убрать из плана.

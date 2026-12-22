@@ -17,6 +17,7 @@ public sealed record ScheduleConflict(ScheduleConflictType Type, int EntryId);
 /// <summary>
 /// Чистая проверка накладок: один и тот же урок не может одновременно
 /// идти у одной группы, у одного преподавателя или в одном кабинете.
+/// Параллельные занятия разных подгрупп одной группы допустимы.
 /// </summary>
 public static class ScheduleConflictChecker
 {
@@ -27,6 +28,25 @@ public static class ScheduleConflictChecker
         int groupId,
         int teacherId,
         int cabinetId,
+        IEnumerable<ScheduleEntry> existingEntries) =>
+        FindConflicts(
+            currentEntryId,
+            date,
+            lessonId,
+            groupId,
+            teacherId,
+            cabinetId,
+            null,
+            existingEntries);
+
+    public static IReadOnlyList<ScheduleConflict> FindConflicts(
+        int? currentEntryId,
+        DateOnly date,
+        int lessonId,
+        int groupId,
+        int teacherId,
+        int cabinetId,
+        int? subgroupId,
         IEnumerable<ScheduleEntry> existingEntries)
     {
         var conflicts = new List<ScheduleConflict>();
@@ -39,7 +59,10 @@ public static class ScheduleConflictChecker
             if (entry.Date != date || entry.LessonId != lessonId)
                 continue;
 
-            if (entry.GroupId == groupId)
+            // Групповой конфликт возникает, когда занятие всей группы
+            // пересекается с любым другим занятием, либо когда две записи
+            // относятся к одной и той же подгруппе.
+            if (entry.GroupId == groupId && GroupSlotsOverlap(entry.SubgroupId, subgroupId))
                 conflicts.Add(new ScheduleConflict(ScheduleConflictType.Group, entry.Id));
 
             if (entry.TeacherId == teacherId)
@@ -54,4 +77,13 @@ public static class ScheduleConflictChecker
             .Select(g => g.First())
             .ToList();
     }
+
+    /// <summary>
+    /// Занятие без подгруппы занимает всю группу; занятия разных подгрупп
+    /// могут идти параллельно.
+    /// </summary>
+    private static bool GroupSlotsOverlap(int? existingSubgroupId, int? requestedSubgroupId) =>
+        existingSubgroupId is null ||
+        requestedSubgroupId is null ||
+        existingSubgroupId == requestedSubgroupId;
 }

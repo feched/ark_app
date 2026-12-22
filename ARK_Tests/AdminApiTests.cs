@@ -443,6 +443,65 @@ public class AdminApiTests
     }
 
     [Fact]
+    public async Task Curricula_Item_PersistsIsSubgroupedFlag()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        using var client = ApiTestHelpers.CreateClient(factory);
+        var ids = await ApiTestHelpers.GetLookupIdsAsync(client);
+
+        var auth = await ApiTestHelpers.LoginAsync(client, "admin");
+        client.WithBearer(auth.AccessToken);
+
+        var disciplines = await client.GetFromJsonAsync<List<DisciplineRow>>("api/disciplines");
+        var disciplineId = disciplines!.Single().Id;
+
+        var createdCurriculum = await client.PostAsJsonAsync("api/curricula", new
+        {
+            SpecializationId = ids.SpecializationId,
+            Year = 2026
+        });
+        var curriculumId = (await ApiTestHelpers.ReadJsonAsync(createdCurriculum))
+            .GetProperty("id").GetInt32();
+
+        var createRequest = new CurriculumItemRequest
+        {
+            Index = 1,
+            DisciplineId = disciplineId,
+            IsSubgrouped = true,
+            Labs = 30,
+            SemesterLoads = new List<SemesterLoadRequest>
+            {
+                new() { SemesterNumber = 1, Hours = 30 }
+            }
+        };
+
+        var created = await client.PostAsJsonAsync(
+            $"api/curricula/{curriculumId}/items", createRequest);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var createdJson = await ApiTestHelpers.ReadJsonAsync(created);
+        Assert.True(createdJson.GetProperty("isSubgrouped").GetBoolean());
+        var itemId = createdJson.GetProperty("id").GetInt32();
+
+        var detail = await client.GetFromJsonAsync<CurriculumDetailDto>(
+            $"api/curricula/{curriculumId}");
+        var item = Assert.Single(detail!.Items);
+        Assert.True(item.IsSubgrouped);
+        Assert.Equal(30, item.Labs);
+
+        createRequest.IsSubgrouped = false;
+        var updated = await client.PutAsJsonAsync(
+            $"api/curricula/items/{itemId}", createRequest);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+
+        var detailAfterUpdate = await client.GetFromJsonAsync<CurriculumDetailDto>(
+            $"api/curricula/{curriculumId}");
+        var updatedItem = Assert.Single(detailAfterUpdate!.Items);
+        Assert.False(updatedItem.IsSubgrouped);
+        Assert.Equal(30, updatedItem.Labs);
+    }
+
+    [Fact]
     public async Task Users_Delete_AnotherAdmin_IsRejected()
     {
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();

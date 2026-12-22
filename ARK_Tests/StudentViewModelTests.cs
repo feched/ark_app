@@ -67,6 +67,35 @@ public class StudentViewModelTests
     }
 
     [Fact]
+    public void CellViewModel_WithParallelSubgroups_ShowsBothEntryLines()
+    {
+        var cell = new ScheduleCellViewModel
+        {
+            Entries = new List<ScheduleEntryDto>
+            {
+                new()
+                {
+                    Id = 1, Discipline = "Математика", SubgroupId = 10, SubgroupNumber = "1",
+                    Teacher = "Иванова Е. А.", Cabinet = "101", GroupNumber = "101"
+                },
+                new()
+                {
+                    Id = 2, Discipline = "Информатика", SubgroupId = 11, SubgroupNumber = "2",
+                    Teacher = "Петров А. В.", Cabinet = "202", GroupNumber = "101"
+                }
+            }
+        };
+
+        Assert.True(cell.HasEntry);
+        Assert.True(cell.HasMultipleEntries);
+        Assert.Equal(2, cell.EntryLines.Count);
+        Assert.Contains(cell.EntryLines, line =>
+            line.Discipline.Contains("Математика") && line.Discipline.Contains("Подгруппа 1"));
+        Assert.Contains(cell.EntryLines, line =>
+            line.Discipline.Contains("Информатика") && line.Discipline.Contains("Подгруппа 2"));
+    }
+
+    [Fact]
     public void WeekCellViewModel_ShowsGroupNumber()
     {
         var cell = new WeekCellViewModel

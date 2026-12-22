@@ -390,7 +390,8 @@ public class CurriculaController : ControllerBase
             CurriculumId = id,
             DisciplineId = request.DisciplineId,
             Index = request.Index,
-            Code = Normalize(request.Code)
+            Code = Normalize(request.Code),
+            IsSubgrouped = request.IsSubgrouped
         };
 
         ApplyLoadDetails(item, request);
@@ -420,6 +421,7 @@ public class CurriculaController : ControllerBase
         item.DisciplineId = request.DisciplineId;
         item.Index = request.Index;
         item.Code = Normalize(request.Code);
+        item.IsSubgrouped = request.IsSubgrouped;
         ApplyLoadDetails(item, request);
         await ClearCurriculumTotalAsync(item.CurriculumId);
 
@@ -630,6 +632,7 @@ public class CurriculaController : ControllerBase
         Code = item.Code,
         DisciplineId = item.DisciplineId,
         DisciplineName = item.Discipline?.NameDiscipline ?? string.Empty,
+        IsSubgrouped = item.IsSubgrouped,
         TotalLoad = item.TotalLoad,
         IndependentWork = item.IndependentWork,
         TotalClasses = item.TotalClasses,

@@ -45,6 +45,9 @@
         <DataTemplate DataType="vm:AcademicProcessViewModel">
             <views:AcademicProcessView />
         </DataTemplate>
+        <DataTemplate DataType="vm:WorkloadViewModel">
+            <views:WorkloadView />
+        </DataTemplate>
         <DataTemplate DataType="vm:CurriculaViewModel">
             <views:CurriculaView />
         </DataTemplate>
@@ -68,6 +71,9 @@
         </DataTemplate>
         <DataTemplate DataType="vm:ScheduleEditorViewModel">
             <views:ScheduleEditorView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:ClassTeachersViewModel">
+            <views:ClassTeachersView />
         </DataTemplate>
     </Application.DataTemplates>
 

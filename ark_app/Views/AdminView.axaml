@@ -46,6 +46,13 @@
                     </StackPanel>
                 </Button>
 
+                <Button Classes="nav" Command="{Binding ShowWorkloadCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="ClipboardTextOutline" Width="18" Height="18" />
+                        <TextBlock Text="Нагрузка" />
+                    </StackPanel>
+                </Button>
+
                 <Button Classes="nav" Command="{Binding ShowCurriculaCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <mi:MaterialIcon Kind="ClipboardTextOutline" Width="18" Height="18" />
@@ -57,6 +64,13 @@
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <mi:MaterialIcon Kind="CalendarMonth" Width="18" Height="18" />
                         <TextBlock Text="Расписание" />
+                    </StackPanel>
+                </Button>
+
+                <Button Classes="nav" Command="{Binding ShowClassTeachersCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <mi:MaterialIcon Kind="AccountStar" Width="18" Height="18" />
+                        <TextBlock Text="Классные руководители" />
                     </StackPanel>
                 </Button>
             </StackPanel>
