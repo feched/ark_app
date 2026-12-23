@@ -371,6 +371,17 @@ public sealed class ApiClient : IApiClient, IDisposable
             $"&groupId={groupId}&kind={Uri.EscapeDataString(kind)}",
             null);
 
+    /// <summary>Назначает заменяющего преподавателя на урок (M18).</summary>
+    public Task<ApiResult> SetScheduleReplacementAsync(int entryId, int teacherId) =>
+        SendAsync(
+            HttpMethod.Put,
+            $"api/schedule/{entryId}/replacement",
+            new { TeacherId = teacherId });
+
+    /// <summary>Снимает замену с урока (M18).</summary>
+    public Task<ApiResult> RemoveScheduleReplacementAsync(int entryId) =>
+        SendAsync(HttpMethod.Delete, $"api/schedule/{entryId}/replacement", null);
+
     public async Task<ScheduleDraftResult> GenerateScheduleDraftAsync(
         int groupId,
         int semester,

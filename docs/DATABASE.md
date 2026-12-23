@@ -10,7 +10,7 @@
 
 ## 2. Текущая схема
 
-На данный момент модель содержит справочники, пользователей и сессии, подгруппы, звонки (`lessons`), недельную сетку расписания (`schedule_entry`), особые события практики и экзамена (`schedule_special_entry`), нормализованный учебный план (`curriculum`, `curriculum_item`, `semester_load`), нагрузку преподавателей и классных руководителей групп (`class_teacher`).
+На данный момент модель содержит справочники, пользователей и сессии, подгруппы, звонки (`lessons`), недельную сетку расписания (`schedule_entry`), особые события практики и экзамена (`schedule_special_entry`, `schedule_special_assistant`), нормализованный учебный план (`curriculum`, `curriculum_item`, `semester_load`), нагрузку преподавателей и классных руководителей групп (`class_teacher`).
 
 ```mermaid
 erDiagram
@@ -162,6 +162,7 @@ erDiagram
 | `Lesson` | `lessons` | `ARK_Domain` |
 | `ScheduleEntry` | `schedule_entry` | `ARK_Domain` |
 | `ScheduleSpecialEntry` | `schedule_special_entry` | `ARK_Domain` |
+| `ScheduleSpecialAssistant` | `schedule_special_assistant` | `ARK_Domain` |
 | `Curriculum` | `curriculum` | `ARK_Domain` |
 | `CurriculumItem` | `curriculum_item` | `ARK_Domain` |
 | `SemesterLoad` | `semester_load` | `ARK_Domain` |
@@ -186,6 +187,7 @@ erDiagram
 | `AddWorkloadSemesterNumber` | Удаляет устаревший FK `workload_semester_fkey`; существующая колонка `workload.semester` начинает хранить номер семестра `1`–`12` (`Workload.SemesterNumber`) |
 | `AddScheduleSpecialEntries` | Создаёт таблицу `schedule_special_entry` для букв практики и экзамена с уникальным индексом слота группы и индексом аудитории |
 | `AddRvAndClassTeachers` | Добавляет `discipline.is_rv` (boolean, default `false`), создаёт таблицу `class_teacher` (уникальный индекс по группе) и идемпотентно добавляет дисциплину «Разговоры о важном» |
+| `AddExamStaffAndReplacements` | Добавляет `schedule_special_entry.discipline` и `teacher` (nullable FK), `schedule_entry.replacement_teacher` (nullable FK на `users`, `RESTRICT`), создаёт таблицу ассистентов экзамена `schedule_special_assistant` и индексы для выборок по дате/преподавателю |
 
 > **Важно:** миграция `AddUserSessions` рассчитана и на чистую базу, и на базу с уже существующими таблицами `users`/`roles` из исходной схемы. На чистой базе после `dotnet ef database update` таблицы аутентификации уже существуют, но пусты. Демонстрационные пользователи создаются скриптом `scripts/seed_demo_users.sql`.
 
@@ -229,8 +231,8 @@ erDiagram
 
 - `schedule_entry.semester_number` — номер семестра (1–12). Существующие уроки миграция переводит в первый семестр (`DEFAULT 1`). Редактор расписания не выбирает семестр вручную: новому уроку он назначается по курсу группы (1 курс — 1 семестр, 2 курс — 3 семестр и т. д.), существующему — сохраняется.
 - План группы ищется по специальности группы и году её набора: `curriculum.specialization = group_.specialization` и `curriculum.year = EXTRACT(YEAR FROM group_.year_admission)`.
-- Плановые часы берутся из `semester_load` для дисциплины и семестра; занятые часы считаются как `COUNT(schedule_entry) × 2`.
-- Один урок = два академических часа (`CurriculumValidationService.AcademicHoursPerLesson`). Коэффициент задан в доменном сервисе.
+- Плановые часы берутся из `semester_load` для дисциплины и семестра; занятые часы считаются как `COUNT(schedule_entry)` (один урок = один час).
+- Один урок = один академический час (`CurriculumValidationService.AcademicHoursPerLesson = 1`). Коэффициент задан в доменном сервисе.
 - Если плана для специальности и года нет, ограничение не применяется; если дисциплина отсутствует в плане или часы на семестр не выделены, создание урока блокируется.
 - Миграция `AddScheduleSemester` идемпотентна: добавляет колонку и индексы, не удаляя данные.
 - Накладки группы, преподавателя и аудитории в одном слоте проверяются приложением независимо от семестра: редактор методиста/администратора показывает уроки всех семестров вместе.
@@ -261,18 +263,28 @@ erDiagram
 
 ### 2.10. Практика и экзамен M16
 
-- Таблица `schedule_special_entry` хранит особые события расписания: `id_special_entry`, `date_`, `day_of_week` (ISO 1–7), `lesson` (FK на `lessons`), `group_` (FK на `group_`), `kind` (`Practice`/`Exam`), `practice_type` (`UP`/`PP`/`PPD`, для экзамена `NULL`), `cabinet` (FK на `cabinet`, только для экзамена), `semester_number` (1–12), `created_at`.
-- Событие не хранит преподавателя и дисциплину: буква определяется по `kind` и номеру урока (`ScheduleSpecialRules`: «ПРАКТИКА» на уроках 1–8, «ЭКЗАМЕН» на уроках 1–7), поэтому занятые уроки можно пропускать без сдвига букв.
-- Уникальный индекс `ux_schedule_special_group_slot` по `(date_, lesson, group_)` не даёт разместить два события в одном слоте группы (независимо от семестра). Индекс `idx_schedule_special_cabinet_slot` по `(date_, lesson, cabinet)` ускоряет проверку занятости аудитории экзамена.
+- Таблица `schedule_special_entry` хранит особые события расписания: `id_special_entry`, `date_`, `day_of_week` (ISO 1–7), `lesson` (FK на `lessons`), `group_` (FK на `group_`), `kind` (`Practice`/`Exam`), `practice_type` (`UP`/`PP`/`PPD`, для экзамена `NULL`), `cabinet` (FK на `cabinet`, только для экзамена), `discipline` (nullable FK на `discipline`, только для экзамена), `teacher` (nullable FK на `users`, преподаватель экзамена), `semester_number` (1–12), `created_at`.
+- Буква события определяется по `kind` и номеру урока (`ScheduleSpecialRules`: «ПРАКТИКА» на уроках 1–8, «ЭКЗАМЕН» на уроках 1–7), поэтому занятые уроки группы можно пропускать без сдвига букв. У экзамена занятость выбранной аудитории на других уроках не учитывается — свободные у группы уроки 1–7 заполняются все.
+- Уникальный индекс `ux_schedule_special_group_slot` по `(date_, lesson, group_)` не даёт разместить два события в одном слоте группы (независимо от семестра). Индекс `idx_schedule_special_cabinet_slot` по `(date_, lesson, cabinet)` ускоряет выборки по аудитории; `idx_schedule_special_teacher_date` и `IX_schedule_special_entry_teacher` — по преподавателю экзамена.
 - При размещении и при создании/изменении обычного урока проверяются и обычные, и особые записи: событие занимает слот группы и аудиторию экзамена. Конфликты возвращаются в том же формате `409`, что и накладки обычных уроков. Генератор черновика также считает слоты особых событий занятыми.
-- Особые события объединяются с обычными уроками в ответах расписания группы, корпуса и преподавателя; в DTO они помечены `IsSpecial`, содержат `Letter`, `SpecialLabel` и вид практики/аудиторию экзамена.
+- Особые события объединяются с обычными уроками в ответах расписания группы, корпуса и преподавателя; в DTO они помечены `IsSpecial`, содержат `Letter`, `SpecialLabel`, вид практики/аудиторию экзамена, а для экзамена — `DisciplineId`/`Discipline`, `TeacherId`/`Teacher`, `AssistantIds`/`Assistants`.
+- Старые строки `schedule_special_entry` с `discipline = NULL` и `teacher = NULL` (созданные до M18) допустимы.
 
 ### 2.11. «Разговоры о важном» и классные руководители M17
 
 - `discipline.is_rv` (boolean, default `false`) — признак системной дисциплины «Разговоры о важном» (`Discipline.IsRv`). Миграция `AddRvAndClassTeachers` идемпотентно добавляет дисциплину «Разговоры о важном» с `is_rv = true`, а `DatabaseBootstrapper` гарантирует её наличие при запуске. Дисциплина не входит в `curriculum_item`, `workload` и не имеет плановых часов; API запрещает её удаление и переименование.
 - `class_teacher` — закрепление классного руководителя за группой: `id_class_teacher`, `group_` (FK на `group_`, `ON DELETE CASCADE`), `teacher` (FK на `users`, `ON DELETE CASCADE`). Уникальный индекс `ux_class_teacher_group` по `group_` разрешает не более одного классного руководителя на группу; индекс `idx_class_teacher_teacher` ускоряет выборку по преподавателю.
-- Классный руководитель — единственный, кто может вести «Разговоры о важном» у своей группы. Часы РВ не хранятся в БД: они вычисляются по `schedule_entry` (количество уроков РВ × 2 академических часа) для кабинета преподавателя и остатка часов.
+- Классный руководитель — единственный, кто может вести «Разговоры о важном» у своей группы. Часы РВ не хранятся в БД: они вычисляются по `schedule_entry` (количество уроков РВ × 1 академический час) для кабинета преподавателя и остатка часов.
 - Группы переводятся на следующий курс автоматически при старте API (`GroupProgressionService`): курс определяется по `group_.year_admission` и началу учебного года (1 сентября), при отставании меняются `group_.course` и первая цифра `group_.number_group` (`102 → 202 → 302 → 402`). Операция идемпотентна, выпустившиеся группы (курс > 4) не меняются.
+
+### 2.12. Преподаватель и ассистенты экзамена, замены M18
+
+- `schedule_special_entry.discipline` — nullable FK на `discipline` (`ON DELETE RESTRICT`), `schedule_special_entry.teacher` — nullable FK на `users` (`ON DELETE RESTRICT`): заполняются только для экзамена; для практики и старых строк равны `NULL`. Индексы `IX_schedule_special_entry_discipline`, `IX_schedule_special_entry_teacher` и `idx_schedule_special_teacher_date (date_, teacher)` ускоряют проверки и выборку расписания преподавателя.
+- `schedule_special_assistant` — ассистенты экзамена: `id_special_assistant` (PK), `special_entry` (FK на `schedule_special_entry`, `ON DELETE CASCADE`), `teacher` (FK на `users`, `ON DELETE RESTRICT`). Уникальный индекс `ux_schedule_special_assistant_entry_teacher` по `(special_entry, teacher)` не даёт дублировать ассистента в одном событии; индекс `idx_schedule_special_assistant_teacher` ускоряет выборку по преподавателю. Запись создаётся для каждой строки экзамена (каждого урока 1–7), поэтому преподаватель/ассистент видит экзамен во всех его слотах.
+- `schedule_entry.replacement_teacher` — nullable FK на `users` (`ON DELETE RESTRICT`, индекс `IX_schedule_entry_replacement_teacher`), заменяющий преподаватель урока. `teacher` при этом остаётся основным преподавателем; при смене/удалении урока замена сбрасывается, при `PUT /api/schedule/{id}` — очищается.
+- Семантика занятости: в `ScheduleConflictChecker` основной преподаватель считается занятым в слоте только при `replacement_teacher IS NULL`, а заменяющий (`replacement_teacher = teacherId`) — занятым. Генератор черновика аналогично считает заменяющего занятым, а основного свободным, и добавляет синтетическую занятость преподавателя и ассистентов экзамена на все уроки дня экзамена.
+- Преподавателю и ассистентам экзамена запрещены обычные уроки (как основные, так и замены) и участие в другом экзамене в день экзамена; это проверяется в приложении при создании/изменении урока, сохранении черновика, размещении экзамена и назначении замены.
+- Замены не используют унаследованную таблицу `replacement`: она остаётся зарезервированной под версионность переносов. Кабинет преподавателя (`GET /api/teacher/{id}/disciplines`) собирает раздел `replacements` из `schedule_entry` с `replacement_teacher = teacherId` и добавляет по 1 часу (`AcademicHoursPerLesson`) к итоговым часам дисциплины.
 
 ## 3. Целевая схема
 
@@ -320,7 +332,7 @@ erDiagram
 | `status_note` | Статусы уведомлений |
 | `note` | Уведомления |
 
-> Фактическая реализация M2 хранит недельную сетку в `schedule_entry`, а не в `schedule`. Таблицы `schedule`, `schedule_version`, `workload` и `replacement` пока не используются и зарезервированы под версионность и замены. Учебный план реализован в нормализованном виде: `curriculum` → `curriculum_item` → `semester_load`.
+> Фактическая реализация M2 хранит недельную сетку в `schedule_entry`, а не в `schedule`. Таблицы `schedule`, `schedule_version`, `workload` и `replacement` пока не используются и зарезервированы под версионность и переносы; замены преподавателей M18 хранятся в `schedule_entry.replacement_teacher` и `schedule_special_assistant`. Учебный план реализован в нормализованном виде: `curriculum` → `curriculum_item` → `semester_load`.
 
 ### 3.4. Целевые индексы
 
@@ -398,7 +410,7 @@ users    1 ── N note (sender / recipient)
 - Реализована только недельная сетка M2 (`schedule_entry`); версии, публикация, замены и уведомления пока отсутствуют.
 - Накладки преподавателя и аудитории проверяются в коде, а не ограничениями БД. Уникальный индекс гарантирует только отсутствие двух пар у группы в одном слоте семестра.
 - Учебный план связан с расписанием по специальности, году набора и семестру; распределение часов между преподавателями (`workload`) пока не реализовано.
-- Коэффициент «1 урок = 2 академических часа» пока фиксирован в коде и не настраивается через звонки.
+- Коэффициент «1 урок = 1 академический час» пока фиксирован в коде и не настраивается через звонки.
 - Генератор не хранит отдельную сущность черновика: предпросмотр существует только в памяти, а сохранение сразу создаёт обычные уроки. Версии расписания появятся позже.
 - Не все внешние ключи и уникальные ограничения целевой схемы реализованы.
 - `login` в EF-модели не помечен как уникальный (в SQL-скрипте и миграции уникальность добавлена).

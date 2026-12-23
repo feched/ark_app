@@ -186,6 +186,50 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <!-- M18: замены преподавателя (только если они есть) -->
+                        <StackPanel Spacing="8" IsVisible="{Binding HasReplacements}">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Замены" FontSize="15" FontWeight="SemiBold"
+                                           Foreground="#9A5518" />
+                                <TextBlock Text="Уроки коллег, которые вы ведёте вместо них. Часы замены уже добавлены к дисциплинам выше."
+                                           FontSize="10" Foreground="{StaticResource EduMutedBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Replacements}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:TeacherReplacementDto">
+                                        <Border Background="#FFF7EE" BorderBrush="#D98032"
+                                                BorderThickness="1" CornerRadius="10"
+                                                Padding="14,11" Margin="0,0,0,8">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                                <Border Width="5" CornerRadius="3" Background="#D98032" />
+                                                <StackPanel Grid.Column="1" Spacing="3">
+                                                    <TextBlock Text="{Binding Title}" FontSize="13"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{StaticResource EduInkBrush}"
+                                                               TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding WhenLabel}" FontSize="10"
+                                                               Foreground="{StaticResource EduMutedBrush}"
+                                                               TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding OriginalTeacherLine}"
+                                                               FontSize="10"
+                                                               Foreground="#9A5518"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <Border Grid.Column="2" Background="#FBE3CC"
+                                                        CornerRadius="6" Padding="8,3"
+                                                        VerticalAlignment="Top">
+                                                    <TextBlock Text="Изменено" FontSize="9"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#9A5518" />
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
 

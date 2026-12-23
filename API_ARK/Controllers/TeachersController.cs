@@ -47,7 +47,9 @@ public class TeachersController : ControllerBase
             .AsNoTracking()
             .Include(e => e.Discipline)
             .Include(e => e.Group)
-            .Where(e => e.TeacherId == id)
+            .Include(e => e.Teacher)
+            .Include(e => e.Lesson)
+            .Where(e => e.TeacherId == id || e.ReplacementTeacherId == id)
             .ToListAsync();
 
         var workloads = await _db.Workloads
@@ -84,8 +86,15 @@ public class TeachersController : ControllerBase
                 .ToListAsync())
             .ToHashSet();
 
+        var replacements = new List<TeacherReplacementDto>();
+
         foreach (var entry in entries.Where(e => e.Discipline is not null))
         {
+            // M18: уроки, на которые преподаватель назначен заменяющим,
+            // попадают в отдельный раздел «Замены» и добавляют часы к
+            // дисциплине, но не считаются его обычными уроками.
+            var isReplacement = entry.ReplacementTeacherId == id && entry.TeacherId != id;
+
             if (!rows.TryGetValue(entry.DisciplineId, out var row))
             {
                 row = new TeacherDisciplineAccumulator
@@ -99,6 +108,35 @@ public class TeachersController : ControllerBase
             var groupNumber = entry.Group?.NumberGroup ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(groupNumber))
                 row.Groups.Add(groupNumber);
+
+            if (isReplacement)
+            {
+                var lessonNumber = int.TryParse(
+                    entry.Lesson?.NumberLesson,
+                    System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var parsedNumber)
+                    ? parsedNumber
+                    : 0;
+
+                replacements.Add(new TeacherReplacementDto
+                {
+                    EntryId = entry.Id,
+                    DisciplineId = entry.DisciplineId,
+                    Discipline = entry.Discipline?.NameDiscipline ?? string.Empty,
+                    GroupNumber = groupNumber,
+                    Date = entry.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    LessonNumber = lessonNumber,
+                    TimeStart = entry.Lesson?.TimeStart.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                    TimeEnd = entry.Lesson?.TimeEnd.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                    OriginalTeacher = FormatFullName(entry.Teacher ?? new User())
+                });
+
+                row.IsRv |= rvDisciplineIds.Contains(entry.DisciplineId);
+                row.TotalHours = (row.TotalHours ?? 0) +
+                                 CurriculumValidationService.AcademicHoursPerLesson;
+                continue;
+            }
 
             if (rvDisciplineIds.Contains(entry.DisciplineId))
             {
@@ -158,7 +196,12 @@ public class TeachersController : ControllerBase
         {
             TeacherId = teacher.Id,
             TeacherName = FormatFullName(teacher),
-            Disciplines = disciplines
+            Disciplines = disciplines,
+            Replacements = replacements
+                .OrderBy(r => r.Date, StringComparer.Ordinal)
+                .ThenBy(r => r.LessonNumber)
+                .ThenBy(r => r.EntryId)
+                .ToList()
         });
     }
 
@@ -211,6 +254,23 @@ public class TeachersController : ControllerBase
         public int TeacherId { get; set; }
         public string TeacherName { get; set; } = string.Empty;
         public List<TeacherDisciplineDto> Disciplines { get; set; } = new();
+
+        /// <summary>Замены преподавателя (M18): только если они есть.</summary>
+        public List<TeacherReplacementDto> Replacements { get; set; } = new();
+    }
+
+    /// <summary>Урок, который преподаватель ведёт вместо коллеги (M18).</summary>
+    public sealed class TeacherReplacementDto
+    {
+        public int EntryId { get; set; }
+        public int DisciplineId { get; set; }
+        public string Discipline { get; set; } = string.Empty;
+        public string GroupNumber { get; set; } = string.Empty;
+        public string Date { get; set; } = string.Empty;
+        public int LessonNumber { get; set; }
+        public string TimeStart { get; set; } = string.Empty;
+        public string TimeEnd { get; set; } = string.Empty;
+        public string OriginalTeacher { get; set; } = string.Empty;
     }
 
     public sealed class TeacherDisciplineDto

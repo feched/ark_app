@@ -3,14 +3,14 @@ namespace ARK_Domain.Services
     /// <summary>
     /// Расчёт часов учебного плана и остатка по дисциплине.
     ///
-    /// Один урок в недельной сетке считается за два академических часа.
-    /// Коэффициент вынесен в константу, чтобы его можно было изменить
-    /// централизованно при переходе на другую модель звонков.
+    /// Один урок в недельной сетке считается за один академический час
+    /// (M18: переход на модель «1 урок = 1 час»). Коэффициент вынесен
+    /// в константу, чтобы его можно было изменить централизованно.
     /// </summary>
     public static class CurriculumValidationService
     {
         /// <summary>Академических часов в одном уроке расписания.</summary>
-        public const int AcademicHoursPerLesson = 2;
+        public const int AcademicHoursPerLesson = 1;
 
         /// <summary>Переводит количество уроков в академические часы.</summary>
         public static int CalculateScheduledHours(int lessonCount)

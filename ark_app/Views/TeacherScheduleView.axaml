@@ -150,6 +150,10 @@
                                                            FontWeight="SemiBold"
                                                            Foreground="{StaticResource EduInkBrush}"
                                                            TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding SpecialStaffLine}" FontSize="10"
+                                                           IsVisible="{Binding HasSpecialStaff}"
+                                                           Foreground="{StaticResource EduMutedBrush}"
+                                                           TextWrapping="Wrap" />
                                                 <StackPanel Orientation="Horizontal" Spacing="16">
                                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                                         <mi:MaterialIcon Kind="AccountGroupOutline"
@@ -192,7 +196,7 @@
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <mi:MaterialIcon Kind="CheckCircleOutline" Width="15" Height="15"
                                                  Foreground="{StaticResource EduTealBrush}" />
-                                <TextBlock Text="Расписание обновляется методистом. Изменения и замены появятся в следующих версиях."
+                                <TextBlock Text="Расписание обновляется методистом. Изменения появляются сразу после сохранения."
                                            FontSize="10" Foreground="{StaticResource EduMutedBrush}"
                                            TextWrapping="Wrap" />
                             </StackPanel>

@@ -182,6 +182,83 @@ public class TeacherViewModelTests
     }
 
     [Fact]
+    public async Task ShowDisciplines_LoadsReplacementsAndExtraHours()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.GetTeacherDisciplinesAsync(7).Returns(new TeacherDisciplinesDto
+        {
+            TeacherId = 7,
+            TeacherName = "Петров Пётр Петрович",
+            Disciplines = new List<TeacherDisciplineItemDto>
+            {
+                new()
+                {
+                    DisciplineId = 1,
+                    Discipline = "Математика",
+                    Groups = new List<string> { "207" },
+                    TotalHours = 5
+                }
+            },
+            Replacements = new List<TeacherReplacementDto>
+            {
+                new()
+                {
+                    EntryId = 42,
+                    DisciplineId = 1,
+                    Discipline = "Математика",
+                    GroupNumber = "207",
+                    Date = "2026-12-21",
+                    LessonNumber = 3,
+                    TimeStart = "10:40",
+                    TimeEnd = "11:20",
+                    OriginalTeacher = "Иванова Елена Александровна"
+                }
+            }
+        });
+
+        var vm = NewViewModel(api);
+        vm.TeacherId = 7;
+
+        await vm.ShowDisciplinesCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasReplacements);
+        var replacement = Assert.Single(vm.Replacements);
+        Assert.Equal("Математика · группа 207", replacement.Title);
+        Assert.Contains("21.12.2026", replacement.WhenLabel);
+        Assert.Contains("3 урок", replacement.WhenLabel);
+        Assert.Equal("Вместо: Иванова Елена Александровна", replacement.OriginalTeacherLine);
+        Assert.Equal("5 ч.", Assert.Single(vm.DisciplineItems).HoursValueLabel);
+    }
+
+    [Fact]
+    public void ReplacementLessonCard_HighlightsOrangeAndShowsReplacement()
+    {
+        var card = new TeacherLessonCardViewModel
+        {
+            Entry = new ScheduleEntryDto
+            {
+                Discipline = "Математика",
+                GroupNumber = "207",
+                LessonNumber = 3,
+                TimeStart = "10:40",
+                TimeEnd = "11:20",
+                TeacherId = 5,
+                Teacher = "Иванова Е. А.",
+                ReplacementTeacherId = 7,
+                ReplacementTeacher = "Петров П. П.",
+                IsReplacement = true
+            }
+        };
+
+        Assert.True(card.IsReplacement);
+        Assert.True(card.HasStatus);
+        Assert.Equal("Замена: Петров П. П.", card.StatusText);
+        Assert.Equal("#FFF3E6", card.Background);
+        Assert.Equal("#D98032", card.BorderBrush);
+        Assert.Equal("#D98032", card.AccentBrush);
+    }
+
+    [Fact]
     public void ShowProfile_OpensProfileSection()
     {
         var vm = NewViewModel(Substitute.For<IApiClient>());

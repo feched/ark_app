@@ -39,7 +39,11 @@ public class ScheduleEntryDto
     public int SemesterNumber { get; set; }
     public bool IsReplacement { get; set; }
 
-    // M16: особая запись — буква практики или экзамена.
+    // M18: заменяющий преподаватель (исходный остаётся в TeacherId/Teacher).
+    public int? ReplacementTeacherId { get; set; }
+    public string ReplacementTeacher { get; set; } = string.Empty;
+
+    // M16/M18: особая запись — буква практики или экзамена.
     public bool IsSpecial { get; set; }
     public string SpecialKind { get; set; } = string.Empty;
     public string SpecialKindLabel { get; set; } = string.Empty;
@@ -48,8 +52,18 @@ public class ScheduleEntryDto
     public string Letter { get; set; } = string.Empty;
     public string SpecialLabel { get; set; } = string.Empty;
 
+    /// <summary>Ассистенты преподавателя (только для экзамена).</summary>
+    public List<int> AssistantIds { get; set; } = new();
+    public List<string> Assistants { get; set; } = new();
+
     public bool HasSubgroup => SubgroupId.HasValue;
     public string SubgroupLabel => HasSubgroup ? $"(Подгруппа {SubgroupNumber})" : string.Empty;
+    public string DisplayTeacher => IsReplacement && !string.IsNullOrWhiteSpace(ReplacementTeacher)
+        ? $"{ReplacementTeacher} (замена)"
+        : Teacher;
+    public string AssistantLine => Assistants.Count == 0
+        ? string.Empty
+        : $"Ассистенты: {string.Join(", ", Assistants)}";
     public string DisciplineWithSubgroup => IsSpecial
         ? $"{Letter} · {SpecialLabel}".Trim(' ', '·')
         : HasSubgroup
@@ -106,6 +120,47 @@ public class TeacherDisciplinesDto
     public int TeacherId { get; set; }
     public string TeacherName { get; set; } = string.Empty;
     public List<TeacherDisciplineItemDto> Disciplines { get; set; } = new();
+
+    /// <summary>Замены преподавателя (M18): только если они есть.</summary>
+    public List<TeacherReplacementDto> Replacements { get; set; } = new();
+}
+
+/// <summary>Урок, который преподаватель ведёт вместо коллеги (M18).</summary>
+public class TeacherReplacementDto
+{
+    public int EntryId { get; set; }
+    public int DisciplineId { get; set; }
+    public string Discipline { get; set; } = string.Empty;
+    public string GroupNumber { get; set; } = string.Empty;
+    public string Date { get; set; } = string.Empty;
+    public int LessonNumber { get; set; }
+    public string TimeStart { get; set; } = string.Empty;
+    public string TimeEnd { get; set; } = string.Empty;
+    public string OriginalTeacher { get; set; } = string.Empty;
+
+    public string OriginalTeacherLine => string.IsNullOrWhiteSpace(OriginalTeacher)
+        ? string.Empty
+        : $"Вместо: {OriginalTeacher}";
+
+    public string Title => string.IsNullOrWhiteSpace(GroupNumber)
+        ? Discipline
+        : $"{Discipline} · группа {GroupNumber}";
+    public string WhenLabel
+    {
+        get
+        {
+            var date = DateTime.TryParseExact(Date, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var parsed)
+                ? parsed.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
+                : Date;
+            var time = string.IsNullOrWhiteSpace(TimeStart)
+                ? string.Empty
+                : string.IsNullOrWhiteSpace(TimeEnd)
+                    ? $" · {TimeStart}"
+                    : $" · {TimeStart}–{TimeEnd}";
+            return $"{date} · {LessonNumber} урок{time}";
+        }
+    }
 }
 
 public class TeacherDisciplineItemDto
@@ -229,6 +284,9 @@ public class ScheduleSpecialRequest
     public string Kind { get; set; } = string.Empty;
     public string? PracticeType { get; set; }
     public int? CabinetId { get; set; }
+    public int? DisciplineId { get; set; }
+    public int? TeacherId { get; set; }
+    public List<int>? AssistantIds { get; set; }
     public int? SemesterNumber { get; set; }
 }
 

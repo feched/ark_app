@@ -352,7 +352,14 @@
                                                                                                Foreground="{StaticResource EduInkBrush}" />
                                                                                     <TextBlock Text="{Binding Teacher}"
                                                                                                FontSize="9"
-                                                                                               Foreground="{StaticResource EduMutedBrush}" />
+                                                                                               FontWeight="SemiBold"
+                                                                                               Foreground="{Binding TeacherBrush}"
+                                                                                               TextWrapping="Wrap" />
+                                                                                    <TextBlock Text="{Binding AssistantLine}"
+                                                                                               FontSize="8"
+                                                                                               Foreground="{StaticResource EduMutedBrush}"
+                                                                                               IsVisible="{Binding HasAssistants}"
+                                                                                               TextWrapping="Wrap" />
                                                                                     <TextBlock Text="{Binding CabinetLabel}"
                                                                                                FontSize="9"
                                                                                                Foreground="{StaticResource EduTealBrush}" />

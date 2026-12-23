@@ -205,13 +205,19 @@ public partial class StudentViewModel : ObservableObject
                     .ThenBy(e => e.Id)
                     .ToList();
                 var isCurrent = entries.Any(IsCurrentEntry);
+                var isReplacement = entries.Any(e => e.IsReplacement);
                 return new ScheduleCellViewModel
                 {
                     Entry = entries.FirstOrDefault(),
                     Entries = entries,
                     IsCurrent = isCurrent,
-                    Background = isCurrent ? "#E7F4F0" : "#FFFFFF",
-                    BorderBrush = isCurrent ? "#B9DED5" : "#E2ECE9"
+                    // M18: заменённый урок выделяется цветом «Изменено» (#D98032).
+                    Background = isReplacement
+                        ? "#FFF3E6"
+                        : isCurrent ? "#E7F4F0" : "#FFFFFF",
+                    BorderBrush = isReplacement
+                        ? "#D98032"
+                        : isCurrent ? "#B9DED5" : "#E2ECE9"
                 };
             }).ToList();
 
@@ -370,24 +376,41 @@ public sealed class ScheduleCellViewModel
         _entryLines ??= EffectiveEntries.Select(e => new ScheduleCellEntryViewModel(e)).ToList();
 
     public bool IsCurrent { get; init; }
-    public string Background { get; init; } = "#FFFFFF";
-    public string BorderBrush { get; init; } = "#E2ECE9";
+    private string? _background;
+    private string? _borderBrush;
+    public string Background
+    {
+        get => _background ?? (IsReplacement ? "#FFF3E6" : IsCurrent ? "#E7F4F0" : "#FFFFFF");
+        init => _background = value;
+    }
+    public string BorderBrush
+    {
+        get => _borderBrush ?? (IsReplacement ? "#D98032" : IsCurrent ? "#B9DED5" : "#E2ECE9");
+        init => _borderBrush = value;
+    }
 
     public bool HasEntry => EffectiveEntries.Count > 0;
     public bool HasMultipleEntries => EffectiveEntries.Count > 1;
+    public bool IsReplacement => EffectiveEntries.Any(e => e.IsReplacement);
     public string Discipline => Entry?.Discipline ?? EffectiveEntries.FirstOrDefault()?.Discipline ?? string.Empty;
-    public string Teacher => Entry?.Teacher ?? EffectiveEntries.FirstOrDefault()?.Teacher ?? string.Empty;
+    public string Teacher => Entry?.DisplayTeacher ?? EffectiveEntries.FirstOrDefault()?.DisplayTeacher ?? string.Empty;
     public string CabinetLabel => Entry?.CabinetLabel ?? EffectiveEntries.FirstOrDefault()?.CabinetLabel ?? string.Empty;
     public string EmptyText => "Нет занятий";
 }
 
 public sealed class ScheduleCellEntryViewModel
 {
+    public const string ReplacementColor = "#D98032";
+
     public ScheduleCellEntryViewModel(ScheduleEntryDto entry) => Entry = entry;
 
     public ScheduleEntryDto Entry { get; }
     public string Discipline => Entry.DisciplineWithSubgroup;
-    public string Teacher => Entry.Teacher;
+    public string Teacher => Entry.DisplayTeacher;
+    public bool IsReplacement => Entry.IsReplacement;
+    public string TeacherBrush => Entry.IsReplacement ? ReplacementColor : "#6B7B78";
+    public string AssistantLine => Entry.AssistantLine;
+    public bool HasAssistants => Entry.Assistants.Count > 0;
     public string CabinetLabel => Entry.CabinetLabel;
     public bool HasSubgroup => Entry.HasSubgroup;
 }
@@ -414,8 +437,11 @@ public sealed class WeekCellViewModel
     public string BorderBrush { get; init; } = "#E2ECE9";
 
     public bool HasEntry => Entry is not null;
+    public bool IsReplacement => Entry?.IsReplacement == true;
     public string Discipline => Entry?.Discipline ?? string.Empty;
-    public string Teacher => Entry?.Teacher ?? string.Empty;
+    public string Teacher => Entry?.DisplayTeacher ?? string.Empty;
+    public string AssistantLine => Entry?.AssistantLine ?? string.Empty;
+    public bool HasAssistants => Entry is { Assistants.Count: > 0 };
     public string CabinetLabel => Entry?.CabinetLabel ?? string.Empty;
     public string GroupNumber => Entry?.GroupNumber ?? string.Empty;
 }

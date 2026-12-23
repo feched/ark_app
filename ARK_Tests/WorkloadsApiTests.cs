@@ -267,7 +267,7 @@ public class WorkloadsApiTests
         var draft = await response.Content.ReadFromJsonAsync<GenerateDraftResponse>();
         Assert.NotNull(draft);
         Assert.Empty(draft!.FailedLessons);
-        Assert.Equal(2, draft.GeneratedLessons.Count);
+        Assert.Equal(4, draft.GeneratedLessons.Count);
         Assert.All(draft.GeneratedLessons, lesson =>
             Assert.Equal(seed.Teacher1Id, lesson.TeacherId));
     }

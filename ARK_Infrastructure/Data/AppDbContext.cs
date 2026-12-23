@@ -27,6 +27,7 @@ namespace ARK_Infrastructure.Data
         public DbSet<Lesson> Lessons => Set<Lesson>();
         public DbSet<ScheduleEntry> ScheduleEntries => Set<ScheduleEntry>();
         public DbSet<ScheduleSpecialEntry> ScheduleSpecialEntries => Set<ScheduleSpecialEntry>();
+        public DbSet<ScheduleSpecialAssistant> ScheduleSpecialAssistants => Set<ScheduleSpecialAssistant>();
         public DbSet<Curriculum> Curricula => Set<Curriculum>();
         public DbSet<CurriculumItem> CurriculumItems => Set<CurriculumItem>();
         public DbSet<Note> Notes => Set<Note>();
@@ -271,6 +272,8 @@ namespace ARK_Infrastructure.Data
                 entity.Property(e => e.GroupId).HasColumnName("group_").IsRequired();
                 entity.Property(e => e.SubgroupId).HasColumnName("subgroup");
                 entity.Property(e => e.TeacherId).HasColumnName("teacher").IsRequired();
+                // M18: заменяющий преподаватель (null — урок ведёт основной).
+                entity.Property(e => e.ReplacementTeacherId).HasColumnName("replacement_teacher");
                 entity.Property(e => e.CabinetId).HasColumnName("cabinet").IsRequired();
                 entity.Property(e => e.DisciplineId).HasColumnName("discipline").IsRequired();
                 entity.Property(e => e.SemesterNumber)
@@ -302,6 +305,10 @@ namespace ARK_Infrastructure.Data
                 entity.HasOne(e => e.Teacher)
                       .WithMany()
                       .HasForeignKey(e => e.TeacherId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.ReplacementTeacher)
+                      .WithMany()
+                      .HasForeignKey(e => e.ReplacementTeacherId)
                       .OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(e => e.Cabinet)
                       .WithMany()
@@ -356,6 +363,9 @@ namespace ARK_Infrastructure.Data
                       .HasColumnName("practice_type")
                       .HasMaxLength(8);
                 entity.Property(e => e.CabinetId).HasColumnName("cabinet");
+                // M18: дисциплина и преподаватель экзамена.
+                entity.Property(e => e.DisciplineId).HasColumnName("discipline");
+                entity.Property(e => e.TeacherId).HasColumnName("teacher");
                 entity.Property(e => e.SemesterNumber)
                       .HasColumnName("semester_number")
                       .IsRequired()
@@ -378,6 +388,14 @@ namespace ARK_Infrastructure.Data
                       .WithMany()
                       .HasForeignKey(e => e.CabinetId)
                       .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Discipline)
+                      .WithMany()
+                      .HasForeignKey(e => e.DisciplineId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(e => e.Teacher)
+                      .WithMany()
+                      .HasForeignKey(e => e.TeacherId)
+                      .OnDelete(DeleteBehavior.Restrict);
 
                 // Один особый урок на слот группы (независимо от семестра).
                 entity.HasIndex(e => new { e.Date, e.LessonId, e.GroupId })
@@ -386,6 +404,34 @@ namespace ARK_Infrastructure.Data
                 // Быстрая проверка занятости аудитории экзаменом.
                 entity.HasIndex(e => new { e.Date, e.LessonId, e.CabinetId })
                       .HasDatabaseName("idx_schedule_special_cabinet_slot");
+                // Поиск экзаменов преподавателя за день (M18).
+                entity.HasIndex(e => new { e.Date, e.TeacherId })
+                      .HasDatabaseName("idx_schedule_special_teacher_date");
+            });
+
+            // Ассистенты преподавателя на экзамене (M18).
+            modelBuilder.Entity<ScheduleSpecialAssistant>(entity =>
+            {
+                entity.ToTable("schedule_special_assistant");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id_special_assistant");
+                entity.Property(e => e.SpecialEntryId).HasColumnName("special_entry").IsRequired();
+                entity.Property(e => e.TeacherId).HasColumnName("teacher").IsRequired();
+
+                entity.HasOne(e => e.SpecialEntry)
+                      .WithMany(s => s.Assistants)
+                      .HasForeignKey(e => e.SpecialEntryId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.Teacher)
+                      .WithMany()
+                      .HasForeignKey(e => e.TeacherId)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => new { e.SpecialEntryId, e.TeacherId })
+                      .IsUnique()
+                      .HasDatabaseName("ux_schedule_special_assistant_entry_teacher");
+                entity.HasIndex(e => e.TeacherId)
+                      .HasDatabaseName("idx_schedule_special_assistant_teacher");
             });
 
             // Учебный план: заголовок специальности и года набора.

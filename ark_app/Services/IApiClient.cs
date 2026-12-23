@@ -35,6 +35,8 @@ public interface IApiClient
     Task<ApiResult> DeleteScheduleEntryAsync(int id);
     Task<ScheduleSpecialResult> PlaceScheduleSpecialAsync(ScheduleSpecialRequest request);
     Task<ApiResult> RemoveScheduleSpecialAsync(DateOnly date, int groupId, string kind);
+    Task<ApiResult> SetScheduleReplacementAsync(int entryId, int teacherId);
+    Task<ApiResult> RemoveScheduleReplacementAsync(int entryId);
     Task<ScheduleDraftResult> GenerateScheduleDraftAsync(int groupId, int semester, DateTime? date = null);
     Task<ScheduleSaveResult> SaveScheduleDraftAsync(List<ScheduleEntryRequest> lessons);
     Task<bool> CreateGroupAsync(string numberGroup, int corpusId, int specId, int courseId);

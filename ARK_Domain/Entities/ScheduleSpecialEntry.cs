@@ -4,9 +4,10 @@ namespace ARK_Domain.Entities
 {
     /// <summary>
     /// Особое событие расписания группы на конкретном уроке: буква практики
-    /// (ПРАКТИКА) или экзамена (ЭКЗАМЕН). Не имеет преподавателя и дисциплины,
-    /// поэтому хранится отдельно от <see cref="ScheduleEntry"/> и занимает слот
-    /// группы (а экзамен — ещё и аудиторию).
+    /// (ПРАКТИКА) или экзамена (ЭКЗАМЕН). Хранится отдельно от
+    /// <see cref="ScheduleEntry"/> и занимает слот группы (а экзамен — ещё и
+    /// аудиторию). Для экзамена дополнительно указываются дисциплина,
+    /// преподаватель и ассистенты.
     /// </summary>
     public class ScheduleSpecialEntry
     {
@@ -32,6 +33,18 @@ namespace ARK_Domain.Entities
         /// <summary>Аудитория экзамена; для практики — <c>null</c>.</summary>
         public int? CabinetId { get; set; }
         public Cabinet? Cabinet { get; set; }
+
+        /// <summary>Дисциплина (предмет) экзамена; для практики — <c>null</c>.</summary>
+        public int? DisciplineId { get; set; }
+        public Discipline? Discipline { get; set; }
+
+        /// <summary>Преподаватель экзамена; для практики — <c>null</c>.</summary>
+        public int? TeacherId { get; set; }
+        public User? Teacher { get; set; }
+
+        /// <summary>Ассистенты преподавателя экзамена.</summary>
+        public ICollection<ScheduleSpecialAssistant> Assistants { get; set; } =
+            new List<ScheduleSpecialAssistant>();
 
         /// <summary>Номер семестра (1–12), к которому относится событие.</summary>
         public int SemesterNumber { get; set; } = 1;

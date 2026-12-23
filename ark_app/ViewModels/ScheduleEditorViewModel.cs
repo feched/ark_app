@@ -32,6 +32,9 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private int _subgroupLoadVersion;
     private int? _editingEntryId;
     private int? _editingEntrySemester;
+    private int? _deletingEntryId;
+    private ScheduleEntryDto? _editingEntry;
+    private string _examDialogGroupNumber = string.Empty;
 
     private ScheduleEntryRequest? _clipboard;
     private string _clipboardDescription = string.Empty;
@@ -119,6 +122,19 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private string _examDialogSummary = string.Empty;
     [ObservableProperty] private CabinetDto? _selectedExamCabinet;
 
+    // M18: дисциплина, преподаватель и ассистенты экзамена.
+    [ObservableProperty] private ObservableCollection<DisciplineDto> _examDisciplines = new();
+    [ObservableProperty] private DisciplineDto? _selectedExamDiscipline;
+    [ObservableProperty] private ObservableCollection<TeacherDto> _examTeachers = new();
+    [ObservableProperty] private TeacherDto? _selectedExamTeacher;
+    [ObservableProperty] private bool _hasExamAssistants;
+    [ObservableProperty] private ObservableCollection<ExamAssistantOptionViewModel> _examAssistantOptions = new();
+
+    // M18: замена преподавателя на уроке.
+    [ObservableProperty] private bool _isReplacementDialogOpen;
+    [ObservableProperty] private ObservableCollection<TeacherDto> _replacementCandidates = new();
+    [ObservableProperty] private TeacherDto? _selectedReplacementTeacher;
+
     // Генератор черновика расписания.
     [ObservableProperty] private bool _isGeneratorOpen;
     [ObservableProperty] private bool _isGenerating;
@@ -141,6 +157,13 @@ public partial class ScheduleEditorViewModel : ObservableObject
     public bool HasGroups => GroupColumns.Count > 0;
     public int GroupColumnCountSafe => Math.Max(1, GroupColumns.Count);
     public bool IsEmpty => Rows.Count == 0 || GroupColumns.Count == 0;
+
+    /// <summary>В панели открыт обычный (не особый) урок — доступны замены.</summary>
+    public bool IsEditingLesson => IsEditorOpen && IsEditing && _editingEntry is not null &&
+                                   !_editingEntry.IsSpecial && _editingEntry.Id > 0;
+    public bool CanAssignReplacement => IsEditingLesson;
+    public bool HasReplacement => IsEditingLesson && _editingEntry!.IsReplacement;
+    public bool ShowExamAssistantOptions => HasExamAssistants && ExamAssistantOptions.Count > 0;
 
     /// <summary>
     /// В занятой ячейке уже есть урок одной подгруппы — можно добавить
@@ -312,7 +335,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
                     .ThenBy(e => e.Id)
                     .ToList();
                 var cell = new ScheduleEditorCellViewModel(
-                    EditCell, EditEntry, CopyCell, PasteCell, ContinueCell)
+                    EditCell, EditEntry, CopyCell, PasteCell, ContinueCell, RequestDeleteCell)
                 {
                     DayOfWeek = _day.DayOfWeek,
                     Date = _day.Date,
@@ -347,8 +370,11 @@ public partial class ScheduleEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
     }
 
-    partial void OnIsEditingChanged(bool value) =>
+    partial void OnIsEditingChanged(bool value)
+    {
         OnPropertyChanged(nameof(CanAddSecondSubgroup));
+        NotifyEditingEntryChanged();
+    }
 
     partial void OnTeacherAvailabilityMessageChanged(string? value) =>
         OnPropertyChanged(nameof(HasTeacherAvailabilityMessage));
@@ -372,8 +398,21 @@ public partial class ScheduleEditorViewModel : ObservableObject
         _ = LoadTeachersAsync(SelectedDiscipline?.Id);
     }
 
-    partial void OnIsEditorOpenChanged(bool value) =>
+    partial void OnIsEditorOpenChanged(bool value)
+    {
         OnPropertyChanged(nameof(CanAddSecondSubgroup));
+        NotifyEditingEntryChanged();
+    }
+
+    partial void OnHasExamAssistantsChanged(bool value) =>
+        OnPropertyChanged(nameof(ShowExamAssistantOptions));
+
+    private void NotifyEditingEntryChanged()
+    {
+        OnPropertyChanged(nameof(IsEditingLesson));
+        OnPropertyChanged(nameof(CanAssignReplacement));
+        OnPropertyChanged(nameof(HasReplacement));
+    }
 
     partial void OnGeneratorGroupChanged(GroupDto? value) =>
         OnPropertyChanged(nameof(GeneratorSemester));
@@ -423,14 +462,64 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
         ExamDialogGroupId = groupId;
         var group = Groups.FirstOrDefault(g => g.Id == groupId);
-        var groupNumber = group?.NumberGroup
-                          ?? GroupColumns.FirstOrDefault(c => c.GroupId == groupId)?.NumberGroup
-                          ?? groupId.ToString();
+        _examDialogGroupNumber = group?.NumberGroup
+                                 ?? GroupColumns.FirstOrDefault(c => c.GroupId == groupId)?.NumberGroup
+                                 ?? groupId.ToString();
         var preferredCabinetId = SelectedExamCabinet?.Id ?? SelectedCabinet?.Id;
         SelectedExamCabinet = Cabinets.FirstOrDefault(c => c.Id == preferredCabinetId)
                               ?? Cabinets.FirstOrDefault();
-        ExamDialogSummary = $"Группа {groupNumber} · {DateHeader} · 7 уроков (ЭКЗАМЕН)";
+
+        ExamDisciplines = new ObservableCollection<DisciplineDto>(_allDisciplines);
+        ExamTeachers = new ObservableCollection<TeacherDto>(Teachers);
+        SelectedExamDiscipline = SelectedDiscipline is not null &&
+                                 ExamDisciplines.Any(d => d.Id == SelectedDiscipline.Id)
+            ? ExamDisciplines.First(d => d.Id == SelectedDiscipline.Id)
+            : ExamDisciplines.FirstOrDefault();
+        SelectedExamTeacher = SelectedTeacher is not null &&
+                              ExamTeachers.Any(t => t.Id == SelectedTeacher.Id)
+            ? ExamTeachers.First(t => t.Id == SelectedTeacher.Id)
+            : ExamTeachers.FirstOrDefault();
+        HasExamAssistants = false;
+        RebuildExamAssistantOptions();
+        RefreshExamDialogSummary();
+        SetError(null);
+        SetConflict(null);
         IsExamDialogOpen = true;
+    }
+
+    private void RebuildExamAssistantOptions()
+    {
+        var selectedIds = ExamAssistantOptions
+            .Where(o => o.IsSelected && o.Teacher.Id != SelectedExamTeacher?.Id)
+            .Select(o => o.Teacher.Id)
+            .ToHashSet();
+        ExamAssistantOptions = new ObservableCollection<ExamAssistantOptionViewModel>(
+            ExamTeachers
+                .Where(t => t.Id != SelectedExamTeacher?.Id)
+                .Select(t => new ExamAssistantOptionViewModel(t)
+                {
+                    IsSelected = selectedIds.Contains(t.Id)
+                }));
+        OnPropertyChanged(nameof(ShowExamAssistantOptions));
+    }
+
+    private void RefreshExamDialogSummary()
+    {
+        var summary = $"Группа {_examDialogGroupNumber} · {DateHeader} · 7 уроков (ЭКЗАМЕН)";
+        if (SelectedExamDiscipline is not null)
+            summary += $" · {SelectedExamDiscipline.NameDiscipline}";
+        if (SelectedExamTeacher is not null)
+            summary += $" · {SelectedExamTeacher.FullName}";
+        ExamDialogSummary = summary;
+    }
+
+    partial void OnSelectedExamDisciplineChanged(DisciplineDto? value) =>
+        RefreshExamDialogSummary();
+
+    partial void OnSelectedExamTeacherChanged(TeacherDto? value)
+    {
+        RebuildExamAssistantOptions();
+        RefreshExamDialogSummary();
     }
 
     [RelayCommand]
@@ -452,17 +541,52 @@ public partial class ScheduleEditorViewModel : ObservableObject
             return;
         }
 
+        if (SelectedExamDiscipline is null)
+        {
+            SetError("Для экзамена выберите дисциплину.");
+            return;
+        }
+
+        if (SelectedExamTeacher is null)
+        {
+            SetError("Для экзамена выберите преподавателя.");
+            return;
+        }
+
+        List<int> assistantIds;
+        if (HasExamAssistants)
+        {
+            assistantIds = ExamAssistantOptions
+                .Where(o => o.IsSelected && o.Teacher.Id != SelectedExamTeacher.Id)
+                .Select(o => o.Teacher.Id)
+                .ToList();
+            if (assistantIds.Count == 0)
+            {
+                SetError("Отметьте хотя бы одного ассистента экзамена или снимите галочку.");
+                return;
+            }
+        }
+        else
+        {
+            assistantIds = new List<int>();
+        }
+
         var groupId = ExamDialogGroupId;
         var cabinetId = SelectedExamCabinet.Id;
+        var disciplineId = SelectedExamDiscipline.Id;
+        var teacherId = SelectedExamTeacher.Id;
         IsExamDialogOpen = false;
-        await PlaceSpecialAsync(groupId, "Exam", null, cabinetId);
+        await PlaceSpecialAsync(groupId, "Exam", null, cabinetId, disciplineId, teacherId, assistantIds);
     }
 
     private async Task PlaceSpecialAsync(
         int groupId,
         string kind,
         string? practiceType,
-        int? cabinetId)
+        int? cabinetId,
+        int? disciplineId = null,
+        int? teacherId = null,
+        List<int>? assistantIds = null)
     {
         if (IsSaving)
             return;
@@ -475,6 +599,9 @@ public partial class ScheduleEditorViewModel : ObservableObject
             Kind = kind,
             PracticeType = practiceType,
             CabinetId = cabinetId,
+            DisciplineId = disciplineId,
+            TeacherId = teacherId,
+            AssistantIds = assistantIds,
             SemesterNumber = ResolveSemesterForGroup(groupId)
         };
 
@@ -568,6 +695,8 @@ public partial class ScheduleEditorViewModel : ObservableObject
     {
         _editingEntryId = entry?.Id;
         _editingEntrySemester = entry?.SemesterNumber;
+        _editingEntry = entry;
+        IsReplacementDialogOpen = false;
         _selectedCell = cell;
         SelectedGroup = Groups.FirstOrDefault(g => g.Id == cell.GroupId)
                         ?? new GroupDto { Id = cell.GroupId, NumberGroup = cell.GroupNumber };
@@ -638,6 +767,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         SetStatus(null);
         TeacherAvailabilityMessage = null;
         IsEditorOpen = true;
+        NotifyEditingEntryChanged();
 
         _ = LoadRemainingAsync();
     }
@@ -853,9 +983,130 @@ public partial class ScheduleEditorViewModel : ObservableObject
         IsEditorOpen = false;
         _editingEntryId = null;
         _editingEntrySemester = null;
+        _editingEntry = null;
+        IsReplacementDialogOpen = false;
+        OnPropertyChanged(nameof(IsEditingLesson));
+        OnPropertyChanged(nameof(CanAssignReplacement));
+        OnPropertyChanged(nameof(HasReplacement));
         SetError(null);
         SetConflict(null);
         TeacherAvailabilityMessage = null;
+    }
+
+    // --- M18: замена преподавателя ---
+
+    [RelayCommand]
+    private void OpenReplacementDialog()
+    {
+        if (!CanAssignReplacement || _editingEntry is null)
+            return;
+
+        var originalTeacherId = _editingEntry.TeacherId;
+        var candidates = Teachers.Where(t => t.Id != originalTeacherId).ToList();
+        ReplacementCandidates = new ObservableCollection<TeacherDto>(candidates);
+        SelectedReplacementTeacher = candidates.FirstOrDefault(t =>
+                                        t.Id == _editingEntry.ReplacementTeacherId)
+                                    ?? candidates.FirstOrDefault();
+        SetError(null);
+        SetConflict(null);
+        IsReplacementDialogOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelReplacementDialog()
+    {
+        IsReplacementDialogOpen = false;
+        SetError(null);
+    }
+
+    [RelayCommand]
+    private async Task ConfirmReplacementAsync()
+    {
+        if (_editingEntry is null || !IsEditingLesson)
+            return;
+
+        var entry = _editingEntry;
+        if (SelectedReplacementTeacher is null)
+        {
+            SetError("Выберите заменяющего преподавателя.");
+            return;
+        }
+
+        if (SelectedReplacementTeacher.Id == entry.TeacherId)
+        {
+            SetError("Нельзя заменить преподавателя им же.");
+            return;
+        }
+
+        IsSaving = true;
+        SetError(null);
+        SetConflict(null);
+        SetStatus(null);
+
+        try
+        {
+            var result = await _api.SetScheduleReplacementAsync(entry.Id, SelectedReplacementTeacher.Id);
+            if (!result.Success)
+            {
+                SetError(result.Error ?? "Не удалось назначить замену.");
+                return;
+            }
+
+            IsReplacementDialogOpen = false;
+            IsEditorOpen = false;
+            _editingEntry = null;
+            _editingEntryId = null;
+            _editingEntrySemester = null;
+            await LoadDayAsync();
+            SetStatus("Замена назначена.");
+        }
+        catch
+        {
+            SetError("Не удалось назначить замену. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveReplacementAsync()
+    {
+        if (!HasReplacement || _editingEntry is null)
+            return;
+
+        var entry = _editingEntry;
+        IsSaving = true;
+        SetError(null);
+        SetConflict(null);
+        SetStatus(null);
+
+        try
+        {
+            var result = await _api.RemoveScheduleReplacementAsync(entry.Id);
+            if (!result.Success)
+            {
+                SetError(result.Error ?? "Не удалось снять замену.");
+                return;
+            }
+
+            IsReplacementDialogOpen = false;
+            IsEditorOpen = false;
+            _editingEntry = null;
+            _editingEntryId = null;
+            _editingEntrySemester = null;
+            await LoadDayAsync();
+            SetStatus("Замена снята.");
+        }
+        catch
+        {
+            SetError("Не удалось снять замену. Проверьте подключение к API.");
+        }
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
     // --- Удаление урока ---
@@ -866,6 +1117,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
         if (!IsEditing || !_editingEntryId.HasValue)
             return;
 
+        _deletingEntryId = _editingEntryId;
         var discipline = SelectedDiscipline?.NameDiscipline;
         DeleteSummary = string.IsNullOrWhiteSpace(discipline)
             ? $"Удалить урок: {EditorSubtitle}?"
@@ -876,16 +1128,34 @@ public partial class ScheduleEditorViewModel : ObservableObject
         SetConflict(null);
     }
 
+    /// <summary>ПКМ по уроку в сетке: удаление без открытия панели редактирования.</summary>
+    internal void RequestDeleteCell(ScheduleEditorCellViewModel cell)
+    {
+        if (!cell.CanDelete || cell.Entry is null)
+            return;
+
+        _deletingEntryId = cell.Entry.Id;
+        var discipline = cell.Entry.Discipline;
+        var where = $"{LessonLabel(cell.Lesson.Number)}, группа {cell.GroupNumber}";
+        DeleteSummary = string.IsNullOrWhiteSpace(discipline)
+            ? $"Удалить урок: {where}?"
+            : $"Удалить «{discipline}»: {where}?";
+
+        IsDeleteConfirmOpen = true;
+        SetError(null);
+        SetConflict(null);
+    }
+
     [RelayCommand]
     private async Task ConfirmDeleteLessonAsync()
     {
-        if (!_editingEntryId.HasValue)
+        if (!_deletingEntryId.HasValue)
         {
             IsDeleteConfirmOpen = false;
             return;
         }
 
-        var entryId = _editingEntryId.Value;
+        var entryId = _deletingEntryId.Value;
         IsSaving = true;
         try
         {
@@ -893,21 +1163,33 @@ public partial class ScheduleEditorViewModel : ObservableObject
             if (!result.Success)
             {
                 IsDeleteConfirmOpen = false;
+                _deletingEntryId = null;
                 SetError(result.Error ?? "Не удалось удалить урок.");
                 return;
             }
 
             IsDeleteConfirmOpen = false;
-            IsEditorOpen = false;
-            _editingEntryId = null;
-            _editingEntrySemester = null;
-            _selectedCell = null;
+            _deletingEntryId = null;
+            if (_editingEntryId == entryId)
+            {
+                IsEditorOpen = false;
+                _editingEntryId = null;
+                _editingEntrySemester = null;
+                _editingEntry = null;
+                IsReplacementDialogOpen = false;
+                _selectedCell = null;
+                OnPropertyChanged(nameof(IsEditingLesson));
+                OnPropertyChanged(nameof(CanAssignReplacement));
+                OnPropertyChanged(nameof(HasReplacement));
+            }
+
             await LoadDayAsync();
             SetStatus("Урок удалён.");
         }
         catch
         {
             IsDeleteConfirmOpen = false;
+            _deletingEntryId = null;
             SetError("Не удалось удалить урок. Проверьте подключение к API.");
         }
         finally
@@ -920,6 +1202,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
     private void CancelDeleteLesson()
     {
         IsDeleteConfirmOpen = false;
+        _deletingEntryId = null;
         SetError(null);
         SetConflict(null);
     }
@@ -1825,12 +2108,14 @@ public sealed class ScheduleEditorCellViewModel
         Action<ScheduleEditorCellViewModel, ScheduleEntryDto> selectEntry,
         Action<ScheduleEditorCellViewModel> copy,
         Action<ScheduleEditorCellViewModel> paste,
-        Action<ScheduleEditorCellViewModel> continueLesson)
+        Action<ScheduleEditorCellViewModel> continueLesson,
+        Action<ScheduleEditorCellViewModel> requestDelete)
     {
         SelectCommand = new RelayCommand(() => select(this));
         CopyCommand = new RelayCommand(() => copy(this));
         PasteCommand = new RelayCommand(() => paste(this));
         ContinueCommand = new RelayCommand(() => continueLesson(this));
+        DeleteCommand = new RelayCommand(() => requestDelete(this), () => CanDelete);
         _selectEntry = selectEntry;
     }
 
@@ -1847,6 +2132,11 @@ public sealed class ScheduleEditorCellViewModel
     public IRelayCommand CopyCommand { get; }
     public IRelayCommand PasteCommand { get; }
     public IRelayCommand ContinueCommand { get; }
+    public IRelayCommand DeleteCommand { get; }
+
+    /// <summary>Удалить из ПКМ можно только одиночный обычный урок из расписания.</summary>
+    public bool CanDelete => HasEntry && Entries.Count == 1 &&
+                             Entry is { IsSpecial: false, Id: > 0 };
 
     public IReadOnlyList<ScheduleEditorEntryViewModel> EntryLines { get; private set; } =
         Array.Empty<ScheduleEditorEntryViewModel>();
@@ -1860,18 +2150,29 @@ public sealed class ScheduleEditorCellViewModel
 
     public bool HasEntry => Entries.Count > 0;
     public bool HasMultipleEntries => Entries.Count > 1;
+    public bool IsReplacement => Entry?.IsReplacement == true;
     public string Discipline => Entry?.Discipline ?? string.Empty;
     public string Teacher => Entry?.Teacher ?? string.Empty;
     public string CabinetLabel => Entry?.CabinetLabel ?? string.Empty;
-    public string Background => HasEntry ? "#F4FAF8" : "#FFFFFF";
-    public string BorderBrush => HasEntry ? "#CFE6DF" : "#E2ECE9";
+    public string Background => HasEntry
+        ? IsReplacement ? "#FFF3E6" : "#F4FAF8"
+        : "#FFFFFF";
+    public string BorderBrush => HasEntry
+        ? IsReplacement ? "#D98032" : "#CFE6DF"
+        : "#E2ECE9";
     public string EmptyText => "+";
-    public string Tooltip => HasEntry ? "Изменить урок · правый клик — копировать" : "Добавить урок";
+    public string Tooltip => HasEntry
+        ? IsReplacement
+            ? "Изменено (замена) · правый клик — копировать или удалить"
+            : "Изменить урок · правый клик — копировать или удалить"
+        : "Добавить урок";
 }
 
 /// <summary>Строка урока внутри ячейки: для подгрупп показываем обе параллельные пары.</summary>
 public sealed class ScheduleEditorEntryViewModel
 {
+    public const string ReplacementColor = "#D98032";
+
     public ScheduleEditorEntryViewModel(ScheduleEntryDto entry, IRelayCommand selectCommand)
     {
         Entry = entry;
@@ -1881,7 +2182,24 @@ public sealed class ScheduleEditorEntryViewModel
     public ScheduleEntryDto Entry { get; }
     public IRelayCommand SelectCommand { get; }
     public string Discipline => Entry.DisciplineWithSubgroup;
-    public string Teacher => Entry.Teacher;
+    public string Teacher => Entry.DisplayTeacher;
+    public bool IsReplacement => Entry.IsReplacement;
+    public string TeacherBrush => Entry.IsReplacement ? ReplacementColor : "#6B7B78";
+    public string AssistantLine => Entry.AssistantLine;
+    public bool HasAssistants => Entry.Assistants.Count > 0;
     public string CabinetLabel => Entry.CabinetLabel;
     public bool HasSubgroup => Entry.HasSubgroup;
+}
+
+/// <summary>Вариант ассистента экзамена с флажком выбора (M18).</summary>
+public sealed partial class ExamAssistantOptionViewModel : ObservableObject
+{
+    public ExamAssistantOptionViewModel(TeacherDto teacher)
+    {
+        Teacher = teacher;
+    }
+
+    public TeacherDto Teacher { get; }
+    public string FullName => Teacher.FullName;
+    [ObservableProperty] private bool _isSelected;
 }

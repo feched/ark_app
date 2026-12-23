@@ -60,6 +60,7 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Group)
             .Include(e => e.Subgroup)
             .Include(e => e.Teacher)
+            .Include(e => e.ReplacementTeacher)
             .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
             .Include(e => e.Discipline)
             .Where(e => e.GroupId == groupId &&
@@ -75,6 +76,9 @@ public class ScheduleController : ControllerBase
             .Include(s => s.Lesson)
             .Include(s => s.Group).ThenInclude(g => g!.Corpus)
             .Include(s => s.Cabinet).ThenInclude(c => c!.Corpus)
+            .Include(s => s.Teacher)
+            .Include(s => s.Discipline)
+            .Include(s => s.Assistants).ThenInclude(a => a.Teacher)
             .Where(s => s.GroupId == groupId &&
                         s.Date >= weekStart &&
                         s.Date <= weekEnd &&
@@ -182,6 +186,7 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Group)
             .Include(e => e.Subgroup)
             .Include(e => e.Teacher)
+            .Include(e => e.ReplacementTeacher)
             .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
             .Include(e => e.Discipline)
             .Where(e => groupIds.Contains(e.GroupId) &&
@@ -196,6 +201,9 @@ public class ScheduleController : ControllerBase
             .Include(s => s.Lesson)
             .Include(s => s.Group)
             .Include(s => s.Cabinet).ThenInclude(c => c!.Corpus)
+            .Include(s => s.Teacher)
+            .Include(s => s.Discipline)
+            .Include(s => s.Assistants).ThenInclude(a => a.Teacher)
             .Where(s => groupIds.Contains(s.GroupId) &&
                         s.Date == day &&
                         (!semester.HasValue || s.SemesterNumber == semester.Value))
@@ -416,10 +424,19 @@ public class ScheduleController : ControllerBase
             .Where(e => e.Date >= weekStart && e.Date <= weekEnd)
             .ToListAsync();
 
+        // M18: если урок ведёт заменяющий, основной преподаватель в это время
+        // свободен, а занят заменяющий.
+        foreach (var entry in existing.Where(e => e.ReplacementTeacherId.HasValue))
+        {
+            entry.TeacherId = entry.ReplacementTeacherId!.Value;
+            entry.ReplacementTeacherId = null;
+        }
+
         // Особые события (практика/экзамен) тоже занимают слоты группы
         // и аудитории экзамена, поэтому генератор должен их учитывать.
         var specialExisting = await _db.ScheduleSpecialEntries
             .AsNoTracking()
+            .Include(s => s.Assistants)
             .Where(s => s.Date >= weekStart && s.Date <= weekEnd)
             .ToListAsync();
         existing.AddRange(specialExisting.Select(s => new ScheduleEntry
@@ -488,6 +505,38 @@ public class ScheduleController : ControllerBase
             .Select(l => new ScheduleSlot(l.Id, ParseLessonNumber(l.NumberLesson)))
             .Where(s => s.LessonNumber is >= 1 and <= ScheduleGeneratorService.MaxLessonNumber)
             .ToList();
+
+        // M18: преподаватель и ассистенты экзамена не должны получать уроки
+        // в день экзамена — занимаем их на все слоты этого дня.
+        var syntheticIndex = 0;
+        foreach (var special in specialExisting.Where(s =>
+                     (ScheduleSpecialRules.NormalizeKind(s.Kind) ?? s.Kind) == ScheduleSpecialRules.ExamKind))
+        {
+            var staffIds = new List<int>();
+            if (special.TeacherId.HasValue)
+                staffIds.Add(special.TeacherId.Value);
+            staffIds.AddRange(special.Assistants.Select(a => a.TeacherId));
+
+            foreach (var staffId in staffIds.Distinct())
+            {
+                foreach (var slot in slots)
+                {
+                    syntheticIndex++;
+                    existing.Add(new ScheduleEntry
+                    {
+                        Id = -100000 - syntheticIndex,
+                        Date = special.Date,
+                        DayOfWeek = special.DayOfWeek,
+                        LessonId = slot.LessonId,
+                        GroupId = -1,
+                        TeacherId = staffId,
+                        CabinetId = 0,
+                        DisciplineId = -1,
+                        SemesterNumber = special.SemesterNumber
+                    });
+                }
+            }
+        }
 
         var teacherIds = await _db.Users
             .AsNoTracking()
@@ -662,7 +711,9 @@ public class ScheduleController : ControllerBase
 
         foreach (var lesson in request.Lessons)
         {
-            var error = await ValidateRequestAsync(lesson);
+            // Участие преподавателя в экзамене в этот день проверяет
+            // FindDraftConflictsResponseAsync — оно возвращает конфликт type "teacher".
+            var error = await ValidateRequestAsync(lesson, checkExamParticipation: false);
             if (error is not null)
                 return BadRequest(new { message = error });
         }
@@ -801,6 +852,7 @@ public class ScheduleController : ControllerBase
         entry.GroupId = request.GroupId;
         entry.SubgroupId = request.SubgroupId;
         entry.TeacherId = request.TeacherId;
+        entry.ReplacementTeacherId = null;
         entry.CabinetId = request.CabinetId;
         entry.DisciplineId = request.DisciplineId;
         entry.SemesterNumber = request.SemesterNumber;
@@ -842,6 +894,97 @@ public class ScheduleController : ControllerBase
         return NoContent();
     }
 
+    // --- Замены преподавателей (M18) ---
+
+    /// <summary>
+    /// Назначает заменяющего преподавателя на урок. Основной преподаватель
+    /// остаётся в записи, замена учитывается при проверке занятости и в
+    /// расписании преподавателя-заменяющего.
+    /// </summary>
+    [Authorize(Roles = "Methodologist,Admin")]
+    [HttpPut("{id:int}/replacement")]
+    public async Task<IActionResult> SetReplacement(
+        int id,
+        [FromBody] ScheduleReplacementRequest request)
+    {
+        var entry = await _db.ScheduleEntries.FirstOrDefaultAsync(e => e.Id == id);
+        if (entry is null)
+            return NotFound(new { message = "Урок не найден" });
+
+        if (request is null || request.TeacherId <= 0)
+            return BadRequest(new { message = "Не указан заменяющий преподаватель" });
+
+        if (request.TeacherId == entry.TeacherId)
+            return BadRequest(new { message = "Нельзя заменить преподавателя им же" });
+
+        var replacement = await _db.Users
+            .AsNoTracking()
+            .Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Id == request.TeacherId);
+        if (replacement is null || replacement.Role?.NameRole != "Teacher")
+            return BadRequest(new { message = "Заменяющий преподаватель не найден" });
+
+        // Заменяющий уже занят в этом слоте (ведёт другой урок или заменяет
+        // кого-то ещё). Урок, где он указан основным, но заменён другим,
+        // преподавателя не занимает.
+        var busyInSlot = await _db.ScheduleEntries
+            .AsNoTracking()
+            .AnyAsync(e => e.Id != id &&
+                           e.Date == entry.Date &&
+                           e.LessonId == entry.LessonId &&
+                           ((e.TeacherId == request.TeacherId && e.ReplacementTeacherId == null) ||
+                            e.ReplacementTeacherId == request.TeacherId));
+        if (busyInSlot)
+        {
+            return Conflict(new ScheduleConflictResponse
+            {
+                Message = "Конфликт расписания",
+                Conflicts = new List<ScheduleConflictDto>
+                {
+                    new()
+                    {
+                        Type = "teacher",
+                        EntryId = id,
+                        Message = "Преподаватель уже занят в это время"
+                    }
+                }
+            });
+        }
+
+        var participatesInExam = await _db.ScheduleSpecialEntries
+            .AsNoTracking()
+            .AnyAsync(s => s.Date == entry.Date &&
+                           (s.TeacherId == request.TeacherId ||
+                            s.Assistants.Any(a => a.TeacherId == request.TeacherId)));
+        if (participatesInExam)
+            return BadRequest(new { message = "Преподаватель участвует в экзамене в этот день" });
+
+        entry.ReplacementTeacherId = request.TeacherId;
+        entry.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        return Ok(new { id = entry.Id, replacementTeacherId = request.TeacherId });
+    }
+
+    /// <summary>Снимает замену с урока: урок снова ведёт основной преподаватель.</summary>
+    [Authorize(Roles = "Methodologist,Admin")]
+    [HttpDelete("{id:int}/replacement")]
+    public async Task<IActionResult> RemoveReplacement(int id)
+    {
+        var entry = await _db.ScheduleEntries.FirstOrDefaultAsync(e => e.Id == id);
+        if (entry is null)
+            return NotFound(new { message = "Урок не найден" });
+
+        if (entry.ReplacementTeacherId.HasValue)
+        {
+            entry.ReplacementTeacherId = null;
+            entry.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+        }
+
+        return NoContent();
+    }
+
     // --- Особые события: практика (УП/ПП/ППД) и экзамен ---
 
     /// <summary>
@@ -877,6 +1020,9 @@ public class ScheduleController : ControllerBase
         }
 
         int? cabinetId = null;
+        int? examDisciplineId = null;
+        int? examTeacherId = null;
+        var assistantIds = new List<int>();
         if (kind == ScheduleSpecialRules.ExamKind)
         {
             if (!request.CabinetId.HasValue)
@@ -889,6 +1035,68 @@ public class ScheduleController : ControllerBase
                 return BadRequest(new { message = "Кабинет не найден" });
 
             cabinetId = cabinet.Id;
+
+            // M18: у экзамена обязательны дисциплина и преподаватель,
+            // ассистенты — по желанию.
+            if (!request.DisciplineId.HasValue)
+                return BadRequest(new { message = "Для экзамена выберите дисциплину" });
+            var disciplineExists = await _db.Disciplines.AsNoTracking()
+                .AnyAsync(d => d.Id == request.DisciplineId.Value);
+            if (!disciplineExists)
+                return BadRequest(new { message = "Дисциплина экзамена не найдена" });
+            examDisciplineId = request.DisciplineId.Value;
+
+            if (!request.TeacherId.HasValue)
+                return BadRequest(new { message = "Для экзамена выберите преподавателя" });
+            var examTeacher = await _db.Users.AsNoTracking()
+                .Include(u => u.Role)
+                .FirstOrDefaultAsync(u => u.Id == request.TeacherId.Value);
+            if (examTeacher is null || examTeacher.Role?.NameRole != "Teacher")
+                return BadRequest(new { message = "Преподаватель экзамена не найден" });
+            examTeacherId = examTeacher.Id;
+
+            assistantIds = (request.AssistantIds ?? new List<int>())
+                .Where(id => id != examTeacherId.Value)
+                .Distinct()
+                .ToList();
+            if (assistantIds.Count > 0)
+            {
+                var assistantCount = await _db.Users.AsNoTracking()
+                    .CountAsync(u => assistantIds.Contains(u.Id) &&
+                                     u.Role != null && u.Role.NameRole == "Teacher");
+                if (assistantCount != assistantIds.Count)
+                    return BadRequest(new { message = "Ассистентом экзамена может быть только преподаватель" });
+            }
+
+            // M18: людям, задействованным на экзамене, нельзя вести другие
+            // уроки в этот день.
+            var staffIds = new List<int> { examTeacherId.Value };
+            staffIds.AddRange(assistantIds);
+            var hasRegularLessons = await _db.ScheduleEntries.AsNoTracking()
+                .AnyAsync(e => e.Date == request.Date &&
+                               (staffIds.Contains(e.TeacherId) ||
+                                (e.ReplacementTeacherId != null &&
+                                 staffIds.Contains(e.ReplacementTeacherId.Value))));
+            if (hasRegularLessons)
+            {
+                return BadRequest(new
+                {
+                    message = "У преподавателя или ассистента экзамена уже есть уроки в этот день. " +
+                              "Освободите день для экзамена."
+                });
+            }
+
+            var hasOtherExam = await _db.ScheduleSpecialEntries.AsNoTracking()
+                .AnyAsync(s => s.Date == request.Date &&
+                               (staffIds.Contains(s.TeacherId ?? 0) ||
+                                s.Assistants.Any(a => staffIds.Contains(a.TeacherId))));
+            if (hasOtherExam)
+            {
+                return BadRequest(new
+                {
+                    message = "Преподаватель или ассистент экзамена уже участвует в экзамене в этот день"
+                });
+            }
         }
 
         var semester = request.SemesterNumber ?? MinSemester;
@@ -933,36 +1141,17 @@ public class ScheduleController : ControllerBase
                 .ToListAsync())
             .ToHashSet();
 
-        var occupiedByCabinet = new HashSet<int>();
-        if (cabinetId.HasValue)
-        {
-            occupiedByCabinet = (await _db.ScheduleEntries
-                    .AsNoTracking()
-                    .Where(e => e.CabinetId == cabinetId.Value &&
-                                e.Date == request.Date &&
-                                targetLessonIds.Contains(e.LessonId))
-                    .Select(e => e.LessonId)
-                    .Distinct()
-                    .ToListAsync())
-                .Concat(await _db.ScheduleSpecialEntries
-                    .AsNoTracking()
-                    .Where(s => s.CabinetId == cabinetId.Value &&
-                                s.Date == request.Date &&
-                                targetLessonIds.Contains(s.LessonId))
-                    .Select(s => s.LessonId)
-                    .Distinct()
-                    .ToListAsync())
-                .ToHashSet();
-        }
-
+        // M18: для экзамена занятость выбранной аудитории на других уроках
+        // не должна мешать размещению: экзамен ставится на все свободные
+        // у группы уроки 1–7. Учитываем только занятость самой группы.
         var dayOfWeek = ToIsoDayOfWeek(request.Date);
         var newEntries = new List<ScheduleSpecialEntry>();
         foreach (var lesson in targetLessons)
         {
-            if (occupiedByGroup.Contains(lesson.Id) || occupiedByCabinet.Contains(lesson.Id))
+            if (occupiedByGroup.Contains(lesson.Id))
                 continue;
 
-            newEntries.Add(new ScheduleSpecialEntry
+            var specialEntry = new ScheduleSpecialEntry
             {
                 Date = request.Date,
                 DayOfWeek = dayOfWeek,
@@ -971,15 +1160,26 @@ public class ScheduleController : ControllerBase
                 Kind = kind,
                 PracticeType = practiceType,
                 CabinetId = cabinetId,
+                DisciplineId = examDisciplineId,
+                TeacherId = examTeacherId,
                 SemesterNumber = semester,
                 CreatedAt = DateTime.UtcNow
-            });
+            };
+            foreach (var assistantId in assistantIds)
+            {
+                specialEntry.Assistants.Add(new ScheduleSpecialAssistant
+                {
+                    TeacherId = assistantId
+                });
+            }
+
+            newEntries.Add(specialEntry);
         }
 
         if (newEntries.Count == 0)
         {
             var reason = kind == ScheduleSpecialRules.ExamKind
-                ? "Нет свободных уроков или выбранная аудитория занята на всех уроках экзамена"
+                ? "Нет свободных уроков для размещения экзамена"
                 : "Нет свободных уроков для размещения практики";
             return BadRequest(new { message = $"{reason}." });
         }
@@ -1055,7 +1255,9 @@ public class ScheduleController : ControllerBase
 
     // --- Вспомогательные методы ---
 
-    private async Task<string?> ValidateRequestAsync(ScheduleEntryRequest request)
+    private async Task<string?> ValidateRequestAsync(
+        ScheduleEntryRequest request,
+        bool checkExamParticipation = true)
     {
         if (request.Date == default)
             return "Не указана дата урока";
@@ -1078,6 +1280,18 @@ public class ScheduleController : ControllerBase
             .FirstOrDefaultAsync(u => u.Id == request.TeacherId);
         if (teacher is null)
             return "Преподаватель не найден";
+
+        // M18: преподавателю и ассистенту экзамена запрещены уроки в день экзамена.
+        if (checkExamParticipation)
+        {
+            var participatesInExam = await _db.ScheduleSpecialEntries
+                .AsNoTracking()
+                .AnyAsync(s => s.Date == request.Date &&
+                               (s.TeacherId == request.TeacherId ||
+                                s.Assistants.Any(a => a.TeacherId == request.TeacherId)));
+            if (participatesInExam)
+                return "Преподаватель участвует в экзамене в этот день";
+        }
 
         var cabinet = await _db.Cabinets.AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == request.CabinetId);
@@ -1386,6 +1600,7 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Group)
             .Include(e => e.Subgroup)
             .Include(e => e.Teacher)
+            .Include(e => e.ReplacementTeacher)
             .Include(e => e.Cabinet)
             .Where(e => dates.Contains(e.Date))
             .ToListAsync();
@@ -1394,6 +1609,8 @@ public class ScheduleController : ControllerBase
             .AsNoTracking()
             .Include(s => s.Group)
             .Include(s => s.Cabinet)
+            .Include(s => s.Teacher)
+            .Include(s => s.Assistants).ThenInclude(a => a.Teacher)
             .Where(s => dates.Contains(s.Date))
             .ToListAsync();
 
@@ -1431,11 +1648,15 @@ public class ScheduleController : ControllerBase
                 lesson.SubgroupId,
                 relevant);
 
+            var lessonSpecials = specialEntries
+                .Where(s => s.Date == lesson.Date)
+                .ToList();
             var specialConflicts = FindSpecialConflicts(
                 lesson.GroupId,
                 lesson.CabinetId,
-                specialEntries.Where(s => s.Date == lesson.Date &&
-                                          s.LessonId == lesson.LessonId));
+                lesson.TeacherId,
+                lessonSpecials.Where(s => s.LessonId == lesson.LessonId),
+                lessonSpecials);
 
             if (conflicts.Count > 0 || specialConflicts.Count > 0)
             {
@@ -1449,7 +1670,8 @@ public class ScheduleController : ControllerBase
 
                     var groupNumber = other.Group?.NumberGroup
                                       ?? groupNumbers.GetValueOrDefault(other.GroupId);
-                    var teacherName = FormatTeacherName(other.Teacher);
+                    var teacherName = FormatTeacherName(
+                        other.ReplacementTeacherId.HasValue ? other.ReplacementTeacher : other.Teacher);
                     if (string.IsNullOrWhiteSpace(teacherName))
                         teacherName = teacherNames.GetValueOrDefault(other.TeacherId);
                     var cabinetNumber = other.Cabinet?.NumCab
@@ -1527,6 +1749,7 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Group)
             .Include(e => e.Subgroup)
             .Include(e => e.Teacher)
+            .Include(e => e.ReplacementTeacher)
             .Include(e => e.Cabinet)
             .Where(e => e.Date == request.Date &&
                         e.LessonId == request.LessonId &&
@@ -1543,14 +1766,22 @@ public class ScheduleController : ControllerBase
             request.SubgroupId,
             existing);
 
-        var specialEntries = await _db.ScheduleSpecialEntries
+        // M18: для преподавателя важны все особые события дня (в день
+        // экзамена ему запрещены любые уроки), для группы и кабинета — слот.
+        var daySpecials = await _db.ScheduleSpecialEntries
             .AsNoTracking()
             .Include(s => s.Group)
             .Include(s => s.Cabinet)
-            .Where(s => s.Date == request.Date && s.LessonId == request.LessonId)
+            .Include(s => s.Teacher)
+            .Include(s => s.Assistants).ThenInclude(a => a.Teacher)
+            .Where(s => s.Date == request.Date)
             .ToListAsync();
         var specialConflicts = FindSpecialConflicts(
-            request.GroupId, request.CabinetId, specialEntries);
+            request.GroupId,
+            request.CabinetId,
+            request.TeacherId,
+            daySpecials.Where(s => s.LessonId == request.LessonId),
+            daySpecials);
 
         if (conflicts.Count == 0 && specialConflicts.Count == 0)
             return null;
@@ -1560,12 +1791,15 @@ public class ScheduleController : ControllerBase
         var details = conflicts.Select(c =>
         {
             var other = entriesById[c.EntryId];
+            var actualTeacher = other.ReplacementTeacherId.HasValue
+                ? other.ReplacementTeacher
+                : other.Teacher;
             var message = c.Type switch
             {
                 ScheduleConflictType.Group =>
                     $"Группа {other.Group?.NumberGroup} уже занята в это время",
                 ScheduleConflictType.Teacher =>
-                    $"Преподаватель {FormatTeacherName(other.Teacher)} уже занят в это время",
+                    $"Преподаватель {FormatTeacherName(actualTeacher)} уже занят в это время",
                 ScheduleConflictType.Cabinet =>
                     $"Кабинет {other.Cabinet?.NumCab} уже занят в это время",
                 _ => "Конфликт расписания"
@@ -1589,15 +1823,19 @@ public class ScheduleController : ControllerBase
 
     /// <summary>
     /// Проверяет, не занят ли слот группы или аудитория особым событием
-    /// (практикой/экзаменом). Особые события занимают слот независимо от семестра.
+    /// (практикой/экзаменом). Особые события занимают слот независимо от
+    /// семестра. Преподавателю запрещены любые уроки в день экзамена, где он
+    /// преподаватель или ассистент (M18).
     /// </summary>
     private static List<ScheduleConflictDto> FindSpecialConflicts(
         int groupId,
         int cabinetId,
-        IEnumerable<ScheduleSpecialEntry> specialEntries)
+        int teacherId,
+        IEnumerable<ScheduleSpecialEntry> slotSpecials,
+        IEnumerable<ScheduleSpecialEntry> daySpecials)
     {
         var conflicts = new List<ScheduleConflictDto>();
-        foreach (var special in specialEntries)
+        foreach (var special in slotSpecials)
         {
             var label = ScheduleSpecialRules.SpecialLabel(
                 special.Kind, special.PracticeType);
@@ -1625,6 +1863,37 @@ public class ScheduleController : ControllerBase
             }
         }
 
+        if (teacherId != 0)
+        {
+            // Один экзамен занимает несколько слотов дня — сообщаем о нём один раз.
+            var addedExams = new HashSet<(int GroupId, int? DisciplineId, int? TeacherId)>();
+            foreach (var special in daySpecials)
+            {
+                var isTeacher = special.TeacherId == teacherId;
+                var assistant = isTeacher
+                    ? null
+                    : special.Assistants.FirstOrDefault(a => a.TeacherId == teacherId);
+                if (!isTeacher && assistant is null)
+                    continue;
+
+                if (!addedExams.Add((special.GroupId, special.DisciplineId, special.TeacherId)))
+                    continue;
+
+                var teacherName = isTeacher
+                    ? FormatTeacherName(special.Teacher)
+                    : FormatTeacherName(assistant?.Teacher);
+                if (string.IsNullOrWhiteSpace(teacherName))
+                    teacherName = "Преподавателя";
+
+                conflicts.Add(new ScheduleConflictDto
+                {
+                    Type = "teacher",
+                    EntryId = special.Id,
+                    Message = $"{teacherName}: преподаватель участвует в экзамене в этот день"
+                });
+            }
+        }
+
         return conflicts;
     }
 
@@ -1642,9 +1911,10 @@ public class ScheduleController : ControllerBase
             .Include(e => e.Group)
             .Include(e => e.Subgroup)
             .Include(e => e.Teacher)
+            .Include(e => e.ReplacementTeacher)
             .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
             .Include(e => e.Discipline)
-            .Where(e => e.TeacherId == teacher.Id &&
+            .Where(e => (e.TeacherId == teacher.Id || e.ReplacementTeacherId == teacher.Id) &&
                         e.Date >= weekStart &&
                         e.Date <= weekEnd &&
                         (!semester.HasValue || e.SemesterNumber == semester.Value))
@@ -1652,30 +1922,33 @@ public class ScheduleController : ControllerBase
             .ThenBy(e => e.Lesson!.NumberLesson)
             .ToListAsync();
 
-        // Особые события (практика/экзамен) не имеют преподавателя, но
-        // относятся к группам, с которыми работает преподаватель: показываем
-        // их в расписании как события группы, чтобы они не терялись.
+        // Особые события: преподаватель видит практику/экзамен групп, с
+        // которыми работает, а также экзамены, где он преподаватель или
+        // ассистент (M18).
         var teacherGroupIds = await _db.ScheduleEntries
             .AsNoTracking()
-            .Where(e => e.TeacherId == teacher.Id)
+            .Where(e => e.TeacherId == teacher.Id || e.ReplacementTeacherId == teacher.Id)
             .Select(e => e.GroupId)
             .Distinct()
             .ToListAsync();
 
-        var specialEntries = teacherGroupIds.Count == 0
-            ? new List<ScheduleSpecialEntry>()
-            : await _db.ScheduleSpecialEntries
-                .AsNoTracking()
-                .Include(s => s.Lesson)
-                .Include(s => s.Group)
-                .Include(s => s.Cabinet).ThenInclude(c => c!.Corpus)
-                .Where(s => teacherGroupIds.Contains(s.GroupId) &&
-                            s.Date >= weekStart &&
-                            s.Date <= weekEnd &&
-                            (!semester.HasValue || s.SemesterNumber == semester.Value))
-                .OrderBy(s => s.Date)
-                .ThenBy(s => s.Lesson!.NumberLesson)
-                .ToListAsync();
+        var specialEntries = await _db.ScheduleSpecialEntries
+            .AsNoTracking()
+            .Include(s => s.Lesson)
+            .Include(s => s.Group)
+            .Include(s => s.Cabinet).ThenInclude(c => c!.Corpus)
+            .Include(s => s.Teacher)
+            .Include(s => s.Discipline)
+            .Include(s => s.Assistants).ThenInclude(a => a.Teacher)
+            .Where(s => (teacherGroupIds.Contains(s.GroupId) ||
+                         s.TeacherId == teacher.Id ||
+                         s.Assistants.Any(a => a.TeacherId == teacher.Id)) &&
+                        s.Date >= weekStart &&
+                        s.Date <= weekEnd &&
+                        (!semester.HasValue || s.SemesterNumber == semester.Value))
+            .OrderBy(s => s.Date)
+            .ThenBy(s => s.Lesson!.NumberLesson)
+            .ToListAsync();
 
         var lessonEntities = entries
             .Select(e => e.Lesson!)
@@ -1690,6 +1963,7 @@ public class ScheduleController : ControllerBase
 
         var disciplines = entries
             .Select(e => e.Discipline?.NameDiscipline ?? string.Empty)
+            .Concat(specialEntries.Select(s => s.Discipline?.NameDiscipline ?? string.Empty))
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct()
             .OrderBy(name => name)
@@ -1767,7 +2041,11 @@ public class ScheduleController : ControllerBase
         SubgroupNumber = entry.Subgroup?.NumberSubgroup ?? string.Empty,
         CorpusName = entry.Cabinet?.Corpus?.NameCorpus ?? entry.Group?.Corpus?.NameCorpus ?? string.Empty,
         SemesterNumber = entry.SemesterNumber,
-        IsReplacement = false
+        IsReplacement = entry.ReplacementTeacherId.HasValue,
+        ReplacementTeacherId = entry.ReplacementTeacherId,
+        ReplacementTeacher = entry.ReplacementTeacherId.HasValue
+            ? FormatTeacherName(entry.ReplacementTeacher)
+            : string.Empty
     };
 
     private static ScheduleEntryDto MapSpecialEntry(ScheduleSpecialEntry entry)
@@ -1776,6 +2054,11 @@ public class ScheduleController : ControllerBase
         var practiceType = ScheduleSpecialRules.NormalizePracticeType(entry.PracticeType);
         var lessonNumber = ParseLessonNumber(entry.Lesson?.NumberLesson);
         var practiceTypeName = ScheduleSpecialRules.PracticeTypeName(practiceType);
+        var isExam = kind == ScheduleSpecialRules.ExamKind;
+        var specialLabel = ScheduleSpecialRules.SpecialLabel(kind, practiceType);
+        var assistants = isExam
+            ? entry.Assistants.OrderBy(a => a.Id).ToList()
+            : new List<ScheduleSpecialAssistant>();
 
         return new ScheduleEntryDto
         {
@@ -1786,10 +2069,12 @@ public class ScheduleController : ControllerBase
             LessonNumber = lessonNumber,
             TimeStart = entry.Lesson?.TimeStart.ToString("HH:mm", CultureInfo.InvariantCulture) ?? string.Empty,
             TimeEnd = entry.Lesson?.TimeEnd.ToString("HH:mm", CultureInfo.InvariantCulture) ?? string.Empty,
-            DisciplineId = 0,
-            Discipline = ScheduleSpecialRules.SpecialLabel(kind, practiceType),
-            TeacherId = 0,
-            Teacher = string.Empty,
+            DisciplineId = isExam ? entry.DisciplineId ?? 0 : 0,
+            Discipline = isExam
+                ? entry.Discipline?.NameDiscipline ?? specialLabel
+                : specialLabel,
+            TeacherId = isExam ? entry.TeacherId ?? 0 : 0,
+            Teacher = isExam ? FormatTeacherName(entry.Teacher) : string.Empty,
             CabinetId = entry.CabinetId ?? 0,
             Cabinet = entry.Cabinet?.NumCab ?? string.Empty,
             GroupId = entry.GroupId,
@@ -1805,7 +2090,12 @@ public class ScheduleController : ControllerBase
             PracticeType = practiceType ?? string.Empty,
             PracticeTypeName = practiceTypeName,
             Letter = ScheduleSpecialRules.LetterFor(kind, lessonNumber),
-            SpecialLabel = ScheduleSpecialRules.SpecialLabel(kind, practiceType)
+            SpecialLabel = specialLabel,
+            AssistantIds = assistants.Select(a => a.TeacherId).ToList(),
+            Assistants = assistants
+                .Select(a => FormatTeacherName(a.Teacher))
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .ToList()
         };
     }
 

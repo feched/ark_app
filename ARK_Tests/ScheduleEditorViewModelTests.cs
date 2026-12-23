@@ -286,7 +286,7 @@ public class ScheduleEditorViewModelTests
         var vm = NewViewModel(api);
         vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
 
-        var source = new ScheduleEditorCellViewModel(vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        var source = new ScheduleEditorCellViewModel(vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
         {
             DayOfWeek = 4,
             GroupId = 1,
@@ -301,7 +301,7 @@ public class ScheduleEditorViewModelTests
                 SemesterNumber = 2
             }
         };
-        var target = new ScheduleEditorCellViewModel(vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+        var target = new ScheduleEditorCellViewModel(vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
         {
             DayOfWeek = 4,
             GroupId = 1,
@@ -394,7 +394,7 @@ public class ScheduleEditorViewModelTests
         };
 
         var cell = new ScheduleEditorCellViewModel(
-            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
         {
             GroupId = 1,
             GroupNumber = "102",
@@ -486,7 +486,7 @@ public class ScheduleEditorViewModelTests
         vm.SelectedLesson = new ScheduleLessonDto { Id = 1, Number = 1 };
 
         var cell = new ScheduleEditorCellViewModel(
-            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
         {
             GroupId = 1,
             GroupNumber = "101",
@@ -522,7 +522,7 @@ public class ScheduleEditorViewModelTests
     {
         var vm = NewViewModel();
         var cell = new ScheduleEditorCellViewModel(
-            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
         {
             GroupId = 1,
             GroupNumber = "101",
@@ -611,7 +611,7 @@ public class ScheduleEditorViewModelTests
         };
 
         var cell = new ScheduleEditorCellViewModel(
-            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
         {
             GroupId = 8,
             GroupNumber = "202",
@@ -647,7 +647,7 @@ public class ScheduleEditorViewModelTests
         };
 
         var source = new ScheduleEditorCellViewModel(
-            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
         {
             GroupId = 1,
             GroupNumber = "102",
@@ -664,7 +664,7 @@ public class ScheduleEditorViewModelTests
             }
         };
         var target = new ScheduleEditorCellViewModel(
-            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
         {
             GroupId = 8,
             GroupNumber = "202",
@@ -820,6 +820,10 @@ public class ScheduleEditorViewModelTests
         Assert.Equal(7, vm.ExamDialogGroupId);
         Assert.NotNull(vm.SelectedExamCabinet);
         Assert.Contains("101", vm.ExamDialogSummary);
+        Assert.NotNull(vm.SelectedExamDiscipline);
+        Assert.NotNull(vm.SelectedExamTeacher);
+        Assert.Equal(2, vm.SelectedExamDiscipline!.Id);
+        Assert.Equal(4, vm.SelectedExamTeacher!.Id);
 
         vm.SelectedExamCabinet = new CabinetDto { Id = 9, NumCab = "202" };
         await vm.ConfirmExamCommand.ExecuteAsync(null);
@@ -830,6 +834,10 @@ public class ScheduleEditorViewModelTests
             request.GroupId == 7 &&
             request.Kind == "Exam" &&
             request.CabinetId == 9 &&
+            request.DisciplineId == 2 &&
+            request.TeacherId == 4 &&
+            request.AssistantIds != null &&
+            request.AssistantIds.Count == 0 &&
             request.PracticeType == null &&
             request.SemesterNumber == 3));
     }
@@ -859,7 +867,7 @@ public class ScheduleEditorViewModelTests
     {
         var vm = NewViewModel();
         var cell = new ScheduleEditorCellViewModel(
-            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell)
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
         {
             Lesson = new ScheduleLessonDto { Id = 11, Number = 3 }
         };
@@ -881,6 +889,337 @@ public class ScheduleEditorViewModelTests
         Assert.Contains("ПКМ", vm.StatusMessage);
     }
 
+    [Fact]
+    public async Task RequestDeleteCell_DeletesSingleLessonFromGridWithoutOpeningEditor()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.DeleteScheduleEntryAsync(77).Returns(ApiResult.Ok());
+        var vm = NewViewModel(api);
+
+        var entry = new ScheduleEntryDto { Id = 77, Discipline = "Математика", TeacherId = 4 };
+        var cell = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
+        {
+            GroupId = 1,
+            GroupNumber = "101",
+            Lesson = new ScheduleLessonDto { Id = 1, Number = 2 },
+            Entry = entry,
+            Entries = new[] { entry }
+        };
+
+        Assert.True(cell.CanDelete);
+        vm.RequestDeleteCell(cell);
+
+        Assert.True(vm.IsDeleteConfirmOpen);
+        Assert.False(vm.IsEditorOpen);
+        Assert.Contains("Математика", vm.DeleteSummary);
+        Assert.Contains("2 урок", vm.DeleteSummary);
+
+        await vm.ConfirmDeleteLessonCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsDeleteConfirmOpen);
+        await api.Received(1).DeleteScheduleEntryAsync(77);
+        Assert.Equal("Урок удалён.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void Cell_CanDelete_OnlyForSingleRegularEntry()
+    {
+        var vm = NewViewModel();
+        var special = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
+        {
+            Entries = new[]
+            {
+                new ScheduleEntryDto { Id = 1, IsSpecial = true, SpecialKind = "Exam", Letter = "Э", LessonNumber = 1 }
+            }
+        };
+        var multiple = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
+        {
+            Entries = new[]
+            {
+                new ScheduleEntryDto { Id = 2, Discipline = "Математика" },
+                new ScheduleEntryDto { Id = 3, Discipline = "Физика" }
+            }
+        };
+        var empty = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell);
+
+        Assert.False(special.CanDelete);
+        Assert.False(multiple.CanDelete);
+        Assert.False(empty.CanDelete);
+
+        // ПКМ по особому событию не открывает удаление урока.
+        vm.RequestDeleteCell(special);
+        Assert.False(vm.IsDeleteConfirmOpen);
+    }
+
+    [Fact]
+    public void Cell_Replacement_HighlightsOrangeAndShowsReplacementTeacher()
+    {
+        var vm = NewViewModel();
+        var entry = new ScheduleEntryDto
+        {
+            Id = 10,
+            Discipline = "Математика",
+            TeacherId = 1,
+            Teacher = "Иванов И. И.",
+            ReplacementTeacherId = 2,
+            ReplacementTeacher = "Петров П. П.",
+            IsReplacement = true
+        };
+        var cell = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
+        {
+            Entry = entry,
+            Entries = new[] { entry }
+        };
+        cell.InitializeEntryLines();
+
+        Assert.Equal("#FFF3E6", cell.Background);
+        Assert.Equal("#D98032", cell.BorderBrush);
+        var line = Assert.Single(cell.EntryLines);
+        Assert.True(line.IsReplacement);
+        Assert.Equal("Петров П. П. (замена)", line.Teacher);
+        Assert.Equal("#D98032", line.TeacherBrush);
+    }
+
+    [Fact]
+    public async Task OpenReplacementDialog_ExcludesOriginalTeacher_AndAssignsReplacement()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.SetScheduleReplacementAsync(10, 2).Returns(ApiResult.Ok());
+
+        var vm = NewViewModel(api);
+        vm.Disciplines = new System.Collections.ObjectModel.ObservableCollection<DisciplineDto>
+        {
+            new() { Id = 3, NameDiscipline = "Математика" }
+        };
+        vm.Teachers = new System.Collections.ObjectModel.ObservableCollection<TeacherDto>
+        {
+            new() { Id = 1, FullName = "Иванов И. И." },
+            new() { Id = 2, FullName = "Петров П. П." }
+        };
+        vm.Cabinets = new System.Collections.ObjectModel.ObservableCollection<CabinetDto>
+        {
+            new() { Id = 5, NumCab = "12" }
+        };
+        vm.Groups = new System.Collections.ObjectModel.ObservableCollection<GroupDto>
+        {
+            new() { Id = 1, NumberGroup = "102" }
+        };
+        vm.Lessons = new System.Collections.ObjectModel.ObservableCollection<ScheduleLessonDto>
+        {
+            new() { Id = 1, Number = 1 }
+        };
+
+        var cell = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
+        {
+            GroupId = 1,
+            GroupNumber = "102",
+            Lesson = new ScheduleLessonDto { Id = 1, Number = 1 },
+            Entry = new ScheduleEntryDto
+            {
+                Id = 10,
+                DisciplineId = 3,
+                Discipline = "Математика",
+                TeacherId = 1,
+                Teacher = "Иванов И. И.",
+                CabinetId = 5
+            }
+        };
+
+        vm.EditCell(cell);
+        Assert.True(vm.IsEditorOpen);
+        Assert.True(vm.CanAssignReplacement);
+        Assert.False(vm.HasReplacement);
+
+        vm.OpenReplacementDialogCommand.Execute(null);
+        Assert.True(vm.IsReplacementDialogOpen);
+        var candidate = Assert.Single(vm.ReplacementCandidates);
+        Assert.Equal(2, candidate.Id);
+
+        vm.SelectedReplacementTeacher = candidate;
+        await vm.ConfirmReplacementCommand.ExecuteAsync(null);
+
+        await api.Received(1).SetScheduleReplacementAsync(10, 2);
+        Assert.Equal("Замена назначена.", vm.StatusMessage);
+        Assert.False(vm.IsEditorOpen);
+        Assert.False(vm.IsReplacementDialogOpen);
+    }
+
+    [Fact]
+    public async Task ConfirmReplacement_WhenServerRejects_ShowsErrorAndKeepsDialog()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.SetScheduleReplacementAsync(10, 2)
+            .Returns(ApiResult.Fail("Преподаватель уже занят в это время"));
+
+        var vm = NewViewModel(api);
+        vm.Teachers = new System.Collections.ObjectModel.ObservableCollection<TeacherDto>
+        {
+            new() { Id = 1, FullName = "Иванов И. И." },
+            new() { Id = 2, FullName = "Петров П. П." }
+        };
+        vm.Disciplines = new System.Collections.ObjectModel.ObservableCollection<DisciplineDto>
+        {
+            new() { Id = 3, NameDiscipline = "Математика" }
+        };
+        vm.Cabinets = new System.Collections.ObjectModel.ObservableCollection<CabinetDto>
+        {
+            new() { Id = 5, NumCab = "12" }
+        };
+        vm.Groups = new System.Collections.ObjectModel.ObservableCollection<GroupDto>
+        {
+            new() { Id = 1, NumberGroup = "102" }
+        };
+        vm.Lessons = new System.Collections.ObjectModel.ObservableCollection<ScheduleLessonDto>
+        {
+            new() { Id = 1, Number = 1 }
+        };
+        var cell = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
+        {
+            GroupId = 1,
+            GroupNumber = "102",
+            Lesson = new ScheduleLessonDto { Id = 1, Number = 1 },
+            Entry = new ScheduleEntryDto
+            {
+                Id = 10, DisciplineId = 3, Discipline = "Математика",
+                TeacherId = 1, Teacher = "Иванов И. И.", CabinetId = 5
+            }
+        };
+        vm.EditCell(cell);
+        vm.OpenReplacementDialogCommand.Execute(null);
+        vm.SelectedReplacementTeacher = vm.ReplacementCandidates[0];
+
+        await vm.ConfirmReplacementCommand.ExecuteAsync(null);
+
+        Assert.Equal("Преподаватель уже занят в это время", vm.ErrorMessage);
+        Assert.True(vm.IsReplacementDialogOpen);
+        Assert.True(vm.IsEditorOpen);
+        Assert.False(vm.IsSaving);
+    }
+
+    [Fact]
+    public async Task RemoveReplacement_FromLessonPanel_CallsApiAndShowsStatus()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.RemoveScheduleReplacementAsync(10).Returns(ApiResult.Ok());
+        var vm = NewViewModel(api);
+        vm.Disciplines = new System.Collections.ObjectModel.ObservableCollection<DisciplineDto>
+        {
+            new() { Id = 3, NameDiscipline = "Математика" }
+        };
+        vm.Teachers = new System.Collections.ObjectModel.ObservableCollection<TeacherDto>
+        {
+            new() { Id = 1, FullName = "Иванов И. И." },
+            new() { Id = 2, FullName = "Петров П. П." }
+        };
+        vm.Cabinets = new System.Collections.ObjectModel.ObservableCollection<CabinetDto>
+        {
+            new() { Id = 5, NumCab = "12" }
+        };
+        vm.Groups = new System.Collections.ObjectModel.ObservableCollection<GroupDto>
+        {
+            new() { Id = 1, NumberGroup = "102" }
+        };
+        vm.Lessons = new System.Collections.ObjectModel.ObservableCollection<ScheduleLessonDto>
+        {
+            new() { Id = 1, Number = 1 }
+        };
+        var cell = new ScheduleEditorCellViewModel(
+            vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
+        {
+            GroupId = 1,
+            GroupNumber = "102",
+            Lesson = new ScheduleLessonDto { Id = 1, Number = 1 },
+            Entry = new ScheduleEntryDto
+            {
+                Id = 10, DisciplineId = 3, Discipline = "Математика",
+                TeacherId = 1, Teacher = "Иванов И. И.", CabinetId = 5,
+                ReplacementTeacherId = 2, ReplacementTeacher = "Петров П. П.", IsReplacement = true
+            }
+        };
+        vm.EditCell(cell);
+
+        Assert.True(vm.HasReplacement);
+        Assert.True(vm.CanAssignReplacement);
+        await vm.RemoveReplacementCommand.ExecuteAsync(null);
+
+        await api.Received(1).RemoveScheduleReplacementAsync(10);
+        Assert.Equal("Замена снята.", vm.StatusMessage);
+        Assert.False(vm.IsEditorOpen);
+    }
+
+    [Fact]
+    public async Task ConfirmExam_WithAssistants_SendsDisciplineTeacherAndAssistantIds()
+    {
+        var api = Substitute.For<IApiClient>();
+        SetupEditorDay(api);
+        api.PlaceScheduleSpecialAsync(Arg.Any<ScheduleSpecialRequest>())
+            .Returns(ScheduleSpecialResult.Ok(new ScheduleSpecialPlacementDto
+            {
+                PlacedCount = 7, SkippedCount = 0, TotalCount = 7
+            }));
+
+        var vm = NewViewModel(api);
+        await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
+        vm.GroupColumns[0].PlaceExamCommand!.Execute(null);
+
+        Assert.True(vm.IsExamDialogOpen);
+        Assert.Empty(vm.ExamAssistantOptions);
+
+        // Меняем преподавателя экзамена: старый становится доступным ассистентом.
+        vm.ExamTeachers.Add(new TeacherDto { Id = 5, FullName = "Петров П. П." });
+        vm.SelectedExamTeacher = vm.ExamTeachers.Last();
+        var assistant = Assert.Single(vm.ExamAssistantOptions);
+        Assert.Equal(4, assistant.Teacher.Id);
+
+        // Без отмеченного ассистента подтверждение отклоняется.
+        vm.HasExamAssistants = true;
+        await vm.ConfirmExamCommand.ExecuteAsync(null);
+        Assert.True(vm.IsExamDialogOpen);
+        Assert.Contains("ассистента", vm.ErrorMessage);
+        await api.DidNotReceive().PlaceScheduleSpecialAsync(Arg.Any<ScheduleSpecialRequest>());
+
+        assistant.IsSelected = true;
+        await vm.ConfirmExamCommand.ExecuteAsync(null);
+        await WaitUntilAsync(() => !vm.IsExamDialogOpen);
+
+        await api.Received(1).PlaceScheduleSpecialAsync(Arg.Is<ScheduleSpecialRequest>(request =>
+            request.Kind == "Exam" &&
+            request.DisciplineId == 2 &&
+            request.TeacherId == 5 &&
+            request.AssistantIds != null &&
+            request.AssistantIds.Count == 1 &&
+            request.AssistantIds[0] == 4));
+    }
+
+    [Fact]
+    public async Task ConfirmExam_WithoutDisciplineOrTeacher_ShowsValidationError()
+    {
+        var api = Substitute.For<IApiClient>();
+        SetupEditorDay(api);
+        var vm = NewViewModel(api);
+        await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
+        vm.GroupColumns[0].PlaceExamCommand!.Execute(null);
+
+        vm.SelectedExamDiscipline = null;
+        await vm.ConfirmExamCommand.ExecuteAsync(null);
+        Assert.True(vm.IsExamDialogOpen);
+        Assert.Equal("Для экзамена выберите дисциплину.", vm.ErrorMessage);
+
+        vm.SelectedExamDiscipline = vm.ExamDisciplines[0];
+        vm.SelectedExamTeacher = null;
+        await vm.ConfirmExamCommand.ExecuteAsync(null);
+        Assert.True(vm.IsExamDialogOpen);
+        Assert.Equal("Для экзамена выберите преподавателя.", vm.ErrorMessage);
+        await api.DidNotReceive().PlaceScheduleSpecialAsync(Arg.Any<ScheduleSpecialRequest>());
+    }
+
     private static void SetupEditorDay(IApiClient api)
     {
         var corpus = new CorpusDto { Id = 3, NameCorpus = "Корпус" };
@@ -896,8 +1235,14 @@ public class ScheduleEditorViewModelTests
         var cabinet = new CabinetDto { Id = 5, NumCab = "101", CorpusId = 3 };
 
         api.GetCorpusesAsync().Returns(new List<CorpusDto> { corpus });
-        api.GetDisciplinesAsync().Returns(new List<DisciplineDto>());
-        api.GetTeachersAsync().Returns(new List<TeacherDto>());
+        api.GetDisciplinesAsync().Returns(new List<DisciplineDto>
+        {
+            new() { Id = 2, NameDiscipline = "Математика" }
+        });
+        api.GetTeachersAsync().Returns(new List<TeacherDto>
+        {
+            new() { Id = 4, FullName = "Иванова Е. А." }
+        });
         api.GetGroupsAsync(3).Returns(new List<GroupDto> { group });
         api.GetLessonsAsync(3).Returns(new List<ScheduleLessonDto> { lesson });
         api.GetLookupCabinetsAsync(3).Returns(new List<CabinetDto> { cabinet });

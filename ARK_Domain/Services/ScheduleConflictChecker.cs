@@ -65,7 +65,10 @@ public static class ScheduleConflictChecker
             if (entry.GroupId == groupId && GroupSlotsOverlap(entry.SubgroupId, subgroupId))
                 conflicts.Add(new ScheduleConflict(ScheduleConflictType.Group, entry.Id));
 
-            if (entry.TeacherId == teacherId)
+            if (entry.TeacherId == teacherId && !entry.ReplacementTeacherId.HasValue)
+                conflicts.Add(new ScheduleConflict(ScheduleConflictType.Teacher, entry.Id));
+
+            if (entry.ReplacementTeacherId == teacherId)
                 conflicts.Add(new ScheduleConflict(ScheduleConflictType.Teacher, entry.Id));
 
             if (entry.CabinetId == cabinetId)

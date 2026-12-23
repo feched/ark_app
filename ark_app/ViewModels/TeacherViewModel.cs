@@ -52,8 +52,12 @@ public partial class TeacherViewModel : ObservableObject
     [ObservableProperty] private string _selectedDaySummary = string.Empty;
 
     [ObservableProperty] private ObservableCollection<TeacherDisciplineItemDto> _disciplineItems = new();
+    [ObservableProperty] private ObservableCollection<TeacherReplacementDto> _replacements = new();
     [ObservableProperty] private bool _isDisciplinesLoading;
     [ObservableProperty] private string? _disciplinesError;
+
+    /// <summary>M18: раздел «Замены» показывается только если замены есть.</summary>
+    public bool HasReplacements => Replacements.Count > 0;
 
     [ObservableProperty] private int _lessonsThisWeek;
     [ObservableProperty] private double _hoursThisWeek;
@@ -366,16 +370,20 @@ public partial class TeacherViewModel : ObservableObject
             var result = await _api.GetTeacherDisciplinesAsync(TeacherId);
             DisciplineItems = new ObservableCollection<TeacherDisciplineItemDto>(
                 result?.Disciplines ?? new List<TeacherDisciplineItemDto>());
+            Replacements = new ObservableCollection<TeacherReplacementDto>(
+                result?.Replacements ?? new List<TeacherReplacementDto>());
         }
         catch
         {
             DisciplineItems = new ObservableCollection<TeacherDisciplineItemDto>();
+            Replacements = new ObservableCollection<TeacherReplacementDto>();
             DisciplinesError = "Не удалось загрузить дисциплины. Проверьте подключение к API.";
         }
         finally
         {
             IsDisciplinesLoading = false;
             OnPropertyChanged(nameof(HasDisciplineItems));
+            OnPropertyChanged(nameof(HasReplacements));
             OnPropertyChanged(nameof(HasDisciplinesError));
             OnPropertyChanged(nameof(IsDisciplinesEmpty));
         }
@@ -701,13 +709,36 @@ public sealed class TeacherLessonCardViewModel
     public string TimeRange => string.IsNullOrWhiteSpace(Entry.TimeEnd)
         ? Entry.TimeStart
         : $"{Entry.TimeStart}–{Entry.TimeEnd}";
-    public bool HasStatus => IsCurrent;
-    public string StatusText => IsCurrent ? "Идёт сейчас" : string.Empty;
-    public string Background => IsCurrent ? "#E7F4F0" : "#FFFFFF";
-    public string BorderBrush => IsCurrent ? "#0F7A6C" : "#E2ECE9";
-    public string AccentBrush => IsCurrent ? "#0F7A6C" : "#C7D9D4";
-    public string StatusBackground => "#BFE5DA";
-    public string StatusForeground => "#0B5F54";
+    public bool HasStatus => IsCurrent || IsReplacement;
+    public bool IsReplacement => Entry.IsReplacement;
+    public string StatusText => IsReplacement
+        ? $"Замена: {Entry.ReplacementTeacher}"
+        : IsCurrent ? "Идёт сейчас" : string.Empty;
+    public string AssistantLine => Entry.AssistantLine;
+    public bool HasAssistants => Entry.Assistants.Count > 0;
+    public bool HasSpecialStaff => Entry.IsSpecial &&
+                                   (!string.IsNullOrWhiteSpace(Entry.Teacher) ||
+                                    Entry.Assistants.Count > 0);
+    public string SpecialStaffLine
+    {
+        get
+        {
+            if (!Entry.IsSpecial)
+                return string.Empty;
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(Entry.Teacher))
+                parts.Add($"Преподаватель: {Entry.Teacher}");
+            if (Entry.Assistants.Count > 0)
+                parts.Add(Entry.AssistantLine);
+            return string.Join(" · ", parts);
+        }
+    }
+    // M18: урок-замена выделяется цветом «Изменено» (#D98032).
+    public string Background => IsReplacement ? "#FFF3E6" : IsCurrent ? "#E7F4F0" : "#FFFFFF";
+    public string BorderBrush => IsReplacement ? "#D98032" : IsCurrent ? "#0F7A6C" : "#E2ECE9";
+    public string AccentBrush => IsReplacement ? "#D98032" : IsCurrent ? "#0F7A6C" : "#C7D9D4";
+    public string StatusBackground => IsReplacement ? "#FBE3CC" : "#BFE5DA";
+    public string StatusForeground => IsReplacement ? "#9A5518" : "#0B5F54";
 }
 
 /// <summary>Столбик загруженности дня в блоке статистики.</summary>

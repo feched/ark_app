@@ -96,6 +96,50 @@ public class StudentViewModelTests
     }
 
     [Fact]
+    public void CellViewModel_WithReplacement_HighlightsOrangeAndShowsReplacementTeacher()
+    {
+        var cell = new ScheduleCellViewModel
+        {
+            Entry = new ScheduleEntryDto
+            {
+                Discipline = "Математика",
+                Teacher = "Иванов И. И.",
+                ReplacementTeacherId = 2,
+                ReplacementTeacher = "Петров П. П.",
+                IsReplacement = true,
+                Cabinet = "101"
+            }
+        };
+
+        Assert.True(cell.IsReplacement);
+        Assert.Equal("#FFF3E6", cell.Background);
+        Assert.Equal("#D98032", cell.BorderBrush);
+        Assert.Equal("Петров П. П. (замена)", cell.Teacher);
+        var line = Assert.Single(cell.EntryLines);
+        Assert.True(line.IsReplacement);
+        Assert.Equal("#D98032", line.TeacherBrush);
+        Assert.Equal("Петров П. П. (замена)", line.Teacher);
+    }
+
+    [Fact]
+    public void CellViewModel_WithExamAssistants_ExposesAssistantLine()
+    {
+        var cell = new ScheduleCellViewModel
+        {
+            Entry = new ScheduleEntryDto
+            {
+                Discipline = "Математика",
+                Teacher = "Иванов И. И.",
+                Assistants = new List<string> { "Петров П. П.", "Сидоров С. С." }
+            }
+        };
+
+        var line = Assert.Single(cell.EntryLines);
+        Assert.True(line.HasAssistants);
+        Assert.Equal("Ассистенты: Петров П. П., Сидоров С. С.", line.AssistantLine);
+    }
+
+    [Fact]
     public void WeekCellViewModel_ShowsGroupNumber()
     {
         var cell = new WeekCellViewModel

@@ -33,7 +33,11 @@ namespace API_ARK.DTOs
         public int SemesterNumber { get; set; }
         public bool IsReplacement { get; set; }
 
-        // M16: особая запись — буква практики или экзамена.
+        // M18: заменяющий преподаватель (исходный остаётся в TeacherId/Teacher).
+        public int? ReplacementTeacherId { get; set; }
+        public string ReplacementTeacher { get; set; } = string.Empty;
+
+        // M16/M18: особая запись — буква практики или экзамена.
         public bool IsSpecial { get; set; }
         public string SpecialKind { get; set; } = string.Empty;
         public string SpecialKindLabel { get; set; } = string.Empty;
@@ -41,6 +45,10 @@ namespace API_ARK.DTOs
         public string PracticeTypeName { get; set; } = string.Empty;
         public string Letter { get; set; } = string.Empty;
         public string SpecialLabel { get; set; } = string.Empty;
+
+        /// <summary>Ассистенты преподавателя (только для экзамена).</summary>
+        public List<int> AssistantIds { get; set; } = new();
+        public List<string> Assistants { get; set; } = new();
     }
 
     /// <summary>Запрос на размещение практики (УП/ПП/ППД) или экзамена.</summary>
@@ -58,7 +66,22 @@ namespace API_ARK.DTOs
         /// <summary>Аудитория экзамена (обязательна для экзамена).</summary>
         public int? CabinetId { get; set; }
 
+        /// <summary>Дисциплина экзамена (обязательна для экзамена, M18).</summary>
+        public int? DisciplineId { get; set; }
+
+        /// <summary>Преподаватель экзамена (обязателен для экзамена, M18).</summary>
+        public int? TeacherId { get; set; }
+
+        /// <summary>Ассистенты преподавателя экзамена (необязательно, M18).</summary>
+        public List<int>? AssistantIds { get; set; }
+
         public int? SemesterNumber { get; set; }
+    }
+
+    /// <summary>Назначение заменяющего преподавателя на урок (M18).</summary>
+    public class ScheduleReplacementRequest
+    {
+        public int TeacherId { get; set; }
     }
 
     /// <summary>Результат размещения особых букв практики/экзамена по урокам.</summary>
