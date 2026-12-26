@@ -16,6 +16,7 @@ namespace ark_app.ViewModels;
 public partial class CurriculaViewModel : AdminPageViewModelBase
 {
     private readonly IApiClient _api;
+    private List<CurriculumItemDto> _allItems = new();
 
     [ObservableProperty] private ObservableCollection<CurriculumDto> _curricula = new();
     [ObservableProperty] private ObservableCollection<CurriculumDto> _selectedCurricula = new();
@@ -31,6 +32,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedItem))]
     private CurriculumItemDto? _selectedItem;
+    [ObservableProperty] private string _searchText = string.Empty;
 
     public bool HasCurrentDetail => CurrentDetail is not null;
     public bool HasNoCurrentDetail => CurrentDetail is null;
@@ -38,12 +40,22 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     public bool HasSelectedItem => SelectedItem is not null;
     public bool HasSelectedCurricula => SelectedCurricula.Count > 0;
     public bool HasSelectedPlanItems => SelectedPlanItems.Count > 0;
+    public bool HasSearch => !string.IsNullOrWhiteSpace(SearchText);
+    public bool HasEmptyItems => Items.Count == 0;
+    public string EmptyItemsMessage => HasSearch
+        ? "По запросу ничего не найдено. Измените или очистите поиск."
+        : "В учебном плане пока нет дисциплин.";
+    public string ItemsSummary => HasSearch
+        ? $"Найдено: {Items.Count} из {_allItems.Count}"
+        : $"Дисциплин: {_allItems.Count}";
 
     partial void OnCurrentDetailChanged(CurriculumDetailDto? value)
     {
         OnPropertyChanged(nameof(HasCurrentDetail));
         OnPropertyChanged(nameof(HasNoCurrentDetail));
     }
+
+    partial void OnSearchTextChanged(string value) => ApplyItemFilter();
 
     // Редактор плана
     [ObservableProperty] private bool _isPlanEditorOpen;
@@ -147,7 +159,11 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         if (value is null)
         {
             CurrentDetail = null;
+            _allItems = new List<CurriculumItemDto>();
             Items = new ObservableCollection<CurriculumItemDto>();
+            SelectedItem = null;
+            SelectedPlanItems.Clear();
+            NotifyItemsState();
             return;
         }
 
@@ -194,8 +210,53 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         }
 
         CurrentDetail = detail;
-        Items = new ObservableCollection<CurriculumItemDto>(detail.Items.OrderBy(item => item.Index));
+        _allItems = detail.Items.OrderBy(item => item.Index).ToList();
         SelectedItem = null;
+        SelectedPlanItems.Clear();
+        ApplyItemFilter();
+    }
+
+    /// <summary>
+    /// Фильтрует полный список дисциплин плана по поисковой строке.
+    /// Выбор сохраняется только для строк, оставшихся в отфильтрованном списке.
+    /// </summary>
+    private void ApplyItemFilter()
+    {
+        var filtered = string.IsNullOrWhiteSpace(SearchText)
+            ? _allItems
+            : _allItems
+                .Where(item => ark_app.Services.SearchText.Matches(
+                    SearchText,
+                    item.DisciplineName,
+                    item.Code,
+                    item.DisplayIndex,
+                    item.AttestationSummary,
+                    item.LoadsSummary
+                ))
+                .ToList();
+
+        var selectedItemId = SelectedItem?.Id;
+        var selectedIds = SelectedPlanItems.Select(item => item.Id).ToHashSet();
+
+        Items = new ObservableCollection<CurriculumItemDto>(filtered);
+        SelectedItem = selectedItemId.HasValue
+            ? Items.FirstOrDefault(item => item.Id == selectedItemId.Value)
+            : null;
+
+        var keptSelection = Items.Where(item => selectedIds.Contains(item.Id)).ToList();
+        SelectedPlanItems.Clear();
+        foreach (var item in keptSelection)
+            SelectedPlanItems.Add(item);
+
+        NotifyItemsState();
+    }
+
+    private void NotifyItemsState()
+    {
+        OnPropertyChanged(nameof(HasSearch));
+        OnPropertyChanged(nameof(HasEmptyItems));
+        OnPropertyChanged(nameof(EmptyItemsMessage));
+        OnPropertyChanged(nameof(ItemsSummary));
     }
 
     private async Task ReloadWithSelectionAsync(int? selectedId)

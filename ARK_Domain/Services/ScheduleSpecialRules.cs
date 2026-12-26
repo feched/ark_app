@@ -63,6 +63,28 @@ namespace ARK_Domain.Services
             return null;
         }
 
+        /// <summary>
+        /// Вид практики по коду строки учебного плана: «УП.01» → UP,
+        /// «ПП.02» → PP, «ПДП.00» / «ППД.01» → PPD.
+        /// </summary>
+        public static string? PracticeTypeFromCode(string? code)
+        {
+            var trimmed = code?.Trim();
+            if (string.IsNullOrEmpty(trimmed))
+                return null;
+
+            var separator = trimmed.IndexOfAny(new[] { '.', ' ', '-', '_' });
+            var prefix = separator >= 0 ? trimmed.Substring(0, separator) : trimmed;
+
+            return prefix.ToUpperInvariant() switch
+            {
+                "УП" or "UP" => UpType,
+                "ПП" or "PP" => PpType,
+                "ПДП" or "ППД" or "PDP" or "PPD" => PpdType,
+                _ => null
+            };
+        }
+
         public static string KindLabel(string? kind) =>
             NormalizeKind(kind) switch
             {

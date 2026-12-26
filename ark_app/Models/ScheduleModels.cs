@@ -242,6 +242,49 @@ public class ScheduleCurriculumDisciplineDto
     public int LessonsRemaining { get; set; }
 }
 
+public class ScheduleCurriculumPracticeDto
+{
+    public string PracticeType { get; set; } = string.Empty;
+    public string PracticeTypeName { get; set; } = string.Empty;
+    public string? Code { get; set; }
+    public int DisciplineId { get; set; }
+    public string DisciplineName { get; set; } = string.Empty;
+    public int SemesterNumber { get; set; }
+    public int Hours { get; set; }
+
+    public string DisplayLabel
+    {
+        get
+        {
+            var name = !string.IsNullOrWhiteSpace(PracticeTypeName)
+                ? PracticeTypeName
+                : PracticeType;
+            var code = string.IsNullOrWhiteSpace(Code) ? string.Empty : $"{Code} · ";
+            var hours = Hours > 0 ? $", {Hours} ч." : string.Empty;
+            return $"{code}{name}{hours}".Trim();
+        }
+    }
+}
+
+public class ScheduleCurriculumExamDto
+{
+    public int DisciplineId { get; set; }
+    public string DisciplineName { get; set; } = string.Empty;
+    public string? Code { get; set; }
+    public int SemesterNumber { get; set; }
+    public int Hours { get; set; }
+
+    public string DisplayLabel
+    {
+        get
+        {
+            var code = string.IsNullOrWhiteSpace(Code) ? string.Empty : $"{Code} · ";
+            var hours = Hours > 0 ? $" · {Hours} ч." : string.Empty;
+            return $"{code}{DisciplineName}{hours}".Trim();
+        }
+    }
+}
+
 public class ScheduleCurriculumDto
 {
     public bool HasPlan { get; set; }
@@ -250,6 +293,8 @@ public class ScheduleCurriculumDto
     public int SemesterNumber { get; set; }
     public int HoursPerLesson { get; set; }
     public List<ScheduleCurriculumDisciplineDto> Disciplines { get; set; } = new();
+    public List<ScheduleCurriculumPracticeDto> Practices { get; set; } = new();
+    public List<ScheduleCurriculumExamDto> Exams { get; set; } = new();
 }
 
 public class ScheduleConflictDto
@@ -279,6 +324,9 @@ public class ScheduleSaveResult
 /// <summary>Запрос на размещение практики (УП/ПП/ППД) или экзамена.</summary>
 public class ScheduleSpecialRequest
 {
+    /// <summary>Идентификатор строки редактируемого события (не задаётся при создании).</summary>
+    public int? EntryId { get; set; }
+
     public DateOnly Date { get; set; }
     public int GroupId { get; set; }
     public string Kind { get; set; } = string.Empty;

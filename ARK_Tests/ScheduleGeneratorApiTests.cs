@@ -259,9 +259,8 @@ public class ScheduleGeneratorApiTests
         using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
         var seed = await ScheduleTestData.AddAsync(factory);
         await ScheduleTestData.EnsureEightLessonsAsync(factory, seed.CorpusId);
-        await ScheduleTestData.AddCurriculumAsync(
-            factory, seed.SpecializationId, seed.Discipline1Id,
-            seed.AdmissionYear, semester: 1, hours: 6);
+        await ScheduleTestData.AddSpecialCurriculumAsync(
+            factory, seed, semester: 1, includePractices: false, examHours: 6);
 
         using var client = await MethodistClientAsync(factory);
         var exam = await client.PostAsJsonAsync("api/schedule/special", new ScheduleSpecialRequest

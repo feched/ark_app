@@ -376,6 +376,53 @@ public class ScheduleController : ControllerBase
             })
             .ToList();
 
+        // M18+: реальные практики и экзамены учебного плана в выбранном
+        // семестре — только их можно размещать в расписании группы.
+        var practices = new List<ScheduleCurriculumPracticeDto>();
+        var exams = new List<ScheduleCurriculumExamDto>();
+        foreach (var item in items)
+        {
+            var semesterLoads = item.SemesterLoads
+                .Where(load => load.SemesterNumber == semester)
+                .ToList();
+            var semesterHours = semesterLoads.Sum(load => load.Hours);
+
+            var practiceType = ScheduleSpecialRules.PracticeTypeFromCode(item.Code);
+            if (practiceType is not null && semesterHours > 0)
+            {
+                practices.Add(new ScheduleCurriculumPracticeDto
+                {
+                    PracticeType = practiceType,
+                    PracticeTypeName = ScheduleSpecialRules.PracticeTypeName(practiceType),
+                    Code = item.Code,
+                    DisciplineId = item.DisciplineId,
+                    DisciplineName = item.Discipline?.NameDiscipline ?? string.Empty,
+                    SemesterNumber = semester,
+                    Hours = semesterHours
+                });
+            }
+
+            if (semesterLoads.Any(load => load.IsExam))
+            {
+                var existingExam = exams.FirstOrDefault(e => e.DisciplineId == item.DisciplineId);
+                if (existingExam is null)
+                {
+                    exams.Add(new ScheduleCurriculumExamDto
+                    {
+                        DisciplineId = item.DisciplineId,
+                        DisciplineName = item.Discipline?.NameDiscipline ?? string.Empty,
+                        Code = item.Code,
+                        SemesterNumber = semester,
+                        Hours = semesterHours
+                    });
+                }
+                else
+                {
+                    existingExam.Hours += semesterHours;
+                }
+            }
+        }
+
         return Ok(new ScheduleCurriculumDto
         {
             HasPlan = true,
@@ -383,7 +430,9 @@ public class ScheduleController : ControllerBase
             CurriculumName = curriculum.Name,
             SemesterNumber = semester,
             HoursPerLesson = CurriculumValidationService.AcademicHoursPerLesson,
-            Disciplines = disciplines
+            Disciplines = disciplines,
+            Practices = practices,
+            Exams = exams
         });
     }
 
@@ -991,7 +1040,8 @@ public class ScheduleController : ControllerBase
     /// Раскладывает практику или экзамен по свободным урокам группы:
     /// практика — буквы слова «ПРАКТИКА» на уроках 1–8, экзамен — «ЭКЗАМЕН»
     /// на уроках 1–7 с выбранной аудиторией. Занятые уроки (и занятая
-    /// аудитория экзамена) пропускаются.
+    /// аудитория экзамена) пропускаются. Если передан <see cref="ScheduleSpecialRequest.EntryId"/>,
+    /// существующее событие заменяется новым (200 OK), иначе создаётся (201 Created).
     /// </summary>
     [Authorize(Roles = "Methodologist,Admin")]
     [HttpPost("special")]
@@ -1011,6 +1061,10 @@ public class ScheduleController : ControllerBase
         if (group is null)
             return BadRequest(new { message = "Группа не найдена" });
 
+        var semester = request.SemesterNumber ?? MinSemester;
+        if (semester is < MinSemester or > MaxSemester)
+            return BadRequest(new { message = "Некорректный номер семестра" });
+
         string? practiceType = null;
         if (kind == ScheduleSpecialRules.PracticeKind)
         {
@@ -1019,9 +1073,39 @@ public class ScheduleController : ControllerBase
                 return BadRequest(new { message = "Укажите вид практики: УП, ПП или ППД" });
         }
 
+        // Редактирование существующего события: находим все строки события
+        // (все буквы практики/экзамена) по любой его строке.
+        List<ScheduleSpecialEntry>? oldEventRows = null;
+        var oldEventRowIds = new List<int>();
+        if (request.EntryId.HasValue)
+        {
+            var anchor = await _db.ScheduleSpecialEntries
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == request.EntryId.Value);
+            if (anchor is null)
+                return NotFound(new { message = "Событие не найдено" });
+
+            var anchorKind = ScheduleSpecialRules.NormalizeKind(anchor.Kind) ?? anchor.Kind;
+            var anchorPracticeType = ScheduleSpecialRules.NormalizePracticeType(anchor.PracticeType);
+            var candidates = await _db.ScheduleSpecialEntries
+                .Include(s => s.Assistants)
+                .Where(s => s.Date == anchor.Date &&
+                            s.GroupId == anchor.GroupId &&
+                            s.Kind == anchor.Kind)
+                .ToListAsync();
+
+            oldEventRows = candidates
+                .Where(s => (ScheduleSpecialRules.NormalizeKind(s.Kind) ?? s.Kind) == anchorKind &&
+                            (anchorKind != ScheduleSpecialRules.PracticeKind ||
+                             ScheduleSpecialRules.NormalizePracticeType(s.PracticeType) == anchorPracticeType))
+                .ToList();
+            oldEventRowIds = oldEventRows.Select(s => s.Id).ToList();
+        }
+
         int? cabinetId = null;
         int? examDisciplineId = null;
         int? examTeacherId = null;
+        string? examDisciplineName = null;
         var assistantIds = new List<int>();
         if (kind == ScheduleSpecialRules.ExamKind)
         {
@@ -1040,11 +1124,12 @@ public class ScheduleController : ControllerBase
             // ассистенты — по желанию.
             if (!request.DisciplineId.HasValue)
                 return BadRequest(new { message = "Для экзамена выберите дисциплину" });
-            var disciplineExists = await _db.Disciplines.AsNoTracking()
-                .AnyAsync(d => d.Id == request.DisciplineId.Value);
-            if (!disciplineExists)
+            var examDiscipline = await _db.Disciplines.AsNoTracking()
+                .FirstOrDefaultAsync(d => d.Id == request.DisciplineId.Value);
+            if (examDiscipline is null)
                 return BadRequest(new { message = "Дисциплина экзамена не найдена" });
             examDisciplineId = request.DisciplineId.Value;
+            examDisciplineName = examDiscipline.NameDiscipline;
 
             if (!request.TeacherId.HasValue)
                 return BadRequest(new { message = "Для экзамена выберите преподавателя" });
@@ -1088,6 +1173,7 @@ public class ScheduleController : ControllerBase
 
             var hasOtherExam = await _db.ScheduleSpecialEntries.AsNoTracking()
                 .AnyAsync(s => s.Date == request.Date &&
+                               !oldEventRowIds.Contains(s.Id) &&
                                (staffIds.Contains(s.TeacherId ?? 0) ||
                                 s.Assistants.Any(a => staffIds.Contains(a.TeacherId))));
             if (hasOtherExam)
@@ -1099,9 +1185,12 @@ public class ScheduleController : ControllerBase
             }
         }
 
-        var semester = request.SemesterNumber ?? MinSemester;
-        if (semester is < MinSemester or > MaxSemester)
-            return BadRequest(new { message = "Некорректный номер семестра" });
+        // M18+: практика и экзамен должны существовать в учебном плане
+        // группы в выбранном семестре.
+        var planError = await ValidateSpecialAgainstCurriculumAsync(
+            group, kind, practiceType, examDisciplineId, semester);
+        if (planError is not null)
+            return BadRequest(new { message = planError });
 
         var word = ScheduleSpecialRules.WordFor(kind);
         var corpusLessons = await _db.Lessons
@@ -1135,7 +1224,8 @@ public class ScheduleController : ControllerBase
                 .AsNoTracking()
                 .Where(s => s.GroupId == group.Id &&
                             s.Date == request.Date &&
-                            targetLessonIds.Contains(s.LessonId))
+                            targetLessonIds.Contains(s.LessonId) &&
+                            !oldEventRowIds.Contains(s.Id))
                 .Select(s => s.LessonId)
                 .Distinct()
                 .ToListAsync())
@@ -1184,10 +1274,43 @@ public class ScheduleController : ControllerBase
             return BadRequest(new { message = $"{reason}." });
         }
 
-        _db.ScheduleSpecialEntries.AddRange(newEntries);
+        // При обновлении события старые строки удаляются до вставки новых:
+        // уникальный индекс (Date, LessonId, GroupId) в PostgreSQL не даст
+        // вставить строку, пока старая ещё не удалена. В реляционном
+        // провайдере оба шага выполняются в одной транзакции.
+        var isUpdate = request.EntryId.HasValue;
         try
         {
-            await _db.SaveChangesAsync();
+            if (oldEventRows is { Count: > 0 })
+            {
+                _db.ScheduleSpecialEntries.RemoveRange(oldEventRows);
+                if (_db.Database.IsRelational())
+                {
+                    await using var transaction = await _db.Database.BeginTransactionAsync();
+                    try
+                    {
+                        await _db.SaveChangesAsync();
+                        _db.ScheduleSpecialEntries.AddRange(newEntries);
+                        await _db.SaveChangesAsync();
+                        await transaction.CommitAsync();
+                    }
+                    catch (DbUpdateException)
+                    {
+                        await transaction.RollbackAsync();
+                        throw;
+                    }
+                }
+                else
+                {
+                    _db.ScheduleSpecialEntries.AddRange(newEntries);
+                    await _db.SaveChangesAsync();
+                }
+            }
+            else
+            {
+                _db.ScheduleSpecialEntries.AddRange(newEntries);
+                await _db.SaveChangesAsync();
+            }
         }
         catch (DbUpdateException)
         {
@@ -1210,12 +1333,21 @@ public class ScheduleController : ControllerBase
         var practiceName = ScheduleSpecialRules.PracticeTypeName(practiceType);
         var placedLabel = kind == ScheduleSpecialRules.PracticeKind
             ? $"Практика {practiceName}".TrimEnd()
-            : ScheduleSpecialRules.KindLabel(kind);
-        var message = skippedCount == 0
-            ? $"{placedLabel}: размещено {newEntries.Count} уроков"
-            : $"{placedLabel}: размещено {newEntries.Count} из {totalCount} уроков, пропущено: {skippedCount}";
+            : string.IsNullOrWhiteSpace(examDisciplineName)
+                ? ScheduleSpecialRules.KindLabel(kind)
+                : $"{ScheduleSpecialRules.KindLabel(kind)} «{examDisciplineName}»";
+        var message = (isUpdate, skippedCount == 0) switch
+        {
+            (false, true) => $"{placedLabel}: размещено {newEntries.Count} уроков",
+            (false, false) => $"{placedLabel}: размещено {newEntries.Count} из {totalCount} уроков, пропущено: {skippedCount}",
+            (true, true) => $"{placedLabel}: обновлено {newEntries.Count} уроков",
+            (true, false) => $"{placedLabel}: обновлено {newEntries.Count} из {totalCount} уроков, пропущено: {skippedCount}"
+        };
 
-        return StatusCode(StatusCodes.Status201Created, new ScheduleSpecialPlacementDto
+        var statusCode = isUpdate
+            ? StatusCodes.Status200OK
+            : StatusCodes.Status201Created;
+        return StatusCode(statusCode, new ScheduleSpecialPlacementDto
         {
             PlacedCount = newEntries.Count,
             SkippedCount = skippedCount,
@@ -1224,26 +1356,71 @@ public class ScheduleController : ControllerBase
         });
     }
 
-    /// <summary>Убирает практику или экзамен группы на указанную дату.</summary>
+    /// <summary>
+    /// Убирает практику или экзамен группы на указанную дату. Можно уточнить
+    /// вид практики (<paramref name="practiceType"/>) или удалить событие по
+    /// идентификатору любой его строки (<paramref name="entryId"/>).
+    /// </summary>
     [Authorize(Roles = "Methodologist,Admin")]
     [HttpDelete("special")]
     public async Task<IActionResult> RemoveSpecial(
         [FromQuery] DateOnly? date,
         [FromQuery] int groupId,
-        [FromQuery] string? kind)
+        [FromQuery] string? kind,
+        [FromQuery] int? entryId = null,
+        [FromQuery] string? practiceType = null)
     {
-        if (!date.HasValue)
-            return BadRequest(new { message = "Не указана дата события" });
+        List<ScheduleSpecialEntry> rows;
+        if (entryId.HasValue)
+        {
+            var anchor = await _db.ScheduleSpecialEntries
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == entryId.Value);
+            if (anchor is null)
+                return NoContent();
 
-        var normalizedKind = ScheduleSpecialRules.NormalizeKind(kind);
-        if (normalizedKind is null)
-            return BadRequest(new { message = "Неизвестный вид события: ожидается Practice или Exam" });
+            var anchorKind = ScheduleSpecialRules.NormalizeKind(anchor.Kind) ?? anchor.Kind;
+            var anchorPracticeType = ScheduleSpecialRules.NormalizePracticeType(anchor.PracticeType);
+            var candidates = await _db.ScheduleSpecialEntries
+                .Include(s => s.Assistants)
+                .Where(s => s.Date == anchor.Date && s.GroupId == anchor.GroupId)
+                .ToListAsync();
 
-        var rows = await _db.ScheduleSpecialEntries
-            .Where(s => s.Date == date.Value &&
-                        s.GroupId == groupId &&
-                        s.Kind == normalizedKind)
-            .ToListAsync();
+            rows = candidates
+                .Where(s => (ScheduleSpecialRules.NormalizeKind(s.Kind) ?? s.Kind) == anchorKind &&
+                            (anchorKind != ScheduleSpecialRules.PracticeKind ||
+                             ScheduleSpecialRules.NormalizePracticeType(s.PracticeType) == anchorPracticeType))
+                .ToList();
+        }
+        else
+        {
+            if (!date.HasValue)
+                return BadRequest(new { message = "Не указана дата события" });
+
+            var normalizedKind = ScheduleSpecialRules.NormalizeKind(kind);
+            if (normalizedKind is null)
+                return BadRequest(new { message = "Неизвестный вид события: ожидается Practice или Exam" });
+
+            string? normalizedPracticeType = null;
+            if (normalizedKind == ScheduleSpecialRules.PracticeKind &&
+                !string.IsNullOrWhiteSpace(practiceType))
+            {
+                normalizedPracticeType = ScheduleSpecialRules.NormalizePracticeType(practiceType);
+                if (normalizedPracticeType is null)
+                    return BadRequest(new { message = "Неизвестный вид практики: ожидается УП, ПП или ППД" });
+            }
+
+            var candidates = await _db.ScheduleSpecialEntries
+                .Include(s => s.Assistants)
+                .Where(s => s.Date == date.Value && s.GroupId == groupId)
+                .ToListAsync();
+
+            rows = candidates
+                .Where(s => (ScheduleSpecialRules.NormalizeKind(s.Kind) ?? s.Kind) == normalizedKind &&
+                            (normalizedPracticeType is null ||
+                             ScheduleSpecialRules.NormalizePracticeType(s.PracticeType) == normalizedPracticeType))
+                .ToList();
+        }
 
         if (rows.Count == 0)
             return NoContent();
@@ -1251,6 +1428,75 @@ public class ScheduleController : ControllerBase
         _db.ScheduleSpecialEntries.RemoveRange(rows);
         await _db.SaveChangesAsync();
         return NoContent();
+    }
+
+    /// <summary>
+    /// Проверяет, что практика/экзамен реально есть в учебном плане группы
+    /// в нужном семестре. Без плана или без подходящей строки плана событие
+    /// размещать нельзя.
+    /// </summary>
+    private async Task<string?> ValidateSpecialAgainstCurriculumAsync(
+        Group group,
+        string kind,
+        string? practiceType,
+        int? examDisciplineId,
+        int semester)
+    {
+        var curriculum = await FindGroupCurriculumAsync(group);
+        if (curriculum is null)
+            return "У группы нет учебного плана. Настройте учебный план в разделе «Учебные планы».";
+
+        var items = await _db.CurriculumItems
+            .AsNoTracking()
+            .Include(i => i.Discipline)
+            .Include(i => i.SemesterLoads)
+            .Where(i => i.CurriculumId == curriculum.Id)
+            .ToListAsync();
+
+        if (kind == ScheduleSpecialRules.PracticeKind)
+        {
+            var hasPractice = items.Any(item =>
+            {
+                var type = ScheduleSpecialRules.PracticeTypeFromCode(item.Code);
+                if (type != practiceType)
+                    return false;
+
+                return item.SemesterLoads
+                    .Where(load => load.SemesterNumber == semester)
+                    .Sum(load => load.Hours) > 0;
+            });
+
+            if (!hasPractice)
+            {
+                var typeName = ScheduleSpecialRules.PracticeTypeName(practiceType);
+                return $"В учебном плане группы нет практики {typeName} в семестре {semester}.";
+            }
+
+            return null;
+        }
+
+        var examItems = items
+            .Where(item => item.DisciplineId == examDisciplineId)
+            .ToList();
+        if (examItems.Count == 0)
+        {
+            var name = await _db.Disciplines
+                .AsNoTracking()
+                .Where(d => d.Id == examDisciplineId)
+                .Select(d => d.NameDiscipline)
+                .FirstOrDefaultAsync();
+            return $"Дисциплина «{name}» не входит в учебный план группы в семестре {semester}.";
+        }
+
+        var isExam = examItems.Any(item => item.SemesterLoads
+            .Any(load => load.SemesterNumber == semester && load.IsExam));
+        if (!isExam)
+        {
+            var name = examItems[0].Discipline?.NameDiscipline ?? string.Empty;
+            return $"Дисциплина «{name}» не является экзаменом в учебном плане группы в семестре {semester}.";
+        }
+
+        return null;
     }
 
     // --- Вспомогательные методы ---
@@ -1610,6 +1856,7 @@ public class ScheduleController : ControllerBase
             .Include(s => s.Group)
             .Include(s => s.Cabinet)
             .Include(s => s.Teacher)
+            .Include(s => s.Discipline)
             .Include(s => s.Assistants).ThenInclude(a => a.Teacher)
             .Where(s => dates.Contains(s.Date))
             .ToListAsync();
@@ -1773,6 +2020,7 @@ public class ScheduleController : ControllerBase
             .Include(s => s.Group)
             .Include(s => s.Cabinet)
             .Include(s => s.Teacher)
+            .Include(s => s.Discipline)
             .Include(s => s.Assistants).ThenInclude(a => a.Teacher)
             .Where(s => s.Date == request.Date)
             .ToListAsync();
@@ -1837,8 +2085,7 @@ public class ScheduleController : ControllerBase
         var conflicts = new List<ScheduleConflictDto>();
         foreach (var special in slotSpecials)
         {
-            var label = ScheduleSpecialRules.SpecialLabel(
-                special.Kind, special.PracticeType);
+            var label = SpecialEventLabel(special);
             if (string.IsNullOrEmpty(label))
                 label = "особым событием";
 
@@ -1895,6 +2142,24 @@ public class ScheduleController : ControllerBase
         }
 
         return conflicts;
+    }
+
+    /// <summary>
+    /// Подпись особого события для сообщений о конфликтах: у экзамена вместо
+    /// общего «Экзамен» показываем название дисциплины.
+    /// </summary>
+    private static string SpecialEventLabel(ScheduleSpecialEntry special)
+    {
+        var kind = ScheduleSpecialRules.NormalizeKind(special.Kind);
+        if (kind == ScheduleSpecialRules.ExamKind)
+        {
+            var name = special.Discipline?.NameDiscipline;
+            return string.IsNullOrWhiteSpace(name)
+                ? "Экзамен"
+                : $"Экзамен «{name}»";
+        }
+
+        return ScheduleSpecialRules.SpecialLabel(kind, special.PracticeType);
     }
 
     private async Task<TeacherScheduleDto> BuildTeacherScheduleAsync(
@@ -2055,7 +2320,13 @@ public class ScheduleController : ControllerBase
         var lessonNumber = ParseLessonNumber(entry.Lesson?.NumberLesson);
         var practiceTypeName = ScheduleSpecialRules.PracticeTypeName(practiceType);
         var isExam = kind == ScheduleSpecialRules.ExamKind;
-        var specialLabel = ScheduleSpecialRules.SpecialLabel(kind, practiceType);
+        // M18+: у экзамена в сетке и сообщениях показываем название дисциплины,
+        // а не общее слово «Экзамен».
+        var specialLabel = isExam
+            ? string.IsNullOrWhiteSpace(entry.Discipline?.NameDiscipline)
+                ? ScheduleSpecialRules.SpecialLabel(kind, practiceType)
+                : entry.Discipline!.NameDiscipline
+            : ScheduleSpecialRules.SpecialLabel(kind, practiceType);
         var assistants = isExam
             ? entry.Assistants.OrderBy(a => a.Id).ToList()
             : new List<ScheduleSpecialAssistant>();

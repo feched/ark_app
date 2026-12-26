@@ -364,12 +364,21 @@ public sealed class ApiClient : IApiClient, IDisposable
             : ScheduleSpecialResult.Ok(placement, "Событие размещено.");
     }
 
-    public Task<ApiResult> RemoveScheduleSpecialAsync(DateOnly date, int groupId, string kind) =>
-        SendAsync(
-            HttpMethod.Delete,
-            $"api/schedule/special?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
-            $"&groupId={groupId}&kind={Uri.EscapeDataString(kind)}",
-            null);
+    public Task<ApiResult> RemoveScheduleSpecialAsync(
+        DateOnly date,
+        int groupId,
+        string kind,
+        string? practiceType = null,
+        int? entryId = null)
+    {
+        var url = $"api/schedule/special?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" +
+                  $"&groupId={groupId}&kind={Uri.EscapeDataString(kind)}";
+        if (!string.IsNullOrWhiteSpace(practiceType))
+            url += $"&practiceType={Uri.EscapeDataString(practiceType)}";
+        if (entryId.HasValue)
+            url += $"&entryId={entryId.Value}";
+        return SendAsync(HttpMethod.Delete, url, null);
+    }
 
     /// <summary>Назначает заменяющего преподавателя на урок (M18).</summary>
     public Task<ApiResult> SetScheduleReplacementAsync(int entryId, int teacherId) =>

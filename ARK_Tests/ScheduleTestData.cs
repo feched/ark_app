@@ -117,23 +117,40 @@ public static class ScheduleTestData
         int labs = 0,
         bool isSubgrouped = false,
         int theory = 0,
-        int practice = 0)
+        int practice = 0,
+        string? code = null,
+        bool isExam = false,
+        int? curriculumId = null)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var curriculum = new Curriculum
+        Curriculum curriculum;
+        if (curriculumId.HasValue)
         {
-            SpecializationId = specializationId,
-            Year = year,
-            Name = "Тестовый учебный план",
-            CreatedAt = DateTime.UtcNow
-        };
+            curriculum = await db.Curricula
+                .Include(c => c.Items)
+                .FirstAsync(c => c.Id == curriculumId.Value);
+        }
+        else
+        {
+            curriculum = new Curriculum
+            {
+                SpecializationId = specializationId,
+                Year = year,
+                Name = "Тестовый учебный план",
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Curricula.Add(curriculum);
+        }
 
         var item = new CurriculumItem
         {
             DisciplineId = disciplineId,
-            Index = 1,
+            Index = curriculum.Items.Count == 0
+                ? 1
+                : curriculum.Items.Max(i => i.Index) + 1,
+            Code = code,
             Theory = theory,
             Labs = labs,
             Practice = practice,
@@ -142,13 +159,47 @@ public static class ScheduleTestData
         item.SemesterLoads.Add(new SemesterLoad
         {
             SemesterNumber = semester,
-            Hours = hours
+            Hours = hours,
+            IsExam = isExam
         });
         curriculum.Items.Add(item);
 
-        db.Curricula.Add(curriculum);
         await db.SaveChangesAsync();
         return curriculum.Id;
+    }
+
+    /// <summary>
+    /// Учебный план с практиками УП/ПП/ППД и экзаменом по дисциплине 1 в
+    /// выбранном семестре — для проверки размещения особых событий.
+    /// </summary>
+    public static async Task<int> AddSpecialCurriculumAsync(
+        ApiFactory factory,
+        ScheduleSeed seed,
+        int semester = 1,
+        bool includePractices = true,
+        int examHours = 2)
+    {
+        var curriculumId = await AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester, hours: examHours,
+            code: "ОУД.01", isExam: true);
+
+        if (!includePractices)
+            return curriculumId;
+
+        await AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester, hours: 1,
+            code: "УП.01", curriculumId: curriculumId);
+        await AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester, hours: 1,
+            code: "ПП.01", curriculumId: curriculumId);
+        await AddCurriculumAsync(
+            factory, seed.SpecializationId, seed.Discipline1Id,
+            seed.AdmissionYear, semester, hours: 1,
+            code: "ПДП.01", curriculumId: curriculumId);
+        return curriculumId;
     }
 
     public static async Task<int> AddEmptyCurriculumAsync(

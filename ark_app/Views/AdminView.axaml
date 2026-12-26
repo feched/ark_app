@@ -70,7 +70,7 @@
                 <Button Classes="nav" Command="{Binding ShowClassTeachersCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <mi:MaterialIcon Kind="AccountStar" Width="18" Height="18" />
-                        <TextBlock Text="Классные руководители" />
+                        <TextBlock Text="Классное руководство" />
                     </StackPanel>
                 </Button>
             </StackPanel>
