@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Claims;
+using API_ARK.DTOs;
 using ARK_Domain.Entities;
 using ARK_Domain.Services;
 using ARK_Infrastructure.Data;
@@ -36,12 +38,9 @@ public class TeachersController : ControllerBase
             return NotFound(new { message = "Преподаватель не найден" });
 
         // Преподаватель может смотреть только собственные дисциплины.
-        if (User.IsInRole("Teacher") && !User.IsInRole("Admin") && !User.IsInRole("Methodologist"))
-        {
-            var raw = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (!int.TryParse(raw, out var currentId) || currentId != id)
-                return Forbid();
-        }
+        var accessDenied = CheckTeacherAccess(id);
+        if (accessDenied is not null)
+            return accessDenied;
 
         var entries = await _db.ScheduleEntries
             .AsNoTracking()
@@ -204,6 +203,161 @@ public class TeachersController : ControllerBase
                 .ToList()
         });
     }
+
+    /// <summary>
+    /// Правка 9: статистика преподавателя по выбранной дисциплине — прочитанные
+    /// часы (1 урок = 1 академический час) и список дат уроков с группой,
+    /// подгруппой, кабинетом и признаком замены.
+    /// </summary>
+    [HttpGet("{id:int}/disciplines/{disciplineId:int}/stats")]
+    public async Task<IActionResult> GetDisciplineStats(int id, int disciplineId)
+    {
+        var teacher = await _db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == id);
+
+        if (teacher is null)
+            return NotFound(new { message = "Преподаватель не найден" });
+
+        var accessDenied = CheckTeacherAccess(id);
+        if (accessDenied is not null)
+            return accessDenied;
+
+        var discipline = await _db.Disciplines
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == disciplineId);
+
+        var entries = await _db.ScheduleEntries
+            .AsNoTracking()
+            .Include(e => e.Discipline)
+            .Include(e => e.Group)
+            .Include(e => e.Subgroup)
+            .Include(e => e.Lesson)
+            .Include(e => e.Teacher)
+            .Include(e => e.Cabinet).ThenInclude(c => c!.Corpus)
+            .Where(e => (e.TeacherId == id || e.ReplacementTeacherId == id) &&
+                        e.DisciplineId == disciplineId)
+            .OrderBy(e => e.Date)
+            .ThenBy(e => e.Lesson!.NumberLesson)
+            .ThenBy(e => e.Id)
+            .ToListAsync();
+
+        if (discipline is null && entries.Count == 0)
+            return NotFound(new { message = "Дисциплина не найдена" });
+
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var lessons = entries.Select(entry =>
+        {
+            // Урок, на который преподаватель назначен заменяющим, входит в его
+            // статистику и помечается как замена (M18).
+            var isReplacement = entry.ReplacementTeacherId == id && entry.TeacherId != id;
+            return new TeacherLessonDateDto
+            {
+                EntryId = entry.Id,
+                Date = entry.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                DayOfWeek = ((int)entry.Date.DayOfWeek + 6) % 7 + 1,
+                LessonNumber = ParseLessonNumber(entry.Lesson?.NumberLesson),
+                TimeStart = entry.Lesson?.TimeStart.ToString("HH:mm", CultureInfo.InvariantCulture) ?? string.Empty,
+                TimeEnd = entry.Lesson?.TimeEnd.ToString("HH:mm", CultureInfo.InvariantCulture) ?? string.Empty,
+                GroupNumber = entry.Group?.NumberGroup ?? string.Empty,
+                SubgroupNumber = entry.Subgroup?.NumberSubgroup ?? string.Empty,
+                Cabinet = entry.Cabinet?.NumCab ?? string.Empty,
+                CorpusName = entry.Cabinet?.Corpus?.NameCorpus ?? entry.Group?.Corpus?.NameCorpus ?? string.Empty,
+                Discipline = entry.Discipline?.NameDiscipline ?? discipline?.NameDiscipline ?? string.Empty,
+                IsReplacement = isReplacement,
+                OriginalTeacher = isReplacement ? FormatFullName(entry.Teacher ?? new User()) : string.Empty
+            };
+        }).ToList();
+
+        var completedLessons = entries.Count(e => e.Date <= today);
+        var groups = entries
+            .Select(e => e.Group?.NumberGroup ?? string.Empty)
+            .Where(number => !string.IsNullOrWhiteSpace(number))
+            .Distinct()
+            .OrderBy(number => number, StringComparer.Ordinal)
+            .ToList();
+
+        return Ok(new TeacherDisciplineStatsDto
+        {
+            TeacherId = id,
+            DisciplineId = disciplineId,
+            Discipline = discipline?.NameDiscipline ?? lessons.FirstOrDefault()?.Discipline ?? string.Empty,
+            TotalLessons = lessons.Count,
+            CompletedLessons = completedLessons,
+            // 1 урок = 1 академический час.
+            TotalHours = lessons.Count,
+            CompletedHours = completedLessons,
+            Groups = groups,
+            IsSubgrouped = entries.Any(e => e.SubgroupId.HasValue),
+            Lessons = lessons
+        });
+    }
+
+    /// <summary>
+    /// Правка 11: годовая статистика преподавателя по датам для тепловой карты
+    /// в стиле GitHub (количество уроков в день).
+    /// </summary>
+    [HttpGet("{id:int}/year-stats")]
+    public async Task<IActionResult> GetYearStats(int id, [FromQuery] int? year)
+    {
+        var teacher = await _db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == id);
+
+        if (teacher is null)
+            return NotFound(new { message = "Преподаватель не найден" });
+
+        var accessDenied = CheckTeacherAccess(id);
+        if (accessDenied is not null)
+            return accessDenied;
+
+        var resolvedYear = year is >= 2000 and <= 2100 ? year.Value : DateTime.Now.Year;
+        var from = new DateOnly(resolvedYear, 1, 1);
+        var to = new DateOnly(resolvedYear, 12, 31);
+
+        var dates = await _db.ScheduleEntries
+            .AsNoTracking()
+            .Where(e => (e.TeacherId == id || e.ReplacementTeacherId == id) &&
+                        e.Date >= from &&
+                        e.Date <= to)
+            .Select(e => e.Date)
+            .ToListAsync();
+
+        var days = dates
+            .GroupBy(date => date)
+            .OrderBy(group => group.Key)
+            .Select(group => new TeacherDayLessonCountDto
+            {
+                Date = group.Key.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                LessonsCount = group.Count()
+            })
+            .ToList();
+
+        return Ok(new TeacherYearStatsDto
+        {
+            TeacherId = id,
+            Year = resolvedYear,
+            TotalLessons = dates.Count,
+            Days = days
+        });
+    }
+
+    private IActionResult? CheckTeacherAccess(int id)
+    {
+        if (!User.IsInRole("Teacher") || User.IsInRole("Admin") || User.IsInRole("Methodologist"))
+            return null;
+
+        var raw = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!int.TryParse(raw, out var currentId) || currentId != id)
+            return Forbid();
+
+        return null;
+    }
+
+    private static int ParseLessonNumber(string? number) =>
+        int.TryParse(number, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result)
+            ? result
+            : 0;
 
     private static CurriculumItem? ResolveCurriculumItem(
         Workload workload,

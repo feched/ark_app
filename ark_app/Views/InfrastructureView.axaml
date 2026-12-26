@@ -1,10 +1,17 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ark_app.ViewModels"
              xmlns:views="using:ark_app.Views"
              xmlns:controls="using:ark_app.Controls"
              x:Class="ark_app.Views.InfrastructureView"
              x:DataType="vm:InfrastructureViewModel">
+
+    <UserControl.Styles>
+        <!-- Подсказка о длительности: красная, если окончание не позже начала -->
+        <Style Selector="TextBlock.duration.invalid">
+            <Setter Property="Foreground" Value="#B03A2E" />
+        </Style>
+    </UserControl.Styles>
 
     <Grid>
         <Grid RowDefinitions="Auto,Auto,*">
@@ -201,41 +208,107 @@
 
         <!-- Редактор звонка -->
         <Grid IsVisible="{Binding IsLessonEditorOpen}" Background="#99000000">
-            <Border Classes="card" MaxWidth="440" Padding="24"
+            <Border Classes="card" MaxWidth="560" Padding="24"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel Spacing="14">
-                    <TextBlock Text="Звонок" FontSize="18" FontWeight="SemiBold"
-                               Foreground="{StaticResource EduInkBrush}" />
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Корпус" Classes="muted" FontSize="11" />
-                        <ComboBox ItemsSource="{Binding Buildings}"
-                                  SelectedItem="{Binding LessonBuilding}"
-                                  DisplayMemberBinding="{Binding NameCorpus}"
-                                  HorizontalAlignment="Stretch" Height="40" />
-                    </StackPanel>
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Номер урока" Classes="muted" FontSize="11" />
-                        <TextBox Classes="field" Text="{Binding LessonNumber}" />
-                    </StackPanel>
-                    <Grid ColumnDefinitions="*,*">
-                        <StackPanel Spacing="6" Margin="0,0,8,0">
-                            <TextBlock Text="Начало (HH:mm)" Classes="muted" FontSize="11" />
-                            <TextBox Classes="field" Text="{Binding LessonStart}" />
+                <ScrollViewer MaxHeight="640" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="14">
+                        <TextBlock Text="Звонок" FontSize="18" FontWeight="SemiBold"
+                                   Foreground="{StaticResource EduInkBrush}" />
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Корпус" Classes="muted" FontSize="11" />
+                            <ComboBox ItemsSource="{Binding Buildings}"
+                                      SelectedItem="{Binding LessonBuilding}"
+                                      DisplayMemberBinding="{Binding NameCorpus}"
+                                      HorizontalAlignment="Stretch" Height="40" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="6" Margin="8,0,0,0">
-                            <TextBlock Text="Окончание (HH:mm)" Classes="muted" FontSize="11" />
-                            <TextBox Classes="field" Text="{Binding LessonEnd}" />
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Номер урока" Classes="muted" FontSize="11" />
+                            <TextBox Classes="field" Text="{Binding LessonNumber}" />
                         </StackPanel>
-                    </Grid>
-                    <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
-                               Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-                        <Button Classes="secondary" Content="Отмена"
-                                Command="{Binding CancelLessonCommand}" />
-                        <Button Classes="primary" Content="Сохранить"
-                                Command="{Binding SaveLessonCommand}" />
+
+                        <!-- Начало урока: маска HH:mm + ползунок с шагом 5 минут -->
+                        <Border Background="{StaticResource EduSurfaceBrush}"
+                                BorderBrush="{StaticResource EduLineBrush}" BorderThickness="1"
+                                CornerRadius="10" Padding="14,10">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Начало урока" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{StaticResource EduInkBrush}"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding LessonStartLabel}"
+                                               FontSize="18" FontWeight="SemiBold"
+                                               Foreground="{StaticResource EduTealBrush}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="116,*">
+                                    <TextBox Classes="field" Text="{Binding LessonStart}"
+                                             MaxLength="5" PlaceholderText="ЧЧ:ММ"
+                                             FontSize="16" FontWeight="SemiBold"
+                                             ToolTip.Tip="Только цифры: 0900 → 09:00"
+                                             TextChanged="LessonTimeBox_OnTextChanged" />
+                                    <StackPanel Grid.Column="1" Margin="14,0,0,0" Spacing="2"
+                                                VerticalAlignment="Center">
+                                        <Slider Minimum="0" Maximum="1435" TickFrequency="5"
+                                                SmallChange="5" LargeChange="15"
+                                                Value="{Binding LessonStartMinutes, Mode=TwoWay}" />
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <TextBlock Text="00:00" Classes="muted" FontSize="10" />
+                                            <TextBlock Grid.Column="2" Text="23:55" Classes="muted" FontSize="10" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Окончание урока: маска HH:mm + ползунок с шагом 5 минут -->
+                        <Border Background="{StaticResource EduSurfaceBrush}"
+                                BorderBrush="{StaticResource EduLineBrush}" BorderThickness="1"
+                                CornerRadius="10" Padding="14,10">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Окончание урока" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{StaticResource EduInkBrush}"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding LessonEndLabel}"
+                                               FontSize="18" FontWeight="SemiBold"
+                                               Foreground="{StaticResource EduTealBrush}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid ColumnDefinitions="116,*">
+                                    <TextBox Classes="field" Text="{Binding LessonEnd}"
+                                             MaxLength="5" PlaceholderText="ЧЧ:ММ"
+                                             FontSize="16" FontWeight="SemiBold"
+                                             ToolTip.Tip="Только цифры: 0945 → 09:45"
+                                             TextChanged="LessonTimeBox_OnTextChanged" />
+                                    <StackPanel Grid.Column="1" Margin="14,0,0,0" Spacing="2"
+                                                VerticalAlignment="Center">
+                                        <Slider Minimum="0" Maximum="1435" TickFrequency="5"
+                                                SmallChange="5" LargeChange="15"
+                                                Value="{Binding LessonEndMinutes, Mode=TwoWay}" />
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <TextBlock Text="00:00" Classes="muted" FontSize="10" />
+                                            <TextBlock Grid.Column="2" Text="23:55" Classes="muted" FontSize="10" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="{Binding LessonDurationLabel}"
+                                   Classes="muted duration"
+                                   Classes.invalid="{Binding HasInvalidLessonDuration}"
+                                   FontSize="12" HorizontalAlignment="Center" />
+
+                        <TextBlock Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
+                                   Foreground="#B03A2E" FontSize="12" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                            <Button Classes="secondary" Content="Отмена"
+                                    Command="{Binding CancelLessonCommand}" />
+                            <Button Classes="primary" Content="Сохранить"
+                                    Command="{Binding SaveLessonCommand}" />
+                        </StackPanel>
                     </StackPanel>
-                </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
 

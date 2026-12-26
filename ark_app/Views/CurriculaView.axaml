@@ -19,7 +19,7 @@
                             VerticalAlignment="Center">
                     <Button Classes="secondary" Content="Импорт из Excel"
                             Click="OnImportClick"
-                            IsEnabled="{Binding HasSelectedCurriculum}" />
+                            IsEnabled="{Binding CanStartImport}" />
                     <Button Classes="secondary" Content="Обновить"
                             Command="{Binding LoadCommand}" />
                 </StackPanel>
@@ -105,13 +105,18 @@
                             </Grid>
 
                             <!-- Поиск по дисциплинам выбранного плана -->
-                            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10"
+                            <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10"
                                   Margin="0,12,0,0">
                                 <TextBox x:Name="ItemsSearchBox"
                                          Text="{Binding SearchText, Mode=TwoWay}"
-                                         PlaceholderText="Поиск дисциплины по названию или индексу"
+                                         PlaceholderText="Поиск по индексу, названию, аттестации или часам"
                                          Height="34" FontSize="12" />
-                                <TextBlock Grid.Column="1" Text="{Binding ItemsSummary}"
+                                <Button Grid.Column="1" Classes="secondary" Content="Очистить"
+                                        Command="{Binding ClearSearchCommand}"
+                                        IsVisible="{Binding HasSearch}"
+                                        Height="34" FontSize="11"
+                                        ToolTip.Tip="Очистить поиск и показать все дисциплины плана" />
+                                <TextBlock Grid.Column="2" Text="{Binding ItemsSummary}"
                                            Classes="muted" FontSize="11"
                                            VerticalAlignment="Center" />
                             </Grid>
@@ -423,13 +428,46 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
                                     VerticalAlignment="Center">
                             <Button Classes="secondary" Content="Отмена"
-                                    Command="{Binding CancelImportCommand}" />
+                                    Command="{Binding CancelImportCommand}"
+                                    IsEnabled="{Binding CanCancelImport}" />
                             <Button Classes="primary" Content="Сохранить в БД"
                                     Command="{Binding ConfirmImportCommand}"
                                     IsEnabled="{Binding CanConfirmImport}" />
                         </StackPanel>
                     </Grid>
                 </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Индикатор процесса импорта: перекрывает экран на время чтения,
+             разбора, проверки и сохранения учебного плана. -->
+        <Grid IsVisible="{Binding IsImporting}" Background="#99000000"
+              Panel.ZIndex="100" IsHitTestVisible="True">
+            <Border Classes="card" Width="480" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Импорт учебного плана" FontSize="17"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource EduInkBrush}" />
+                        <TextBlock Text="{Binding ImportFileName}" Classes="muted"
+                                   FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ImportProgressStage}"
+                               FontSize="12" TextWrapping="Wrap"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <ProgressBar Height="6" Minimum="0" Maximum="100"
+                                 Value="{Binding ImportProgress}"
+                                 IsIndeterminate="{Binding IsImportProgressIndeterminate}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
+                                   Text="Не закрывайте приложение: идёт обработка файла." />
+                        <TextBlock Grid.Column="1" Classes="muted" FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Text="{Binding ImportProgressPercentText}"
+                                   IsVisible="{Binding HasImportProgressPercent}" />
+                    </Grid>
+                </StackPanel>
             </Border>
         </Grid>
 

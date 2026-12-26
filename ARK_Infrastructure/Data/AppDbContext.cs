@@ -631,6 +631,24 @@ namespace ARK_Infrastructure.Data
                       .HasColumnType("timestamp without time zone")
                       .HasConversion(utcDateTime);
                 entity.Property(e => e.Status).HasColumnName("status_note").HasDefaultValue(0);
+                // Статус 2 — «выполнено» (уведомление уходит в архив).
+                entity.Property(e => e.CompletedAt)
+                      .HasColumnName("completed_at")
+                      .HasColumnType("timestamp without time zone")
+                      .HasConversion(utcNullableDateTime);
+                entity.Property(e => e.CompletedBy).HasColumnName("completed_by");
+                entity.Property(e => e.Kind)
+                      .HasColumnName("kind")
+                      .HasMaxLength(32);
+                entity.Property(e => e.LessonDate)
+                      .HasColumnName("lesson_date")
+                      .HasColumnType("date");
+                entity.Property(e => e.LessonNumber)
+                      .HasColumnName("lesson_number")
+                      .HasMaxLength(12);
+                entity.Property(e => e.GroupName)
+                      .HasColumnName("group_name")
+                      .HasMaxLength(128);
 
                 entity.HasOne(e => e.Sender)
                       .WithMany()

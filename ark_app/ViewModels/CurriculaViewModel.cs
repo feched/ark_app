@@ -49,6 +49,10 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         ? $"Найдено: {Items.Count} из {_allItems.Count}"
         : $"Дисциплин: {_allItems.Count}";
 
+    /// <summary>Поиск можно очистить кнопкой рядом со строкой поиска.</summary>
+    [RelayCommand]
+    private void ClearSearch() => SearchText = string.Empty;
+
     partial void OnCurrentDetailChanged(CurriculumDetailDto? value)
     {
         OnPropertyChanged(nameof(HasCurrentDetail));
@@ -74,7 +78,14 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
 
     // Импорт из Excel (M9)
     [ObservableProperty] private bool _isImportPreviewOpen;
-    [ObservableProperty] private bool _isImporting;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanConfirmImport))]
+    [NotifyPropertyChangedFor(nameof(CanStartImport))]
+    [NotifyPropertyChangedFor(nameof(CanCancelImport))]
+    private bool _isImporting;
+    [ObservableProperty] private double _importProgress;
+    [ObservableProperty] private string _importProgressStage = string.Empty;
+    [ObservableProperty] private bool _isImportProgressIndeterminate;
     [ObservableProperty] private string _importFileName = string.Empty;
     [ObservableProperty] private string _importSheetName = string.Empty;
     [ObservableProperty] private ObservableCollection<CurriculumImportRowEditor> _importRows = new();
@@ -94,6 +105,11 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     public bool HasImportInvalidRows => ImportInvalidCount > 0;
     public bool CanConfirmImport =>
         ImportIncludedCount > 0 && !HasImportInvalidRows && !IsImporting;
+    public bool CanStartImport => HasSelectedCurriculum && !IsImporting;
+    public bool CanCancelImport => !IsImporting;
+    public bool HasImportProgressPercent => !IsImportProgressIndeterminate && ImportProgress > 0;
+    public string ImportProgressPercentText =>
+        IsImportProgressIndeterminate ? string.Empty : $"{Math.Round(ImportProgress):0}%";
     public string ImportSummary =>
         $"К сохранению: {ImportIncludedCount} из {ImportRows.Count}" +
         (ImportExcludedCount > 0 ? $" · исключено: {ImportExcludedCount}" : string.Empty);
@@ -143,8 +159,35 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     partial void OnImportSheetNameChanged(string value) =>
         OnPropertyChanged(nameof(ImportSheetCaption));
 
-    partial void OnIsImportingChanged(bool value) =>
+    partial void OnImportProgressChanged(double value)
+    {
+        OnPropertyChanged(nameof(HasImportProgressPercent));
+        OnPropertyChanged(nameof(ImportProgressPercentText));
+    }
+
+    partial void OnIsImportProgressIndeterminateChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HasImportProgressPercent));
+        OnPropertyChanged(nameof(ImportProgressPercentText));
+    }
+
+    partial void OnIsImportingChanged(bool value)
+    {
         OnPropertyChanged(nameof(CanConfirmImport));
+        OnPropertyChanged(nameof(CanStartImport));
+        OnPropertyChanged(nameof(CanCancelImport));
+    }
+
+    /// <summary>
+    /// Обновляет состояние индикатора импорта для отображения в оверлее.
+    /// Значение прогресса — от 0 до 100; при indeterminate шкала анимируется.
+    /// </summary>
+    private void SetImportStage(string stage, double progress, bool indeterminate = false)
+    {
+        ImportProgressStage = stage;
+        IsImportProgressIndeterminate = indeterminate;
+        ImportProgress = Math.Clamp(progress, 0, 100);
+    }
 
     public CurriculaViewModel(IApiClient api)
     {
@@ -225,14 +268,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         var filtered = string.IsNullOrWhiteSpace(SearchText)
             ? _allItems
             : _allItems
-                .Where(item => ark_app.Services.SearchText.Matches(
-                    SearchText,
-                    item.DisciplineName,
-                    item.Code,
-                    item.DisplayIndex,
-                    item.AttestationSummary,
-                    item.LoadsSummary
-                ))
+                .Where(item => MatchesItem(item, SearchText))
                 .ToList();
 
         var selectedItemId = SelectedItem?.Id;
@@ -251,6 +287,37 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         NotifyItemsState();
     }
 
+    /// <summary>
+    /// Проверяет совпадение запроса с индексом, названием, аттестацией и часами.
+    /// Дополнительно приравнивает «ё» к «е», чтобы «зачет» находил «Зачёт»:
+    /// базовая нормализация SearchText пунктуацию и регистр уже учитывает,
+    /// а букву «ё» заменяем здесь, не меняя общий сервис.
+    /// </summary>
+    private static bool MatchesItem(CurriculumItemDto item, string query)
+    {
+        if (ark_app.Services.SearchText.Matches(
+                query,
+                item.DisciplineName,
+                item.Code,
+                item.DisplayIndex,
+                item.AttestationSummary,
+                item.LoadsSummary,
+                item.TotalSummary))
+            return true;
+
+        return ark_app.Services.SearchText.Matches(
+            FoldYo(query),
+            FoldYo(item.DisciplineName),
+            FoldYo(item.Code),
+            FoldYo(item.DisplayIndex),
+            FoldYo(item.AttestationSummary),
+            FoldYo(item.LoadsSummary),
+            FoldYo(item.TotalSummary));
+    }
+
+    private static string FoldYo(string? value) =>
+        (value ?? string.Empty).Replace('ё', 'е').Replace('Ё', 'Е');
+
     private void NotifyItemsState()
     {
         OnPropertyChanged(nameof(HasSearch));
@@ -261,19 +328,38 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
 
     private async Task ReloadWithSelectionAsync(int? selectedId)
     {
+        var previous = SelectedCurriculum;
         await LoadAsync();
         if (selectedId.HasValue)
-            SelectedCurriculum = Curricula.FirstOrDefault(c => c.Id == selectedId.Value);
+        {
+            // Если после перезагрузки список ещё не вернул план (например,
+            // ответ пришёл пустым или задержался), сохраняем прежний выбор,
+            // чтобы экран не терял активный учебный план.
+            SelectedCurriculum = Curricula.FirstOrDefault(c => c.Id == selectedId.Value)
+                                ?? (previous?.Id == selectedId.Value ? previous : null);
+        }
     }
 
     // --- Импорт из Excel ---
 
     /// <summary>
     /// Загружает .xlsx в API и открывает предпросмотр. Сохранение выполняется отдельно,
-    /// после подтверждения администратором.
+    /// после подтверждения администратором. Пока идёт работа, на экране показывается
+    /// индикатор этапов (чтение файла, разбор Excel, проверка строк).
     /// </summary>
-    public async Task ImportFromExcelAsync(string fileName, byte[] fileBytes)
+    public Task ImportFromExcelAsync(string fileName, byte[] fileBytes) =>
+        ImportFromExcelAsync(fileName, () => Task.FromResult(fileBytes));
+
+    /// <summary>
+    /// Значение байтов файла читается переданным делегатом, чтобы этап чтения файла
+    /// тоже отображался в индикаторе прогресса.
+    /// </summary>
+    public async Task ImportFromExcelAsync(string fileName, Func<Task<byte[]>> readFileBytes)
     {
+        // Повторный запуск во время уже идущего импорта не допускаем.
+        if (IsImporting)
+            return;
+
         ErrorMessage = null;
 
         if (SelectedCurriculum is null)
@@ -285,6 +371,15 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         IsImporting = true;
         try
         {
+            SetImportStage("Этап 1 из 4 · Чтение файла Excel", 5, indeterminate: true);
+            var fileBytes = await readFileBytes();
+            if (fileBytes.Length == 0)
+            {
+                ErrorMessage = "Файл пуст. Выберите другой файл Excel";
+                return;
+            }
+
+            SetImportStage("Этап 2 из 4 · Разбор файла Excel и чтение строк", 25, indeterminate: true);
             var result = await _api.ImportCurriculumPreviewAsync(
                 SelectedCurriculum.Id,
                 fileName,
@@ -296,17 +391,41 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
                 return;
             }
 
+            SetImportStage("Этап 3 из 4 · Проверка строк: 0 из " + result.Preview.Rows.Count, 30);
+            var orderedRows = result.Preview.Rows
+                .OrderBy(row => row.RowNumber)
+                .ToList();
+            var editors = new List<CurriculumImportRowEditor>(orderedRows.Count);
+
+            // Тяжёлый для больших планов цикл проверки отдаёт управление UI-потоку,
+            // чтобы прогресс-бар и текст этапа обновлялись без подвисания окна.
+            for (var i = 0; i < orderedRows.Count; i++)
+            {
+                editors.Add(new CurriculumImportRowEditor(orderedRows[i]));
+
+                if ((i + 1) % 20 == 0 || i == orderedRows.Count - 1)
+                {
+                    var percent = orderedRows.Count == 0
+                        ? 90d
+                        : 30 + 60d * (i + 1) / orderedRows.Count;
+                    SetImportStage(
+                        $"Этап 3 из 4 · Проверка строк: {i + 1} из {orderedRows.Count}",
+                        percent);
+                    await Task.Yield();
+                }
+            }
+
             ImportFileName = result.Preview.FileName;
             ImportSheetName = result.Preview.SheetName;
-            ImportRows = new ObservableCollection<CurriculumImportRowEditor>(
-                result.Preview.Rows
-                    .OrderBy(row => row.RowNumber)
-                    .Select(row => new CurriculumImportRowEditor(row)));
+            ImportRows = new ObservableCollection<CurriculumImportRowEditor>(editors);
             ImportWarnings = new ObservableCollection<string>(result.Preview.Warnings);
             ImportTotalHours = result.Preview.TotalHours;
             ImportSemesterTotal = result.Preview.SemesterTotal;
             ImportRowTotalLoad = result.Preview.RowTotalLoad;
             ReplaceExistingOnImport = SelectedCurriculum.ItemCount > 0;
+
+            SetImportStage("Готово · Предпросмотр импорта готов", 100);
+            await Task.Yield();
             IsImportPreviewOpen = true;
         }
         finally
@@ -325,6 +444,10 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task ConfirmImportAsync()
     {
+        // Защита от повторного запуска сохранения (кнопка или клавиатура).
+        if (IsImporting)
+            return;
+
         if (SelectedCurriculum is null)
         {
             ErrorMessage = "Сначала выберите учебный план для импорта";
@@ -360,6 +483,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         IsImporting = true;
         try
         {
+            SetImportStage("Этап 4 из 4 · Сохранение плана в базу данных", 20, indeterminate: true);
             var result = await _api.ConfirmCurriculumImportAsync(request);
             if (!result.Success)
             {
@@ -367,10 +491,13 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
                 return;
             }
 
+            SetImportStage("Загрузка сохранённого учебного плана", 80, indeterminate: true);
             var planId = SelectedCurriculum.Id;
             IsImportPreviewOpen = false;
             ErrorMessage = null;
             await ReloadWithSelectionAsync(planId);
+
+            SetImportStage("Готово · Учебный план сохранён", 100);
         }
         finally
         {
@@ -516,7 +643,9 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
 
         ErrorMessage = null;
         EditingItemId = null;
-        ItemIndex = (Items.Count + 1).ToString(CultureInfo.InvariantCulture);
+        // Номер считается по всем строкам плана, а не по отфильтрованному списку,
+        // иначе при активном поиске предлагался бы уже занятый индекс.
+        ItemIndex = (_allItems.Count + 1).ToString(CultureInfo.InvariantCulture);
         ItemDiscipline = Disciplines.FirstOrDefault();
         ItemIsSubgrouped = false;
         SemesterInputs = BuildSemesterInputs(null);

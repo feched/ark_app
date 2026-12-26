@@ -132,6 +132,96 @@ public class CurriculaViewModelSearchTests
         Assert.Contains("ничего не найдено", vm.EmptyItemsMessage);
     }
 
+    [Fact]
+    public async Task Search_FindsYoWithE_AndTotalHoursFromTotalSummary()
+    {
+        var api = Substitute.For<IApiClient>();
+        var items = new[]
+        {
+            new CurriculumItemDto
+            {
+                Id = 1,
+                Index = 1,
+                Code = "ОГСЭ.01",
+                DisciplineId = 1,
+                DisciplineName = "История",
+                TotalLoad = 60,
+                SemesterLoads = new List<SemesterLoadDto>
+                {
+                    new() { SemesterNumber = 1, Hours = 40, IsTest = true }
+                }
+            },
+            new CurriculumItemDto
+            {
+                Id = 2,
+                Index = 2,
+                Code = "ЕН.01",
+                DisciplineId = 2,
+                DisciplineName = "Математика",
+                TotalLoad = 30,
+                SemesterLoads = new List<SemesterLoadDto>
+                {
+                    new() { SemesterNumber = 1, Hours = 30 }
+                }
+            }
+        };
+        var vm = await NewViewModelAsync(api, items);
+
+        // «зачет» без ё находит «Зачёт» в сводке аттестации.
+        vm.SearchText = "зачет";
+        Assert.Equal(1, Assert.Single(vm.Items).Id);
+
+        // Часы из итоговой строки «60 ч.» находятся, даже если семестры меньше.
+        vm.SearchText = "60 ч";
+        var byTotal = Assert.Single(vm.Items);
+        Assert.Equal(1, byTotal.Id);
+        Assert.Equal("60 ч.", byTotal.TotalSummary);
+        Assert.Equal("Найдено: 1 из 2", vm.ItemsSummary);
+
+        // Команда очистки возвращает полный список и снимает пустое состояние.
+        vm.SearchText = "нет-такой-дисциплины";
+        Assert.True(vm.HasEmptyItems);
+        Assert.Contains("ничего не найдено", vm.EmptyItemsMessage);
+
+        vm.ClearSearchCommand.Execute(null);
+        Assert.Equal(string.Empty, vm.SearchText);
+        Assert.Equal(new[] { 1, 2 }, vm.Items.Select(i => i.Id));
+        Assert.False(vm.HasSearch);
+        Assert.False(vm.HasEmptyItems);
+        Assert.Equal("Дисциплин: 2", vm.ItemsSummary);
+    }
+
+    [Fact]
+    public async Task AddItem_WhileSearchHidesRows_UsesTotalPlanCountForIndex()
+    {
+        var api = Substitute.For<IApiClient>();
+        api.GetDisciplinesAsync().Returns(new List<DisciplineDto>
+        {
+            new() { Id = 7, NameDiscipline = "История" }
+        });
+        var items = new[]
+        {
+            Item(1, 1, "ЕН.01", "Математика",
+                new SemesterLoadDto { SemesterNumber = 1, Hours = 20 }),
+            Item(2, 2, "ЕН.02", "Математический анализ",
+                new SemesterLoadDto { SemesterNumber = 1, Hours = 30 }),
+            Item(3, 3, "ОГСЭ.01", "История",
+                new SemesterLoadDto { SemesterNumber = 1, Hours = 10 })
+        };
+        var vm = await NewViewModelAsync(api, items);
+        await WaitUntilAsync(() => vm.Disciplines.Count == 1);
+
+        vm.SearchText = "математ";
+        Assert.Equal(2, vm.Items.Count);
+
+        vm.AddItemCommand.Execute(null);
+
+        // Индекс новой строки должен учитывать все строки плана, а не только видимые.
+        Assert.Equal("4", vm.ItemIndex);
+        Assert.NotNull(vm.ItemDiscipline);
+        Assert.True(vm.IsItemEditorOpen);
+    }
+
     private static CurriculumItemDto Item(
         int id,
         int index,
@@ -153,7 +243,6 @@ public class CurriculaViewModelSearchTests
     {
         api.GetCurriculaAsync().Returns(new List<CurriculumDto>());
         api.GetSpecializationsAsync().Returns(new List<SpecializationDto>());
-        api.GetDisciplinesAsync().Returns(new List<DisciplineDto>());
         api.GetCurriculumAsync(Arg.Any<int>()).Returns(new CurriculumDetailDto
         {
             Id = 42,

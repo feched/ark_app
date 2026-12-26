@@ -82,6 +82,7 @@ public class ScheduleEditorViewModelTests
     public void OpenGenerator_UsesCurrentGroupAndDerivedSemester()
     {
         var vm = NewViewModel();
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         vm.SelectedGroup = new GroupDto
         {
             Id = 8,
@@ -108,7 +109,8 @@ public class ScheduleEditorViewModelTests
     {
         var group = new GroupDto { CourseId = courseId, CourseName = courseName };
 
-        Assert.Equal(expected, ScheduleEditorViewModel.ResolveSemester(group));
+        // Сентябрь — первая половина учебного года, семестр нечётный.
+        Assert.Equal(expected, ScheduleEditorViewModel.ResolveSemester(group, new DateTime(2026, 9, 15)));
     }
 
     [Fact]
@@ -145,6 +147,7 @@ public class ScheduleEditorViewModelTests
     {
         var api = Substitute.For<IApiClient>();
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         vm.GeneratorGroup = new GroupDto { Id = 1, NumberGroup = "101" };
         vm.IsGeneratorOpen = true;
 
@@ -192,6 +195,7 @@ public class ScheduleEditorViewModelTests
     {
         var api = Substitute.For<IApiClient>();
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         vm.GeneratorGroup = new GroupDto { Id = 1, NumberGroup = "101" };
         vm.IsGeneratorOpen = true;
 
@@ -563,6 +567,7 @@ public class ScheduleEditorViewModelTests
                 Arg.Any<string?>(), Arg.Any<int?>())
             .Returns(new List<TeacherDto> { new() { Id = 1, FullName = "Иванова Е. А." } });
         FillRequiredFields(vm);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         vm.SelectedGroup = new GroupDto
         {
             Id = 8,
@@ -641,6 +646,7 @@ public class ScheduleEditorViewModelTests
     {
         var api = Substitute.For<IApiClient>();
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         vm.Groups = new System.Collections.ObjectModel.ObservableCollection<GroupDto>
         {
             new() { Id = 8, NumberGroup = "202", CourseId = 2, CourseName = "2 курс" }
@@ -710,6 +716,7 @@ public class ScheduleEditorViewModelTests
             });
 
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         await Task.Delay(30);
         vm.SelectedGroup = new GroupDto { Id = 1, NumberGroup = "101" };
         vm.IsLessonBySubgroups = true;
@@ -749,6 +756,7 @@ public class ScheduleEditorViewModelTests
             .Returns(Task.FromResult<List<TeacherDto>?>(new List<TeacherDto>()));
 
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         await Task.Delay(30);
         vm.SelectedGroup = new GroupDto { Id = 1, NumberGroup = "101" };
         vm.IsLessonBySubgroups = true;
@@ -781,6 +789,7 @@ public class ScheduleEditorViewModelTests
             }));
 
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
         var group = vm.GroupColumns[0];
 
@@ -793,7 +802,7 @@ public class ScheduleEditorViewModelTests
             request.PracticeType == "PP" &&
             request.CabinetId == null &&
             request.SemesterNumber == 3 &&
-            request.Date == DateOnly.FromDateTime(DateTime.Today)));
+            request.Date == new DateOnly(2026, 12, 10)));
     }
 
     [Fact]
@@ -811,6 +820,7 @@ public class ScheduleEditorViewModelTests
             }));
 
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
         var group = vm.GroupColumns[0];
 
@@ -851,6 +861,7 @@ public class ScheduleEditorViewModelTests
             .Returns(ApiResult.Ok());
 
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
         var group = vm.GroupColumns[0];
 
@@ -859,7 +870,7 @@ public class ScheduleEditorViewModelTests
         await WaitUntilAsync(() => vm.StatusMessage is not null);
         Assert.Contains("Экзамен убран", vm.StatusMessage);
         await api.Received(1).RemoveScheduleSpecialAsync(
-            DateOnly.FromDateTime(DateTime.Today), 7, "Exam");
+            new DateOnly(2026, 12, 10), 7, "Exam");
     }
 
     [Fact]
@@ -1486,6 +1497,7 @@ public class ScheduleEditorViewModelTests
             .Returns(_ => Task.FromResult(results.Dequeue()));
 
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
         var cell = new ScheduleEditorCellViewModel(
             vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
@@ -1543,7 +1555,7 @@ public class ScheduleEditorViewModelTests
             request.Kind == "Practice" &&
             request.PracticeType == "PP" &&
             request.SemesterNumber == 3 &&
-            request.Date == DateOnly.FromDateTime(DateTime.Today)));
+            request.Date == new DateOnly(2026, 12, 10)));
     }
 
     [Fact]
@@ -1571,6 +1583,7 @@ public class ScheduleEditorViewModelTests
             .Returns(_ => Task.FromResult(results.Dequeue()));
 
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         await WaitUntilAsync(() => vm.GroupColumns.Count == 1 && vm.Teachers.Count == 2);
         var cell = new ScheduleEditorCellViewModel(
             vm.EditCell, vm.EditEntry, vm.CopyCell, vm.PasteCell, vm.ContinueCell, vm.RequestDeleteCell)
@@ -1743,6 +1756,7 @@ public class ScheduleEditorViewModelTests
         };
         SetupEditorDay(api, curriculum: plan);
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
         var group = vm.GroupColumns.Single();
 
@@ -1823,6 +1837,7 @@ public class ScheduleEditorViewModelTests
             .Returns(Task.FromResult<CorpusScheduleDto?>(day));
 
         var vm = NewViewModel(api);
+        vm.SelectedDate = new DateTimeOffset(new DateTime(2026, 12, 10));
         await WaitUntilAsync(() => vm.GroupColumns.Count == 1);
         var group = vm.GroupColumns.Single();
 

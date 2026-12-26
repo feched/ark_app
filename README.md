@@ -166,18 +166,37 @@ CREATE DATABASE ark_db;
 
 ### 3. Конфигурация
 
-Скопируйте шаблон и укажите свои данные:
+Секреты (строка подключения и ключ подписи JWT) **не хранятся** в файлах конфигурации: в `API_ARK/appsettings.json`, `API_ARK/appsettings.Development.json` и шаблоне `API_ARK/appsettings.Development.example.json` оставлены только placeholder-значения `CHANGE_ME`. Реальные значения задайте переменными окружения:
 
-```bash
-cp API_ARK/appsettings.Development.example.json API_ARK/appsettings.Development.json
+PowerShell:
+
+```powershell
+$env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5432;Database=ark_db;Username=postgres;Password=YOUR_PASSWORD"
+$env:Jwt__Key = "YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS"
 ```
 
-В `API_ARK/appsettings.Development.json` задайте:
+bash:
 
-- `ConnectionStrings:DefaultConnection` — строку подключения к PostgreSQL;
-- `Jwt:Key` — случайный секрет длиной не менее 32 символов.
+```bash
+export ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=ark_db;Username=postgres;Password=YOUR_PASSWORD"
+export Jwt__Key="YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS"
+```
 
-Файл `appsettings.Development.json` добавлен в `.gitignore` и не попадает в репозиторий.
+- `ConnectionStrings__DefaultConnection` — строка подключения к PostgreSQL (`ConnectionStrings:DefaultConnection`);
+- `Jwt__Key` — случайный секрет длиной не менее 32 байт (`Jwt:Key`).
+
+При запуске API проверяет наличие секретов и без них выдаёт понятную ошибку с подсказкой, а не падает молча.
+
+Альтернатива — менеджер секретов `dotnet user-secrets`: добавьте `<UserSecretsId>` в `API_ARK/API_ARK.csproj` (например, командой `dotnet user-secrets init --project API_ARK`) и выполните:
+
+```bash
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=ark_db;Username=postgres;Password=YOUR_PASSWORD" --project API_ARK
+dotnet user-secrets set "Jwt:Key" "YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS" --project API_ARK
+```
+
+В режиме `Development` ASP.NET Core подхватывает user-secrets автоматически. Переменные окружения имеют приоритет над файлами и user-secrets.
+
+Файл `appsettings.Development.json` добавлен в `.gitignore` и не попадает в репозиторий; при необходимости скопируйте в него только несекретные настройки (`Jwt:Issuer`, `Jwt:Audience`, `Logging`), не указывая реальные пароли и ключи.
 
 ### 4. Миграции
 
@@ -222,6 +241,14 @@ dotnet run --project API_ARK --launch-profile https
 dotnet run --project ark_app
 ```
 
+Клиент строго проверяет SSL-сертификат API. Для локального HTTPS-сертификата Visual Studio один раз доверьте dev-сертификат:
+
+```bash
+dotnet dev-certs https --trust
+```
+
+Если доверить сертификат невозможно, разрешите явный opt-in только для локальной разработки через переменную окружения `EDUCORE_ALLOW_SELF_SIGNED=1` (принимается исключительно самоподписанный сертификат на loopback-адресе `localhost`/`127.0.0.1`/`::1`). Без этой переменной действует обычная строгая проверка. Адрес API по умолчанию — `https://localhost:7015/`; его можно переопределить переменной `EDUCORE_API_URL` (так делает единый exe-лаунчер EduCore).
+
 ### 7. Тестовые пользователи
 
 После выполнения `scripts/seed_demo_users.sql` доступны учётные записи (пароль `Passw0rd!`):
@@ -247,16 +274,17 @@ dotnet test ARK_Tests/ARK_Tests.csproj
 
 | Параметр | Где задаётся | Назначение |
 |---|---|---|
-| `ConnectionStrings:DefaultConnection` | `appsettings.Development.json`, переменные окружения | Подключение к PostgreSQL |
-| `Jwt:Key` | `appsettings.Development.json`, переменные окружения | Ключ подписи JWT (≥ 32 символов) |
+| `ConnectionStrings:DefaultConnection` | Переменная окружения `ConnectionStrings__DefaultConnection` (или user-secrets) | Подключение к PostgreSQL; в файлах — только `CHANGE_ME` |
+| `Jwt:Key` | Переменная окружения `Jwt__Key` (или user-secrets) | Ключ подписи JWT (≥ 32 байт); в файлах — только `CHANGE_ME` |
 | `Jwt:Issuer` | `appsettings.json` | Издатель токена |
 | `Jwt:Audience` | `appsettings.json` | Получатель токена |
 | `Jwt:AccessTokenMinutes` | `appsettings.json` | Срок жизни access-токена (15 минут) |
 | `Auth:RememberMeDays` | `appsettings.json` | Срок refresh-сессии при «Запомнить меня» (30 дней) |
 | `Auth:SessionHours` | `appsettings.json` | Срок refresh-сессии без «Запомнить меня» (8 часов) |
-| Базовый URL API | `ark_app/Services/ApiClient.cs` | Адрес backend (`https://localhost:7015/`) |
+| Базовый URL API | `EDUCORE_API_URL` или `ark_app/Services/ApiClient.cs` | Адрес backend по умолчанию (`https://localhost:7015/`) |
+| `EDUCORE_ALLOW_SELF_SIGNED` | Переменная окружения | Opt-in локальной разработки: `1`/`true` разрешает самоподписанный сертификат только на loopback; по умолчанию выключено |
 
-Для продуктивной среды рекомендуется использовать переменные окружения или менеджер секретов, а не файлы конфигурации.
+Секреты не хранятся в `appsettings.Development.json`; используйте переменные окружения или менеджер секретов (`dotnet user-secrets`).
 
 ## Документация
 
@@ -317,8 +345,8 @@ dotnet test ARK_Tests/ARK_Tests.csproj
 - **Конфликты проверяются в приложении.** Уникальный индекс БД защищает только слот группы; накладки преподавателя и аудитории вычисляются перед сохранением.
 - **Refresh-токен хранится в файле.** При включённом «Запомнить меня» клиент сохраняет refresh-токен в `%LOCALAPPDATA%\EduCore\session.json`; access-токен не сохраняется. Для десктопного клиента это компромисс вместо HttpOnly cookie.
 - **Нет ограничения попыток входа и журнала аудита.** Запланированы.
-- **Секреты.** В репозитории только placeholder-значения; реальные хранятся в `appsettings.Development.json` (игнорируется Git).
-- **Клиент отключает проверку SSL-сертификата** для локального самоподписанного сертификата. Перед продуктивом это нужно убрать.
+- **Секреты.** В файлах конфигурации только placeholder-значения `CHANGE_ME`; реальные задаются переменными окружения `ConnectionStrings__DefaultConnection` и `Jwt__Key` (или `dotnet user-secrets` после добавления `<UserSecretsId>` в `API_ARK.csproj`). Без секретов API выдаёт понятную ошибку при старте. Для `dotnet user-secrets` требуется добавить `<UserSecretsId>` в `API_ARK.csproj`.
+- **Проверка SSL-сертификата включена всегда.** Для локального самоподписанного сертификата Visual Studio доверьте dev-сертификат (`dotnet dev-certs https --trust`); явный opt-in — переменная окружения `EDUCORE_ALLOW_SELF_SIGNED=1` (только loopback + самоподписанный сертификат).
 - **Нет CI.** Тесты запускаются локально; GitHub Actions запланирован.
 
 ## Участие в разработке

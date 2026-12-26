@@ -42,6 +42,10 @@ public partial class CurriculaView : UserControl
         if (DataContext is not CurriculaViewModel viewModel)
             return;
 
+        // Повторный запуск импорта во время уже идущего процесса запрещён.
+        if (viewModel.IsImporting)
+            return;
+
         if (viewModel.SelectedCurriculum is null)
         {
             viewModel.ErrorMessage = "Сначала выберите учебный план для импорта";
@@ -75,11 +79,15 @@ public partial class CurriculaView : UserControl
             if (file is null)
                 return;
 
-            await using var stream = await file.OpenReadAsync();
-            using var buffer = new MemoryStream();
-            await stream.CopyToAsync(buffer);
-
-            await viewModel.ImportFromExcelAsync(file.Name, buffer.ToArray());
+            // Чтение потока выполняет ViewModel внутри общего индикатора этапов,
+            // чтобы на экране сразу появлялся прогресс импорта.
+            await viewModel.ImportFromExcelAsync(file.Name, async () =>
+            {
+                await using var stream = await file.OpenReadAsync();
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer);
+                return buffer.ToArray();
+            });
         }
         catch (Exception ex)
         {

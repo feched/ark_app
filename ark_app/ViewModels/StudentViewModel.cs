@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using ark_app.Models;
@@ -19,6 +20,7 @@ public partial class StudentViewModel : ObservableObject
 {
     private readonly IApiClient _api;
     private readonly Func<Task>? _onExit;
+    private readonly Func<byte[], string, Task<bool>>? _saveFileAsync;
 
     private CorpusScheduleDto? _dayData;
     private bool _suppressReload;
@@ -49,6 +51,11 @@ public partial class StudentViewModel : ObservableObject
     [ObservableProperty] private string _accountTitle = string.Empty;
     [ObservableProperty] private string _accountActionText = string.Empty;
 
+    // Правка 5: состояние выгрузки PDF.
+    [ObservableProperty] private bool _isDownloadingPdf;
+    [ObservableProperty] private string? _pdfErrorMessage;
+    [ObservableProperty] private string _pdfStatusMessage = string.Empty;
+
     private static readonly CultureInfo RuCulture = CultureInfo.GetCultureInfo("ru-RU");
 
     public string WorkspaceTitle => "КМЖТ";
@@ -60,10 +67,32 @@ public partial class StudentViewModel : ObservableObject
     public string FilterDateText =>
         (SelectedDate?.Date ?? DateTime.Today).ToString("d MMMM yyyy", RuCulture);
 
-    public StudentViewModel(IApiClient api, Func<Task>? onExit = null)
+    public bool HasPdfError => !string.IsNullOrWhiteSpace(PdfErrorMessage);
+    public bool HasPdfStatus => !string.IsNullOrWhiteSpace(PdfStatusMessage);
+    public bool CanDownloadPdf => !IsDownloadingPdf && SelectedCorpus is not null;
+    public string PdfButtonText => IsDownloadingPdf ? "Формируем PDF…" : "Скачать PDF";
+
+    /// <summary>
+    /// Колбэк сохранения файла, который выставляет View через StorageProvider
+    /// (SaveFilePicker). Возвращает true, если пользователь сохранил файл.
+    /// </summary>
+    public Func<byte[], string, Task<bool>>? SaveFileAsync { get; set; }
+
+    /// <summary>Последний полученный PDF (используется для проверки и отладки).</summary>
+    public byte[]? LastDownloadedPdf { get; private set; }
+    public string LastDownloadedPdfName { get; private set; } = string.Empty;
+
+    /// <summary>Завершение начальной загрузки (нужно тестам).</summary>
+    internal Task InitializationTask { get; }
+
+    public StudentViewModel(
+        IApiClient api,
+        Func<Task>? onExit = null,
+        Func<byte[], string, Task<bool>>? saveFileAsync = null)
     {
         _api = api;
         _onExit = onExit;
+        _saveFileAsync = saveFileAsync;
 
         IsGuest = !api.IsAuthenticated;
         AccountTitle = IsGuest ? "Без авторизации" : "Студент";
@@ -73,7 +102,7 @@ public partial class StudentViewModel : ObservableObject
         CurrentTimeText = $"Сейчас {DateTime.Now:HH:mm}";
         UpdatedText = $"Обновлено сегодня в {DateTime.Now:HH:mm}";
 
-        _ = InitializeAsync();
+        InitializationTask = InitializeAsync();
     }
 
     private async Task InitializeAsync()
@@ -273,11 +302,25 @@ public partial class StudentViewModel : ObservableObject
 
     partial void OnSelectedCorpusChanged(CorpusDto? value)
     {
+        OnPropertyChanged(nameof(CanDownloadPdf));
+
         if (_suppressReload || value is null)
             return;
 
         _ = LoadCorpusAsync(value.Id);
     }
+
+    partial void OnIsDownloadingPdfChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanDownloadPdf));
+        OnPropertyChanged(nameof(PdfButtonText));
+    }
+
+    partial void OnPdfErrorMessageChanged(string? value) =>
+        OnPropertyChanged(nameof(HasPdfError));
+
+    partial void OnPdfStatusMessageChanged(string value) =>
+        OnPropertyChanged(nameof(HasPdfStatus));
 
     partial void OnSelectedGroupChanged(GroupDto? value)
     {
@@ -334,6 +377,97 @@ public partial class StudentViewModel : ObservableObject
     {
         if (_onExit is not null)
             await _onExit();
+    }
+
+    /// <summary>
+    /// Правка 5: скачивает PDF расписания на выбранный день для выбранного
+    /// корпуса и группы (или всех групп корпуса) и передаёт его на сохранение.
+    /// </summary>
+    [RelayCommand]
+    private async Task DownloadPdfAsync()
+    {
+        if (IsDownloadingPdf)
+            return;
+
+        if (SelectedCorpus is null)
+        {
+            PdfErrorMessage = "Выберите отделение для выгрузки расписания.";
+            PdfStatusMessage = string.Empty;
+            return;
+        }
+
+        IsDownloadingPdf = true;
+        PdfErrorMessage = null;
+        PdfStatusMessage = string.Empty;
+
+        try
+        {
+            var date = (SelectedDate ?? DateTimeOffset.Now).Date;
+            var groupId = SelectedGroup is { Id: > 0 } ? SelectedGroup.Id : (int?)null;
+            var groupNumber = groupId.HasValue ? SelectedGroup?.NumberGroup : null;
+
+            var result = await _api.DownloadSchedulePdfAsync(
+                SelectedCorpus.Id,
+                date,
+                groupId);
+
+            if (!result.Success || result.Content is null || result.Content.Length == 0)
+            {
+                PdfErrorMessage = string.IsNullOrWhiteSpace(result.Error)
+                    ? "Не удалось сформировать PDF расписания."
+                    : result.Error;
+                return;
+            }
+
+            LastDownloadedPdf = result.Content;
+            LastDownloadedPdfName = BuildPdfFileName(date, groupNumber);
+
+            var save = SaveFileAsync ?? _saveFileAsync;
+            if (save is not null)
+            {
+                var saved = await save(result.Content, LastDownloadedPdfName);
+                PdfStatusMessage = saved
+                    ? $"PDF сохранён: {LastDownloadedPdfName}"
+                    : "Сохранение файла отменено.";
+            }
+            else
+            {
+                PdfStatusMessage = $"PDF сформирован: {LastDownloadedPdfName}";
+            }
+        }
+        catch (Exception ex)
+        {
+            PdfErrorMessage = $"Не удалось скачать PDF: {ex.Message}";
+        }
+        finally
+        {
+            IsDownloadingPdf = false;
+        }
+    }
+
+    /// <summary>
+    /// Осмысленное имя файла: «расписание-2026-12-26.pdf» для всех групп
+    /// и «расписание-101-2026-12-26.pdf» для выбранной группы.
+    /// </summary>
+    public static string BuildPdfFileName(DateTime date, string? groupNumber = null)
+    {
+        var datePart = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var groupPart = SanitizeFileNamePart(groupNumber);
+        return string.IsNullOrWhiteSpace(groupPart)
+            ? $"расписание-{datePart}.pdf"
+            : $"расписание-{groupPart}-{datePart}.pdf";
+    }
+
+    private static string SanitizeFileNamePart(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
+        var invalid = Path.GetInvalidFileNameChars();
+        var chars = value.Trim()
+            .Select(c => invalid.Contains(c) || char.IsWhiteSpace(c) ? '-' : c)
+            .ToArray();
+        return new string(chars).Trim('-');
     }
 
     private void SetError(string? message)

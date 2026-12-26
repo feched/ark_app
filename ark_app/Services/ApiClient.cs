@@ -1,15 +1,19 @@
 ﻿using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using ark_app.Models;
 
 namespace ark_app.Services;
 
-public sealed class ApiClient : IApiClient, IDisposable
+public sealed partial class ApiClient : IApiClient, IDisposable
 {
     private const string DefaultBaseUrl = "https://localhost:7015/";
     private const string ApiUrlEnvironmentVariable = "EDUCORE_API_URL";
+    private const string AllowSelfSignedEnvironmentVariable = "EDUCORE_ALLOW_SELF_SIGNED";
 
     private readonly HttpClient _http;
     private readonly HttpClient _authHttp;
@@ -28,7 +32,7 @@ public sealed class ApiClient : IApiClient, IDisposable
     {
     }
 
-    public ApiClient(TokenStorage storage, string? baseUrl = null, bool ignoreSslErrors = true)
+    public ApiClient(TokenStorage storage, string? baseUrl = null)
     {
         _storage = storage;
 
@@ -40,7 +44,9 @@ public sealed class ApiClient : IApiClient, IDisposable
         if (!effectiveBaseUrl.EndsWith('/'))
             effectiveBaseUrl += "/";
 
-        _authHttp = new HttpClient(CreateHandler(ignoreSslErrors))
+        var allowSelfSigned = IsSelfSignedAllowedByEnvironment();
+
+        _authHttp = new HttpClient(CreateHandler(allowSelfSigned))
         {
             BaseAddress = new Uri(effectiveBaseUrl),
             Timeout = TimeSpan.FromSeconds(30)
@@ -50,7 +56,7 @@ public sealed class ApiClient : IApiClient, IDisposable
         {
             InnerHandler = new StartupResilienceHandler
             {
-                InnerHandler = CreateHandler(ignoreSslErrors)
+                InnerHandler = CreateHandler(allowSelfSigned)
             }
         };
 
@@ -61,16 +67,63 @@ public sealed class ApiClient : IApiClient, IDisposable
         };
     }
 
-    private static HttpClientHandler CreateHandler(bool ignoreSslErrors)
+    /// <summary>
+    /// Проверка SSL-сертификата сервера включена всегда. Послабление для
+    /// локального самоподписанного сертификата включается только явным
+    /// согласием разработчика: переменная окружения EDUCORE_ALLOW_SELF_SIGNED=1
+    /// (или true). Без неё используется строгая системная проверка.
+    /// </summary>
+    internal static bool IsSelfSignedAllowedByEnvironment() =>
+        IsSelfSignedAllowed(Environment.GetEnvironmentVariable(AllowSelfSignedEnvironmentVariable));
+
+    internal static bool IsSelfSignedAllowed(string? value) =>
+        !string.IsNullOrWhiteSpace(value) &&
+        (value.Trim() == "1" ||
+         string.Equals(value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+
+    internal static HttpClientHandler CreateHandler(bool allowSelfSigned)
     {
         var handler = new HttpClientHandler();
 
-        // Локальный API использует самоподписанный сертификат Visual Studio.
-        // Для продуктивной сборки передайте ignoreSslErrors: false.
-        if (ignoreSslErrors)
-            handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+        // По умолчанию HttpClientHandler проверяет сертификат по системным правилам.
+        // Для локальной разработки (сертификат Visual Studio) допускается явный
+        // opt-in через EDUCORE_ALLOW_SELF_SIGNED=1, и только для loopback-адреса
+        // с самоподписанным сертификатом.
+        if (allowSelfSigned)
+            handler.ServerCertificateCustomValidationCallback = ValidateSelfSignedLoopbackCertificate;
 
         return handler;
+    }
+
+    private static bool ValidateSelfSignedLoopbackCertificate(
+        HttpRequestMessage request,
+        X509Certificate2? certificate,
+        X509Chain? chain,
+        SslPolicyErrors sslPolicyErrors)
+    {
+        if (sslPolicyErrors == SslPolicyErrors.None)
+            return true;
+
+        if (sslPolicyErrors != SslPolicyErrors.RemoteCertificateChainErrors)
+            return false;
+
+        if (certificate is null || request.RequestUri is null)
+            return false;
+
+        if (!IsLoopbackHost(request.RequestUri.Host))
+            return false;
+
+        // Самоподписанный сертификат: издатель совпадает с владельцем.
+        return certificate.SubjectName.RawData.AsSpan()
+            .SequenceEqual(certificate.IssuerName.RawData);
+    }
+
+    private static bool IsLoopbackHost(string host)
+    {
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address);
     }
 
     public async Task<bool> LoginAsync(string login, string password, bool rememberMe)

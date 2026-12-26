@@ -179,7 +179,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private string? _replacementError;
     [ObservableProperty] private string? _deleteError;
 
-    public int GeneratorSemester => ResolveSemester(GeneratorGroup);
+    public int GeneratorSemester => ResolveSemester(GeneratorGroup, SelectedDateOrToday);
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasConflict => !string.IsNullOrWhiteSpace(ConflictMessage);
@@ -1061,7 +1061,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
                 SelectedCabinet ??= Cabinets.FirstOrDefault();
                 IsLessonBySubgroups = false;
                 _ = LoadSubgroupsAsync(cell.GroupId);
-                _ = SelectDefaultDisciplineAsync(cell.GroupId, ResolveSemester(SelectedGroup));
+                _ = SelectDefaultDisciplineAsync(cell.GroupId, ResolveSemesterForGroup(cell.GroupId));
             }
         }
         _suppressTeacherReload = false;
@@ -1940,7 +1940,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             // Пока план загружался, пользователь мог выбрать другую дисциплину
             // или закрыть редактор — тогда ничего не меняем.
             if (!IsEditorOpen || IsEditing || SelectedDiscipline is not null ||
-                SelectedGroup?.Id != groupId || ResolveSemester(SelectedGroup) != semester)
+                SelectedGroup?.Id != groupId || ResolveSemester(SelectedGroup, SelectedDateOrToday) != semester)
             {
                 return;
             }
@@ -2466,11 +2466,31 @@ public partial class ScheduleEditorViewModel : ObservableObject
     partial void OnSelectedDateChanged(DateTimeOffset? value)
     {
         UpdateDateHeader();
+        OnPropertyChanged(nameof(GeneratorSemester));
 
         if (_suppressReload)
             return;
 
-        _ = LoadDayAsync();
+        _ = ReloadForSelectedDateAsync();
+    }
+
+    /// <summary>
+    /// Дата определяет семестр группы (до Нового года — нечётный, после —
+    /// чётный), поэтому после загрузки дня пересчитываем планы, доступные
+    /// практики/экзамены, часы и преподавателей.
+    /// </summary>
+    private async Task ReloadForSelectedDateAsync()
+    {
+        await LoadDayAsync();
+
+        if (!IsEditorOpen || SelectedGroup is null)
+            return;
+
+        if (SelectedDiscipline is not null)
+        {
+            _ = LoadTeachersAsync(SelectedDiscipline.Id);
+            await LoadRemainingAsync();
+        }
     }
 
     private void UpdateDateHeader()
@@ -2529,17 +2549,38 @@ public partial class ScheduleEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(HasGeneratorError));
     }
 
+    /// <summary>Дата редактора; если не выбрана — сегодняшняя.</summary>
+    private DateTime SelectedDateOrToday => SelectedDate?.Date ?? DateTime.Today;
+
     /// <summary>
     /// Семестр текущего редактора: у существующего урока сохраняется его
-    /// привязка, у нового она определяется курсом группы (1 курс — 1 семестр,
-    /// 2 курс — 3 семестр и т. д.).
+    /// привязка, у нового она определяется курсом группы и выбранной датой
+    /// (до Нового года — нечётный семестр, после — чётный).
     /// </summary>
     private int CurrentSemester =>
-        _editingEntryId.HasValue && _editingEntrySemester is >= 1 and <= 12
+        _editingEntryId.HasValue && _editingEntrySemester is >= 1 and <= 8
             ? _editingEntrySemester.Value
-            : ResolveSemester(SelectedGroup);
+            : ResolveSemester(SelectedGroup, SelectedDateOrToday);
 
-    internal static int ResolveSemester(GroupDto? group)
+    /// <summary>
+    /// Семестр курса на дату: сентябрь–декабрь — первая половина учебного года
+    /// (1 курс — 1 семестр, 2 курс — 3 и т. д.), январь–август — вторая
+    /// половина (1 курс — 2 семестр, 2 курс — 4 и т. д.). Всего 8 семестров.
+    /// </summary>
+    internal static int ResolveSemesterForCourse(int course, DateTime? date = null)
+    {
+        if (course <= 0)
+            course = 1;
+
+        var month = (date ?? DateTime.Today).Month;
+        var semester = month is >= 9 and <= 12
+            ? 2 * (course - 1) + 1
+            : 2 * course;
+
+        return Math.Clamp(semester, 1, 8);
+    }
+
+    internal static int ResolveSemester(GroupDto? group, DateTime? date = null)
     {
         if (group is null)
             return 1;
@@ -2547,10 +2588,8 @@ public partial class ScheduleEditorViewModel : ObservableObject
         var course = ParseCourseNumber(group.CourseName);
         if (course <= 0)
             course = group.CourseId;
-        if (course <= 0)
-            course = 1;
 
-        return Math.Clamp((course - 1) * 2 + 1, 1, 12);
+        return ResolveSemesterForCourse(course, date);
     }
 
     private int ResolveSemesterForGroup(int groupId) =>
@@ -2558,12 +2597,13 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
     private int ResolveSemesterForGroupId(int groupId, string? courseName = null)
     {
+        var date = SelectedDateOrToday;
         var group = Groups.FirstOrDefault(g => g.Id == groupId);
         if (group is not null)
-            return ResolveSemester(group);
+            return ResolveSemester(group, date);
 
         if (SelectedGroup?.Id == groupId)
-            return ResolveSemester(SelectedGroup);
+            return ResolveSemester(SelectedGroup, date);
 
         if (!string.IsNullOrWhiteSpace(courseName))
         {
@@ -2571,7 +2611,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             {
                 Id = groupId,
                 CourseName = courseName
-            });
+            }, date);
         }
 
         var column = GroupColumns.FirstOrDefault(c => c.GroupId == groupId);
@@ -2581,7 +2621,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
             {
                 Id = groupId,
                 CourseName = column.CourseName
-            });
+            }, date);
         }
 
         return 1;

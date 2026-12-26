@@ -2,7 +2,7 @@ using ark_app.Models;
 
 namespace ark_app.Services;
 
-public interface IApiClient
+public partial interface IApiClient
 {
     string? CurrentUserRole { get; }
     bool IsAuthenticated { get; }
