@@ -187,7 +187,7 @@ export Jwt__Key="YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS"
 
 При запуске API проверяет наличие секретов и без них выдаёт понятную ошибку с подсказкой, а не падает молча.
 
-Альтернатива — менеджер секретов `dotnet user-secrets`: добавьте `<UserSecretsId>` в `API_ARK/API_ARK.csproj` (например, командой `dotnet user-secrets init --project API_ARK`) и выполните:
+Альтернатива — менеджер секретов `dotnet user-secrets` (`<UserSecretsId>` уже добавлен в `API_ARK/API_ARK.csproj`):
 
 ```bash
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=ark_db;Username=postgres;Password=YOUR_PASSWORD" --project API_ARK
