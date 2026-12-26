@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ark_app.ViewModels"
+             xmlns:models="using:ark_app.Models"
              xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="ark_app.Views.LoginView"
              x:DataType="vm:LoginViewModel"
@@ -285,13 +286,85 @@
 
                 <TextBlock Text="Логин" FontSize="14" FontWeight="SemiBold"
                            Foreground="{StaticResource EduInkBrush}" />
-                <Border Classes="fieldInput" Margin="0,8,0,18">
-                    <Grid ColumnDefinitions="Auto,*">
+                <Border x:Name="LoginFieldBorder" Classes="fieldInput" Margin="0,8,0,18">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
                         <mi:MaterialIcon Kind="Account" Width="18" Height="18" Foreground="#8A9A97"
                                          VerticalAlignment="Center" Margin="16,0,10,0"
                                          IsHitTestVisible="False" />
                         <TextBox Grid.Column="1" Classes="fieldBare" Text="{Binding Login}"
-                                 PlaceholderText="Введите логин" Margin="0,0,14,0" />
+                                 PlaceholderText="Введите логин" Margin="0,0,14,0"
+                                 GotFocus="OnLoginFieldGotFocus" />
+
+                        <!-- Кнопка-стрелка: раскрывает сохранённые учётные данные -->
+                        <Button Grid.Column="2" Command="{Binding OpenSavedCredentialsCommand}"
+                                IsVisible="{Binding HasSavedCredentials}"
+                                Background="Transparent" Width="38" Height="38" Padding="0"
+                                VerticalAlignment="Center" Margin="0,0,6,0"
+                                ToolTip.Tip="Сохранённые учётные записи">
+                            <mi:MaterialIcon Kind="AccountMultipleOutline" Width="18" Height="18"
+                                             Foreground="#8A9A97" />
+                        </Button>
+
+                        <!-- Выпадающий список сохранённых учётных данных под полем логина -->
+                        <Popup Grid.ColumnSpan="3"
+                               IsOpen="{Binding IsSavedCredentialsOpen, Mode=TwoWay}"
+                               PlacementTarget="{Binding #LoginFieldBorder}"
+                               Placement="Bottom"
+                               HorizontalOffset="0" VerticalOffset="4"
+                               IsLightDismissEnabled="True">
+                            <Border Background="White" BorderBrush="{StaticResource EduLineBrush}"
+                                    BorderThickness="1" CornerRadius="8"
+                                    Width="{Binding #LoginFieldBorder.Bounds.Width}"
+                                    BoxShadow="0 6 18 0 #22000000">
+                                <StackPanel>
+                                    <TextBlock Text="СОХРАНЁННЫЕ УЧЁТНЫЕ ЗАПИСИ"
+                                               FontSize="10" FontWeight="SemiBold"
+                                               Foreground="#8A9A97" Margin="14,10,14,6" />
+                                    <Border Height="1" Background="{StaticResource EduLineBrush}" />
+                                    <ScrollViewer MaxHeight="220"
+                                                  VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding SavedCredentials}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:SavedCredential">
+                                                    <Grid ColumnDefinitions="*,Auto">
+                                                        <Button Grid.Column="0"
+                                                                Background="Transparent"
+                                                                BorderThickness="0"
+                                                                Padding="14,8"
+                                                                HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Left"
+                                                                Click="OnSavedCredentialClick">
+                                                            <StackPanel Spacing="2">
+                                                                <TextBlock Text="{Binding Login}"
+                                                                           FontSize="13"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{StaticResource EduInkBrush}" />
+                                                                <TextBlock Text="{Binding LastUsedLabel}"
+                                                                           FontSize="11"
+                                                                           Foreground="#8A9A97" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <Button Grid.Column="1"
+                                                                Background="Transparent"
+                                                                BorderThickness="0"
+                                                                Width="32" Height="32" Padding="0"
+                                                                Margin="0,0,6,0"
+                                                                VerticalAlignment="Center"
+                                                                ToolTip.Tip="Удалить из сохранённых"
+                                                                Click="OnDeleteSavedCredentialClick">
+                                                            <mi:MaterialIcon Kind="Close"
+                                                                             Width="16" Height="16"
+                                                                             Foreground="#8A9A97" />
+                                                        </Button>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
                     </Grid>
                 </Border>
 

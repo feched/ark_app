@@ -170,7 +170,7 @@ public class RvAndClassTeachersApiTests
         Assert.NotNull(remaining);
         Assert.False(remaining!.HasPlan);
         Assert.True(remaining.IsRv);
-        Assert.Equal(6, remaining.ScheduledHours);
+        Assert.Equal(3, remaining.ScheduledHours);
         Assert.Equal(3, remaining.LessonsScheduled);
 
         // Список преподавателей для РВ — только классный руководитель группы.
@@ -185,7 +185,7 @@ public class RvAndClassTeachersApiTests
         Assert.NotNull(emptyForOtherGroup);
         Assert.Empty(emptyForOtherGroup!);
 
-        // В кабинете преподавателя часы РВ считаются по урокам: 3 урока × 2 ч.
+        // В кабинете преподавателя часы РВ считаются по урокам: 3 урока × 1 ч.
         var teacherResponse = await client.GetAsync($"api/teacher/{seed.Teacher1Id}/disciplines");
         Assert.Equal(HttpStatusCode.OK, teacherResponse.StatusCode);
         var teacherJson = await ApiTestHelpers.ReadJsonAsync(teacherResponse);
@@ -193,7 +193,7 @@ public class RvAndClassTeachersApiTests
             .EnumerateArray()
             .Single(d => d.GetProperty("disciplineId").GetInt32() == rvId);
         Assert.True(rvRow.GetProperty("isRv").GetBoolean());
-        Assert.Equal(6, rvRow.GetProperty("totalHours").GetInt32());
+        Assert.Equal(3, rvRow.GetProperty("totalHours").GetInt32());
         Assert.Contains("101", rvRow.GetProperty("groups")
             .EnumerateArray()
             .Select(g => g.GetString()));

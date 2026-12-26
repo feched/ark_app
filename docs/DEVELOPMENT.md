@@ -27,30 +27,48 @@ Solution: `ark_app.slnx`.
 CREATE DATABASE ark_db;
 ```
 
-### 3.2. Настройка подключения
+### 3.2. Настройка подключения и секретов
 
-Скопируйте шаблон:
+Секреты **не хранятся** в файлах конфигурации. В `API_ARK/appsettings.json`, `API_ARK/appsettings.Development.json` и `API_ARK/appsettings.Development.example.json` находятся только placeholder-значения `CHANGE_ME` (файл `appsettings.Development.json` дополнительно указан в `.gitignore` и в репозиторий не попадает).
+
+Задайте строку подключения и JWT-ключ переменными окружения. PowerShell:
+
+```powershell
+$env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5432;Database=ark_db;Username=postgres;Password=YOUR_PASSWORD"
+$env:Jwt__Key = "YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS"
+```
+
+bash:
+
+```bash
+export ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=ark_db;Username=postgres;Password=YOUR_PASSWORD"
+export Jwt__Key="YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS"
+```
+
+- `ConnectionStrings__DefaultConnection` соответствует `ConnectionStrings:DefaultConnection`;
+- `Jwt__Key` соответствует `Jwt:Key`; длина ключа — не менее 32 байт (UTF-8).
+
+При старте API проверяет обязательные секреты: если они не заданы или остались placeholder-значения `CHANGE_ME`, выводится понятное сообщение с именем нужной переменной окружения и код возврата `1`, а не трассировка стека.
+
+#### Альтернатива: менеджер секретов `dotnet user-secrets`
+
+Требуется добавить `<UserSecretsId>` в `API_ARK/API_ARK.csproj`:
+
+```bash
+dotnet user-secrets init --project API_ARK
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=ark_db;Username=postgres;Password=YOUR_PASSWORD" --project API_ARK
+dotnet user-secrets set "Jwt:Key" "YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS" --project API_ARK
+```
+
+В режиме `Development` ASP.NET Core автоматически подключает user-secrets при наличии `<UserSecretsId>` в проекте. Приоритет источников: переменные окружения выше user-secrets и файлов `appsettings*.json`.
+
+Несекретные параметры (`Jwt:Issuer`, `Jwt:Audience`, `Logging`) можно оставить в `appsettings.json` или локальном `appsettings.Development.json`. Если файл `appsettings.Development.json` нужен, скопируйте шаблон:
 
 ```bash
 cp API_ARK/appsettings.Development.example.json API_ARK/appsettings.Development.json
 ```
 
-Укажите строку подключения и JWT-ключ:
-
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Host=localhost;Port=5432;Database=ark_db;Username=postgres;Password=YOUR_PASSWORD"
-  },
-  "Jwt": {
-    "Key": "YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS",
-    "Issuer": "ARK_API",
-    "Audience": "ARK_Client"
-  }
-}
-```
-
-`appsettings.Development.json` находится в `.gitignore`.
+и не записывайте в него реальные пароли и ключи.
 
 ### 3.3. Миграции
 
@@ -106,6 +124,8 @@ psql -U postgres -d ark_db -f scripts/seed_schedule_demo.sql
 
 ### 4.1. API
 
+Убедитесь, что в текущей сессии терминала заданы `ConnectionStrings__DefaultConnection` и `Jwt__Key` (см. п. 3.2). Затем:
+
 ```bash
 dotnet run --project API_ARK --launch-profile https
 ```
@@ -116,7 +136,7 @@ dotnet run --project API_ARK --launch-profile https
 
 Клиент по умолчанию использует `https://localhost:7015/`, поэтому запускайте профиль `https`. Профиль `http` слушает только `http://localhost:5013` и подойдёт для curl/Swagger без SSL.
 
-Если браузер не доверяет сертификату:
+Если браузер или клиент не доверяет сертификату:
 
 ```bash
 dotnet dev-certs https --trust
@@ -128,7 +148,14 @@ dotnet dev-certs https --trust
 dotnet run --project ark_app
 ```
 
-Клиент обращается к `https://localhost:7015/`. Адрес задан в `ark_app/Services/ApiClient.cs`.
+Клиент обращается к `https://localhost:7015/` (адрес можно переопределить переменной окружения `EDUCORE_API_URL`) и **строго проверяет SSL-сертификат** API. Проверка не отключается в продакшн-коде.
+
+Для локальной разработки с самоподписанным сертификатом Visual Studio:
+
+1. Предпочтительно доверить dev-сертификат: `dotnet dev-certs https --trust`.
+2. Если доверие невозможно, включите явный opt-in: `EDUCORE_ALLOW_SELF_SIGNED=1` (PowerShell: `$env:EDUCORE_ALLOW_SELF_SIGNED = "1"`). В этом режиме принимается только самоподписанный сертификат на loopback-адресе (`localhost`, `127.0.0.1`, `::1`); остальные сертификаты и удалённые хосты по-прежнему отклоняются. Без переменной действует обычная строгая проверка.
+
+Единый exe-лаунчер EduCore поднимает API на `http://127.0.0.1:<порт>` и передаёт адрес клиенту через `EDUCORE_API_URL`, поэтому SSL-послабление ему не требуется.
 
 ### 4.3. Тестовые пользователи
 
@@ -224,13 +251,14 @@ docs: describe database schema
 | Проблема | Решение |
 |---|---|
 | `dotnet ef` не найден | `dotnet tool install --global dotnet-ef` |
-| Ошибка SSL-сертификата | `dotnet dev-certs https --trust` |
+| Ошибка SSL-сертификата | `dotnet dev-certs https --trust`; для локального самоподписанного — `EDUCORE_ALLOW_SELF_SIGNED=1` |
+| `Ошибка конфигурации API: Не задана строка подключения...` | Задать `ConnectionStrings__DefaultConnection` (и `Jwt__Key`) в переменных окружения или user-secrets |
 | `relation "users" does not exist` | Применить миграции; при необходимости `scripts/init_users_roles.sql` |
 | `401` сразу после входа | Проверить `Jwt:Key` и часы на машине |
 | Клиент не восстанавливает сессию | Проверить `%LOCALAPPDATA%\EduCore\session.json` и срок refresh |
 | `401` на всех запросах | Проверить токен и заголовок `Authorization: Bearer` |
-| Клиент не подключается | Проверить порт в `ApiClient.cs` и запущен ли API |
-| Пароль БД не подходит | Проверить `appsettings.Development.json` |
+| Клиент не подключается | Проверить порт в `ApiClient.cs` / `EDUCORE_API_URL` и запущен ли API |
+| Пароль БД не подходит | Проверить значение переменной окружения `ConnectionStrings__DefaultConnection` (в файлах хранятся только placeholder-значения) |
 
 ## 8. Что ещё предстоит настроить
 

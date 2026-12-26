@@ -35,6 +35,13 @@ namespace ARK_Domain.Entities
         public int TeacherId { get; set; }
         public User? Teacher { get; set; }
 
+        /// <summary>
+        /// Заменяющий преподаватель (M18). <c>null</c> — урок ведёт
+        /// основной преподаватель <see cref="TeacherId"/>.
+        /// </summary>
+        public int? ReplacementTeacherId { get; set; }
+        public User? ReplacementTeacher { get; set; }
+
         public int CabinetId { get; set; }
         public Cabinet? Cabinet { get; set; }
 

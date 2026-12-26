@@ -128,7 +128,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border IsVisible="{Binding HasError}" Background="#FFF6E8" CornerRadius="8"
+                <Border IsVisible="{Binding ShowPanelError}" Background="#FFF6E8" CornerRadius="8"
                         Padding="12,9" BorderBrush="#F0D3A8" BorderThickness="1">
                     <TextBlock Text="{Binding ErrorMessage}" Foreground="#8A4B08" FontSize="12"
                                TextWrapping="Wrap" />
@@ -161,23 +161,30 @@
                                                 Background="Transparent">
                                             <Border.ContextMenu>
                                                 <ContextMenu>
-                                                    <MenuItem Header="Практика (ПРАКТИКА)">
+                                                    <MenuItem Header="Практика (ПРАКТИКА)"
+                                                              IsVisible="{Binding HasPractices}">
                                                         <MenuItem Header="УП — учебная практика"
+                                                                  IsVisible="{Binding HasUpPractice}"
                                                                   Command="{Binding PlacePracticeCommand}"
                                                                   CommandParameter="UP" />
                                                         <MenuItem Header="ПП — производственная практика"
+                                                                  IsVisible="{Binding HasPpPractice}"
                                                                   Command="{Binding PlacePracticeCommand}"
                                                                   CommandParameter="PP" />
                                                         <MenuItem Header="ППД — преддипломная практика"
+                                                                  IsVisible="{Binding HasPpdPractice}"
                                                                   Command="{Binding PlacePracticeCommand}"
                                                                   CommandParameter="PPD" />
                                                     </MenuItem>
                                                     <MenuItem Header="Экзамен (ЭКЗАМЕН)…"
+                                                              IsVisible="{Binding HasExams}"
                                                               Command="{Binding PlaceExamCommand}" />
                                                     <Separator />
                                                     <MenuItem Header="Убрать практику"
+                                                              IsVisible="{Binding CanRemovePractice}"
                                                               Command="{Binding RemovePracticeCommand}" />
                                                     <MenuItem Header="Убрать экзамен"
+                                                              IsVisible="{Binding CanRemoveExam}"
                                                               Command="{Binding RemoveExamCommand}" />
                                                 </ContextMenu>
                                             </Border.ContextMenu>
@@ -224,6 +231,13 @@
                                                                           Command="{Binding CopyCommand}" />
                                                                 <MenuItem Header="Вставить урок"
                                                                           Command="{Binding PasteCommand}" />
+                                                                <Separator />
+                                                                <MenuItem Header="Удалить урок"
+                                                                          Command="{Binding DeleteCommand}"
+                                                                          IsVisible="{Binding CanDelete}" />
+                                                                <MenuItem Header="{Binding DeleteSpecialLabel}"
+                                                                          Command="{Binding DeleteCommand}"
+                                                                          IsVisible="{Binding CanDeleteSpecial}" />
                                                             </ContextMenu>
                                                         </Grid.ContextMenu>
                                                         <Button Command="{Binding SelectCommand}"
@@ -270,6 +284,10 @@
                                                                                        Foreground="{StaticResource EduInkBrush}" />
                                                                             <TextBlock Text="{Binding Teacher}" FontSize="8"
                                                                                        TextWrapping="Wrap"
+                                                                                       Foreground="{Binding TeacherBrush}" />
+                                                                            <TextBlock Text="{Binding AssistantLine}" FontSize="8"
+                                                                                       TextWrapping="Wrap"
+                                                                                       IsVisible="{Binding HasAssistants}"
                                                                                        Foreground="{StaticResource EduMutedBrush}" />
                                                                             <TextBlock Text="{Binding CabinetLabel}"
                                                                                        FontSize="8"
@@ -316,6 +334,12 @@
                                 Background="{StaticResource EduTealBrush}" />
                         <TextBlock Text="Урок назначен" FontSize="9"
                                    Foreground="{StaticResource EduMutedBrush}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Border Width="9" Height="9" CornerRadius="2"
+                                Background="#D98032" />
+                        <TextBlock Text="Изменено (замена)" FontSize="9"
+                                   Foreground="#D98032" FontWeight="SemiBold" />
                     </StackPanel>
                     <TextBlock Text="Нажмите на ячейку, чтобы изменить или добавить урок."
                                FontSize="9" Foreground="{StaticResource EduMutedBrush}" />
@@ -497,7 +521,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border IsVisible="{Binding HasError}" Background="#FFF6E8"
+                            <Border IsVisible="{Binding ShowPanelError}" Background="#FFF6E8"
                                     CornerRadius="8" Padding="10" BorderBrush="#F0D3A8"
                                     BorderThickness="1">
                                 <TextBlock Text="{Binding ErrorMessage}" FontSize="10"
@@ -545,6 +569,51 @@
                                     HorizontalAlignment="Stretch"
                                     HorizontalContentAlignment="Center"
                                     ToolTip.Tip="Удалить урок из расписания" />
+                            <Button Classes="secondary" Content="Заменить преподавателя"
+                                    Command="{Binding OpenReplacementDialogCommand}"
+                                    IsVisible="{Binding CanAssignReplacement}"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    ToolTip.Tip="Назначить другого преподавателя на этот урок" />
+                            <Button Classes="secondary" Content="Снять замену"
+                                    Command="{Binding RemoveReplacementCommand}"
+                                    IsVisible="{Binding HasReplacement}"
+                                    IsEnabled="{Binding !IsSaving}"
+                                    Foreground="#B25E1E"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    ToolTip.Tip="Вернуть урок основному преподавателю" />
+                            <Border IsVisible="{Binding IsReplacementDialogOpen}"
+                                    Background="#FFF7EE" CornerRadius="8" Padding="10"
+                                    BorderBrush="#EBC49E" BorderThickness="1">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Замена преподавателя"
+                                               FontWeight="SemiBold" FontSize="10"
+                                               Foreground="#9A5518" />
+                                    <TextBlock Text="Выберите свободного преподавателя — урок в итоговом расписании будет выделен цветом «Изменено»."
+                                               FontSize="9" Foreground="#6B7B78"
+                                               TextWrapping="Wrap" />
+                                    <ComboBox ItemsSource="{Binding ReplacementCandidates}"
+                                              SelectedItem="{Binding SelectedReplacementTeacher}"
+                                              DisplayMemberBinding="{Binding FullName}"
+                                              HorizontalAlignment="Stretch" Height="34"
+                                              FontSize="12" />
+                                    <Border IsVisible="{Binding HasReplacementError}"
+                                            Background="#FFF6E8" CornerRadius="8" Padding="10"
+                                            BorderBrush="#F0D3A8" BorderThickness="1">
+                                        <TextBlock Text="{Binding ReplacementError}" FontSize="10"
+                                                   Foreground="#8A4B08" TextWrapping="Wrap" />
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal" Spacing="8"
+                                                HorizontalAlignment="Right">
+                                        <Button Classes="secondary" Content="Отмена"
+                                                Command="{Binding CancelReplacementDialogCommand}" />
+                                        <Button Classes="primary" Content="Назначить"
+                                                Command="{Binding ConfirmReplacementCommand}"
+                                                IsEnabled="{Binding !IsSaving}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
                             <TextBlock Text="Подсказка: Enter — сохранить, Esc — закрыть."
                                        FontSize="9" Foreground="{StaticResource EduMutedBrush}"
                                        HorizontalAlignment="Center" />
@@ -695,12 +764,12 @@
             <Border Classes="card" Width="460" Padding="22"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel Spacing="14">
-                    <TextBlock Text="Провести экзамен" FontSize="18" FontWeight="Bold"
+                    <TextBlock Text="{Binding ExamDialogTitle}" FontSize="18" FontWeight="Bold"
                                Foreground="{StaticResource EduInkBrush}" />
                     <TextBlock Text="{Binding ExamDialogSummary}" FontSize="12"
                                Foreground="{StaticResource EduMutedBrush}"
                                TextWrapping="Wrap" />
-                    <TextBlock Text="Занятые уроки и занятая аудитория будут пропущены."
+                    <TextBlock Text="Занятые уроки группы будут пропущены."
                                FontSize="10" Foreground="{StaticResource EduMutedBrush}"
                                TextWrapping="Wrap" />
                     <StackPanel Spacing="4">
@@ -711,20 +780,114 @@
                                   DisplayMemberBinding="{Binding NumCab}"
                                   HorizontalAlignment="Stretch" Height="34" FontSize="12" />
                     </StackPanel>
-                    <Border IsVisible="{Binding HasError}" Background="#FFF6E8"
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Дисциплина экзамена" FontSize="10"
+                                   Foreground="{StaticResource EduMutedBrush}" />
+                        <ComboBox ItemsSource="{Binding ExamDisciplines}"
+                                  SelectedItem="{Binding SelectedExamDiscipline}"
+                                  DisplayMemberBinding="{Binding NameDiscipline}"
+                                  HorizontalAlignment="Stretch" Height="34" FontSize="12"
+                                  PlaceholderText="Выберите дисциплину" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Преподаватель экзамена" FontSize="10"
+                                   Foreground="{StaticResource EduMutedBrush}" />
+                        <ComboBox ItemsSource="{Binding ExamTeachers}"
+                                  SelectedItem="{Binding SelectedExamTeacher}"
+                                  DisplayMemberBinding="{Binding FullName}"
+                                  HorizontalAlignment="Stretch" Height="34" FontSize="12"
+                                  PlaceholderText="Выберите преподавателя" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <CheckBox Content="Есть ассистенты"
+                                  IsChecked="{Binding HasExamAssistants}"
+                                  FontSize="11" />
+                        <Border IsVisible="{Binding ShowExamAssistantOptions}"
+                                Background="#F4FAF8" CornerRadius="8" Padding="8"
+                                BorderBrush="#CFE6DF" BorderThickness="1">
+                            <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding ExamAssistantOptions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ExamAssistantOptionViewModel">
+                                            <CheckBox Content="{Binding FullName}"
+                                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                      FontSize="11" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                    </StackPanel>
+                    <Border IsVisible="{Binding HasExamError}" Background="#FFF6E8"
                             CornerRadius="8" Padding="10" BorderBrush="#F0D3A8"
                             BorderThickness="1">
-                        <TextBlock Text="{Binding ErrorMessage}" FontSize="10"
+                        <TextBlock Text="{Binding ExamError}" FontSize="10"
                                    Foreground="#8A4B08" TextWrapping="Wrap" />
                     </Border>
-                    <StackPanel Orientation="Horizontal" Spacing="10"
-                                HorizontalAlignment="Right">
-                        <Button Classes="secondary" Content="Отмена"
-                                Command="{Binding CancelExamDialogCommand}" />
-                        <Button Classes="primary" Content="Разместить"
-                                Command="{Binding ConfirmExamCommand}"
-                                IsEnabled="{Binding !IsSaving}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Button Classes="secondary" Content="Удалить экзамен"
+                                Command="{Binding RequestDeleteEditingSpecialCommand}"
+                                IsVisible="{Binding IsEditingSpecial}"
+                                Foreground="#B42318"
+                                HorizontalAlignment="Left" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                    HorizontalAlignment="Right">
+                            <Button Classes="secondary" Content="Отмена"
+                                    Command="{Binding CancelExamDialogCommand}" />
+                            <Button Classes="primary"
+                                    Content="{Binding ExamDialogSubmitLabel}"
+                                    Command="{Binding ConfirmExamCommand}"
+                                    IsEnabled="{Binding !IsSaving}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Редактирование практики -->
+        <Grid Grid.ColumnSpan="2" IsVisible="{Binding IsPracticeDialogOpen}" Background="#99000000">
+            <Border Classes="card" Width="460" Padding="22"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="{Binding PracticeDialogTitle}" FontSize="18" FontWeight="Bold"
+                               Foreground="{StaticResource EduInkBrush}" />
+                    <TextBlock Text="{Binding PracticeDialogSummary}" FontSize="12"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="Занятые уроки группы будут пропущены."
+                               FontSize="10" Foreground="{StaticResource EduMutedBrush}"
+                               TextWrapping="Wrap" />
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Вид практики" FontSize="10"
+                                   Foreground="{StaticResource EduMutedBrush}" />
+                        <ComboBox ItemsSource="{Binding PracticeTypeOptions}"
+                                  SelectedItem="{Binding SelectedPracticeType}"
+                                  DisplayMemberBinding="{Binding DisplayLabel}"
+                                  HorizontalAlignment="Stretch" Height="34" FontSize="12"
+                                  PlaceholderText="Выберите вид практики" />
                     </StackPanel>
+                    <Border IsVisible="{Binding HasPracticeError}" Background="#FFF6E8"
+                            CornerRadius="8" Padding="10" BorderBrush="#F0D3A8"
+                            BorderThickness="1">
+                        <TextBlock Text="{Binding PracticeError}" FontSize="10"
+                                   Foreground="#8A4B08" TextWrapping="Wrap" />
+                    </Border>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Button Classes="secondary" Content="Удалить практику"
+                                Command="{Binding RequestDeleteEditingSpecialCommand}"
+                                IsVisible="{Binding IsEditingSpecial}"
+                                Foreground="#B42318"
+                                HorizontalAlignment="Left" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                    HorizontalAlignment="Right">
+                            <Button Classes="secondary" Content="Отмена"
+                                    Command="{Binding CancelPracticeDialogCommand}" />
+                            <Button Classes="primary"
+                                    Content="{Binding PracticeDialogSubmitLabel}"
+                                    Command="{Binding ConfirmPracticeCommand}"
+                                    IsEnabled="{Binding !IsSaving}" />
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
             </Border>
         </Grid>
@@ -734,11 +897,17 @@
             <Border Classes="card" Width="460" Padding="22"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel Spacing="14">
-                    <TextBlock Text="Удалить урок?" FontSize="18" FontWeight="Bold"
+                    <TextBlock Text="{Binding DeleteConfirmTitle}" FontSize="18" FontWeight="Bold"
                                Foreground="{StaticResource EduInkBrush}" />
                     <TextBlock Text="{Binding DeleteSummary}" FontSize="12"
                                Foreground="{StaticResource EduMutedBrush}"
                                TextWrapping="Wrap" />
+                    <Border IsVisible="{Binding HasDeleteError}" Background="#FFF6E8"
+                            CornerRadius="8" Padding="10" BorderBrush="#F0D3A8"
+                            BorderThickness="1">
+                        <TextBlock Text="{Binding DeleteError}" FontSize="10"
+                                   Foreground="#8A4B08" TextWrapping="Wrap" />
+                    </Border>
                     <StackPanel Orientation="Horizontal" Spacing="10"
                                 HorizontalAlignment="Right">
                         <Button Classes="secondary" Content="Отмена"

@@ -361,9 +361,36 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<int?>("CompletedBy")
+                        .HasColumnType("integer")
+                        .HasColumnName("completed_by");
+
                     b.Property<string>("Description")
                         .HasColumnType("text")
                         .HasColumnName("description");
+
+                    b.Property<string>("GroupName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("group_name");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateOnly?>("LessonDate")
+                        .HasColumnType("date")
+                        .HasColumnName("lesson_date");
+
+                    b.Property<string>("LessonNumber")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("lesson_number");
 
                     b.Property<int?>("RecipientId")
                         .HasColumnType("integer")
@@ -454,6 +481,10 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("lesson");
 
+                    b.Property<int?>("ReplacementTeacherId")
+                        .HasColumnType("integer")
+                        .HasColumnName("replacement_teacher");
+
                     b.Property<int>("SemesterNumber")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -480,6 +511,8 @@ namespace ARK_Infrastructure.Migrations
 
                     b.HasIndex("LessonId");
 
+                    b.HasIndex("ReplacementTeacherId");
+
                     b.HasIndex("SubgroupId");
 
                     b.HasIndex("TeacherId");
@@ -498,6 +531,35 @@ namespace ARK_Infrastructure.Migrations
                         .HasDatabaseName("ux_schedule_entry_group_slot");
 
                     b.ToTable("schedule_entry", (string)null);
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.ScheduleSpecialAssistant", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id_special_assistant");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("SpecialEntryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("special_entry");
+
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("integer")
+                        .HasColumnName("teacher");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeacherId")
+                        .HasDatabaseName("idx_schedule_special_assistant_teacher");
+
+                    b.HasIndex("SpecialEntryId", "TeacherId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_schedule_special_assistant_entry_teacher");
+
+                    b.ToTable("schedule_special_assistant", (string)null);
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.ScheduleSpecialEntry", b =>
@@ -527,6 +589,10 @@ namespace ARK_Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("day_of_week");
 
+                    b.Property<int?>("DisciplineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("discipline");
+
                     b.Property<int>("GroupId")
                         .HasColumnType("integer")
                         .HasColumnName("group_");
@@ -552,13 +618,24 @@ namespace ARK_Infrastructure.Migrations
                         .HasDefaultValue(1)
                         .HasColumnName("semester_number");
 
+                    b.Property<int?>("TeacherId")
+                        .HasColumnType("integer")
+                        .HasColumnName("teacher");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CabinetId");
 
+                    b.HasIndex("DisciplineId");
+
                     b.HasIndex("GroupId");
 
                     b.HasIndex("LessonId");
+
+                    b.HasIndex("TeacherId");
+
+                    b.HasIndex("Date", "TeacherId")
+                        .HasDatabaseName("idx_schedule_special_teacher_date");
 
                     b.HasIndex("Date", "LessonId", "CabinetId")
                         .HasDatabaseName("idx_schedule_special_cabinet_slot");
@@ -1034,6 +1111,11 @@ namespace ARK_Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ARK_Domain.Entities.User", "ReplacementTeacher")
+                        .WithMany()
+                        .HasForeignKey("ReplacementTeacherId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ARK_Domain.Entities.Subgroup", "Subgroup")
                         .WithMany()
                         .HasForeignKey("SubgroupId")
@@ -1053,7 +1135,28 @@ namespace ARK_Infrastructure.Migrations
 
                     b.Navigation("Lesson");
 
+                    b.Navigation("ReplacementTeacher");
+
                     b.Navigation("Subgroup");
+
+                    b.Navigation("Teacher");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.ScheduleSpecialAssistant", b =>
+                {
+                    b.HasOne("ARK_Domain.Entities.ScheduleSpecialEntry", "SpecialEntry")
+                        .WithMany("Assistants")
+                        .HasForeignKey("SpecialEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ARK_Domain.Entities.User", "Teacher")
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("SpecialEntry");
 
                     b.Navigation("Teacher");
                 });
@@ -1063,6 +1166,11 @@ namespace ARK_Infrastructure.Migrations
                     b.HasOne("ARK_Domain.Entities.Cabinet", "Cabinet")
                         .WithMany()
                         .HasForeignKey("CabinetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ARK_Domain.Entities.Discipline", "Discipline")
+                        .WithMany()
+                        .HasForeignKey("DisciplineId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ARK_Domain.Entities.Group", "Group")
@@ -1077,11 +1185,20 @@ namespace ARK_Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ARK_Domain.Entities.User", "Teacher")
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Cabinet");
+
+                    b.Navigation("Discipline");
 
                     b.Navigation("Group");
 
                     b.Navigation("Lesson");
+
+                    b.Navigation("Teacher");
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.SemesterLoad", b =>
@@ -1198,6 +1315,11 @@ namespace ARK_Infrastructure.Migrations
             modelBuilder.Entity("ARK_Domain.Entities.Role", b =>
                 {
                     b.Navigation("Users");
+                });
+
+            modelBuilder.Entity("ARK_Domain.Entities.ScheduleSpecialEntry", b =>
+                {
+                    b.Navigation("Assistants");
                 });
 
             modelBuilder.Entity("ARK_Domain.Entities.User", b =>

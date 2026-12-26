@@ -161,12 +161,18 @@ public class LessonTimesController : ControllerBase
         return duplicate ? "У корпуса уже есть звонок с таким номером" : null;
     }
 
-    private static bool TryParseTime(string value, out TimeOnly time) =>
-        TimeOnly.TryParseExact(value, TimeFormats, CultureInfo.InvariantCulture,
+    private static bool TryParseTime(string? value, out TimeOnly time)
+    {
+        time = default;
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        return TimeOnly.TryParseExact(value.Trim(), TimeFormats, CultureInfo.InvariantCulture,
             DateTimeStyles.None, out time);
+    }
 
     private static TimeOnly ParseTime(string value) =>
-        TimeOnly.ParseExact(value, TimeFormats, CultureInfo.InvariantCulture);
+        TimeOnly.ParseExact(value.Trim(), TimeFormats, CultureInfo.InvariantCulture);
 
     private static object MapLesson(Lesson lesson) => new
     {

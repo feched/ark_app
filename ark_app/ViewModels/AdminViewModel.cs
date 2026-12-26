@@ -25,11 +25,19 @@ public partial class AdminViewModel : ObservableObject
     [ObservableProperty] private string _currentSection = "Пользователи";
     [ObservableProperty] private bool _isPaneOpen = true;
 
+    /// <summary>
+    /// Входящие уведомления преподавателей. Администратор — расширенный методист:
+    /// видит все уведомления и работает с ними так же, как методист.
+    /// </summary>
+    public NotesSectionViewModel Notes { get; }
+
     public AdminViewModel(IApiClient api, Func<Task> logout)
     {
         _api = api;
         _logout = logout;
+        Notes = new NotesSectionViewModel(api, autoLoad: false);
         ShowUsers();
+        _ = Notes.RefreshUnreadAsync();
     }
 
     private void SetPage(object page, string section)
@@ -60,7 +68,7 @@ public partial class AdminViewModel : ObservableObject
     private void ShowSchedule() => SetPage(Schedule, "Расписание");
 
     [RelayCommand]
-    private void ShowClassTeachers() => SetPage(ClassTeachers, "Классные руководители");
+    private void ShowClassTeachers() => SetPage(ClassTeachers, "Классное руководство");
 
     private UsersViewModel Users => _users ??= new UsersViewModel(_api);
     private InfrastructureViewModel Infrastructure => _infrastructure ??= new InfrastructureViewModel(_api);

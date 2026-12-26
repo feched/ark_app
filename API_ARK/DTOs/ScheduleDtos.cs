@@ -33,7 +33,11 @@ namespace API_ARK.DTOs
         public int SemesterNumber { get; set; }
         public bool IsReplacement { get; set; }
 
-        // M16: особая запись — буква практики или экзамена.
+        // M18: заменяющий преподаватель (исходный остаётся в TeacherId/Teacher).
+        public int? ReplacementTeacherId { get; set; }
+        public string ReplacementTeacher { get; set; } = string.Empty;
+
+        // M16/M18: особая запись — буква практики или экзамена.
         public bool IsSpecial { get; set; }
         public string SpecialKind { get; set; } = string.Empty;
         public string SpecialKindLabel { get; set; } = string.Empty;
@@ -41,11 +45,21 @@ namespace API_ARK.DTOs
         public string PracticeTypeName { get; set; } = string.Empty;
         public string Letter { get; set; } = string.Empty;
         public string SpecialLabel { get; set; } = string.Empty;
+
+        /// <summary>Ассистенты преподавателя (только для экзамена).</summary>
+        public List<int> AssistantIds { get; set; } = new();
+        public List<string> Assistants { get; set; } = new();
     }
 
     /// <summary>Запрос на размещение практики (УП/ПП/ППД) или экзамена.</summary>
     public class ScheduleSpecialRequest
     {
+        /// <summary>
+        /// Для редактирования существующего события: идентификатор любой его
+        /// строки в расписании. При создании не заполняется.
+        /// </summary>
+        public int? EntryId { get; set; }
+
         public DateOnly Date { get; set; }
         public int GroupId { get; set; }
 
@@ -58,7 +72,22 @@ namespace API_ARK.DTOs
         /// <summary>Аудитория экзамена (обязательна для экзамена).</summary>
         public int? CabinetId { get; set; }
 
+        /// <summary>Дисциплина экзамена (обязательна для экзамена, M18).</summary>
+        public int? DisciplineId { get; set; }
+
+        /// <summary>Преподаватель экзамена (обязателен для экзамена, M18).</summary>
+        public int? TeacherId { get; set; }
+
+        /// <summary>Ассистенты преподавателя экзамена (необязательно, M18).</summary>
+        public List<int>? AssistantIds { get; set; }
+
         public int? SemesterNumber { get; set; }
+    }
+
+    /// <summary>Назначение заменяющего преподавателя на урок (M18).</summary>
+    public class ScheduleReplacementRequest
+    {
+        public int TeacherId { get; set; }
     }
 
     /// <summary>Результат размещения особых букв практики/экзамена по урокам.</summary>
@@ -184,6 +213,29 @@ namespace API_ARK.DTOs
         public int LessonsRemaining { get; set; }
     }
 
+    /// <summary>Практика учебного плана группы в семестре (M18).</summary>
+    public class ScheduleCurriculumPracticeDto
+    {
+        /// <summary>Вид практики: <c>UP</c>, <c>PP</c> или <c>PPD</c>.</summary>
+        public string PracticeType { get; set; } = string.Empty;
+        public string PracticeTypeName { get; set; } = string.Empty;
+        public string? Code { get; set; }
+        public int DisciplineId { get; set; }
+        public string DisciplineName { get; set; } = string.Empty;
+        public int SemesterNumber { get; set; }
+        public int Hours { get; set; }
+    }
+
+    /// <summary>Экзамен учебного плана группы в семестре (M18).</summary>
+    public class ScheduleCurriculumExamDto
+    {
+        public int DisciplineId { get; set; }
+        public string DisciplineName { get; set; } = string.Empty;
+        public string? Code { get; set; }
+        public int SemesterNumber { get; set; }
+        public int Hours { get; set; }
+    }
+
     /// <summary>Учебный план группы на семестр для редактора расписания.</summary>
     public class ScheduleCurriculumDto
     {
@@ -193,6 +245,12 @@ namespace API_ARK.DTOs
         public int SemesterNumber { get; set; }
         public int HoursPerLesson { get; set; }
         public List<ScheduleCurriculumDisciplineDto> Disciplines { get; set; } = new();
+
+        /// <summary>Реальные практики плана в семестре (для меню группы).</summary>
+        public List<ScheduleCurriculumPracticeDto> Practices { get; set; } = new();
+
+        /// <summary>Дисциплины с экзаменом в семестре (для диалога экзамена).</summary>
+        public List<ScheduleCurriculumExamDto> Exams { get; set; } = new();
     }
 
     public class ScheduleConflictDto

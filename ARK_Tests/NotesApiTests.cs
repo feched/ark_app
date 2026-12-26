@@ -39,6 +39,11 @@ public class NotesApiTests
         Assert.NotNull(created);
         Assert.Equal("Нужно перенести занятие в среду.", created!.Text);
         Assert.False(created.IsRead);
+        Assert.Equal(0, created.Status);
+        Assert.Equal("Не прочитано", created.StatusLabel);
+        Assert.True(created.ShowStatus);
+        Assert.False(created.IsArchived);
+        Assert.Equal("message", created.Kind);
 
         using var methodistClient = ApiTestHelpers.CreateClient(factory);
         var methodistAuth = await ApiTestHelpers.LoginAsync(methodistClient, "methodist");
@@ -65,7 +70,11 @@ public class NotesApiTests
         var refreshed = await methodistClient.GetFromJsonAsync<NoteInboxDto>("api/notes/inbox");
         Assert.NotNull(refreshed);
         Assert.Equal(0, refreshed!.UnreadCount);
-        Assert.True(Assert.Single(refreshed.Notes).IsRead);
+        var refreshedNote = Assert.Single(refreshed.Notes);
+        Assert.True(refreshedNote.IsRead);
+        Assert.Equal(1, refreshedNote.Status);
+        Assert.Equal("Прочитано", refreshedNote.StatusLabel);
+        Assert.False(refreshedNote.IsArchived);
     }
 
     [Fact]

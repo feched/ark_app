@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using ark_app.Models;
 using ark_app.Services;
@@ -29,6 +30,15 @@ public partial class TeacherViewModel : ObservableObject
     private DateTime _weekStart = StartOfWeek(DateTime.Today);
     private bool _suppressReload;
 
+    // Правка 3: защита от гонок загрузки. Каждый новый запрос расписания
+    // получает версию; устаревший ответ (пришедший после более свежего)
+    // игнорируется и не перезаписывает актуальное состояние.
+    private int _scheduleLoadVersion;
+    private int _disciplineStatsVersion;
+    private int _heatmapVersion;
+    private int? _heatmapLoadedYear;
+    private int _heatmapLoadedTeacherId;
+
     [ObservableProperty] private object? _currentPage;
     [ObservableProperty] private bool _isScheduleVisible = true;
     [ObservableProperty] private bool _isDisciplinesVisible;
@@ -52,8 +62,12 @@ public partial class TeacherViewModel : ObservableObject
     [ObservableProperty] private string _selectedDaySummary = string.Empty;
 
     [ObservableProperty] private ObservableCollection<TeacherDisciplineItemDto> _disciplineItems = new();
+    [ObservableProperty] private ObservableCollection<TeacherReplacementDto> _replacements = new();
     [ObservableProperty] private bool _isDisciplinesLoading;
     [ObservableProperty] private string? _disciplinesError;
+
+    /// <summary>M18: раздел «Замены» показывается только если замены есть.</summary>
+    public bool HasReplacements => Replacements.Count > 0;
 
     [ObservableProperty] private int _lessonsThisWeek;
     [ObservableProperty] private double _hoursThisWeek;
@@ -64,6 +78,20 @@ public partial class TeacherViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<int> _semesterOptions = new(Enumerable.Range(1, 12));
     [ObservableProperty] private int _selectedSemester = CurrentSemester();
 
+    // --- Правка 9: выборка по дисциплине ---
+    [ObservableProperty] private TeacherDisciplineItemDto? _selectedDisciplineItem;
+    [ObservableProperty] private TeacherDisciplineStatsDto? _selectedDisciplineStats;
+    [ObservableProperty] private ObservableCollection<TeacherLessonDateDto> _disciplineStatsLessons = new();
+    [ObservableProperty] private bool _isDisciplineStatsLoading;
+    [ObservableProperty] private string? _disciplineStatsError;
+
+    // --- Правка 11: годовая тепловая карта ---
+    [ObservableProperty] private ObservableCollection<TeacherHeatmapWeek> _heatmapWeeks = new();
+    [ObservableProperty] private bool _isHeatmapLoading;
+    [ObservableProperty] private string? _heatmapError;
+    [ObservableProperty] private string _heatmapYearLabel = string.Empty;
+    [ObservableProperty] private string _heatmapSummary = string.Empty;
+
     [ObservableProperty] private bool _isMessagesOpen;
     [ObservableProperty] private ObservableCollection<NoteRecipientDto> _noteRecipients = new();
     [ObservableProperty] private NoteRecipientDto? _selectedNoteRecipient;
@@ -73,9 +101,20 @@ public partial class TeacherViewModel : ObservableObject
     [ObservableProperty] private string? _notesError;
     [ObservableProperty] private string? _notesStatus;
 
+    // Правка 10: архив отправленных уведомлений преподавателя (статус скрыт).
+    [ObservableProperty] private ObservableCollection<NoteDto> _sentArchiveNotes = new();
+    [ObservableProperty] private bool _isSentArchiveTab;
+
+    private DateOnly? _pendingCancelLessonDate;
+    private string? _pendingCancelLessonNumber;
+    private string? _pendingCancelLessonGroup;
+
     public bool HasNotesError => !string.IsNullOrWhiteSpace(NotesError);
     public bool HasNotesStatus => !string.IsNullOrWhiteSpace(NotesStatus);
     public bool HasSentNotes => SentNotes.Count > 0;
+    public bool HasSentArchiveNotes => SentArchiveNotes.Count > 0;
+    public bool IsSentInboxTab => !IsSentArchiveTab;
+    public bool HasPendingCancelLesson => _pendingCancelLessonDate.HasValue;
     public bool CanSendNote => !IsNotesLoading && SelectedNoteRecipient is not null &&
                                !string.IsNullOrWhiteSpace(NoteText);
 
@@ -85,6 +124,50 @@ public partial class TeacherViewModel : ObservableObject
     public bool HasDisciplinesError => !string.IsNullOrWhiteSpace(DisciplinesError);
     public bool HasDisciplineItems => DisciplineItems.Count > 0;
     public bool IsDisciplinesEmpty => !IsDisciplinesLoading && !HasDisciplinesError && !HasDisciplineItems;
+
+    // Правка 9: панель выбранной дисциплины.
+    public bool HasSelectedDiscipline => SelectedDisciplineItem is not null;
+    public bool HasDisciplineStatsError => !string.IsNullOrWhiteSpace(DisciplineStatsError);
+    public bool HasDisciplineStats => SelectedDisciplineStats is not null;
+    public bool IsDisciplineStatsEmpty => HasDisciplineStats && !IsDisciplineStatsLoading &&
+                                          !HasDisciplineStatsError && DisciplineStatsLessons.Count == 0;
+    public string SelectedDisciplineName => SelectedDisciplineItem?.Discipline ?? string.Empty;
+    public string DisciplineStatsCompletedText =>
+        SelectedDisciplineStats is null ? "0 ч." : $"{SelectedDisciplineStats.CompletedHours} ч.";
+    public string DisciplineStatsCompletedSummary
+    {
+        get
+        {
+            if (SelectedDisciplineStats is null)
+                return string.Empty;
+            var lessons = SelectedDisciplineStats.CompletedLessons;
+            return $"{lessons} {Plural(lessons, "пара", "пары", "пар")} · " +
+                   $"{FormatHours(SelectedDisciplineStats.CompletedHours)} " +
+                   $"{Plural(SelectedDisciplineStats.CompletedHours, "час", "часа", "часов")}";
+        }
+    }
+    public string DisciplineStatsTotalSummary
+    {
+        get
+        {
+            if (SelectedDisciplineStats is null)
+                return string.Empty;
+            var lessons = SelectedDisciplineStats.TotalLessons;
+            return $"{lessons} {Plural(lessons, "пара", "пары", "пар")} · " +
+                   $"{FormatHours(SelectedDisciplineStats.TotalHours)} " +
+                   $"{Plural(SelectedDisciplineStats.TotalHours, "час", "часа", "часов")}";
+        }
+    }
+    public string DisciplineStatsGroupsLine =>
+        SelectedDisciplineStats?.GroupsLine ?? string.Empty;
+
+    // Правка 11: годовая тепловая карта.
+    public IReadOnlyList<TeacherHeatmapLegendItem> HeatmapLegend { get; } =
+        TeacherHeatmapColors.CreateLegend();
+    public IReadOnlyList<string> HeatmapRowLabels => TeacherHeatmapBuilder.DayRowLabels;
+    public bool HasHeatmap => HeatmapWeeks.Count > 0;
+    public bool HasHeatmapError => !string.IsNullOrWhiteSpace(HeatmapError);
+    public bool IsHeatmapEmpty => !IsHeatmapLoading && !HasHeatmapError && !HasHeatmap;
     public string ProfileName => TeacherFullName;
     public string ProfileRole => RoleTitle;
     public string ProfileDisciplines =>
@@ -105,19 +188,26 @@ public partial class TeacherViewModel : ObservableObject
             _ = InitializeAsync();
     }
 
-    /// <summary>Загружает личное расписание выбранного дня. Повторный вызов безопасен.</summary>
+    /// <summary>
+    /// Загружает личное расписание выбранного дня. Повторный вызов безопасен:
+    /// новый запрос не отбрасывается, пока идёт предыдущий (правка 3), а
+    /// устаревший ответ игнорируется по версии запроса.
+    /// </summary>
     public async Task InitializeAsync()
     {
-        if (IsLoading)
-            return;
+        var version = Interlocked.Increment(ref _scheduleLoadVersion);
+        var date = SelectedDate?.Date ?? DateTime.Today;
+        var semester = SelectedSemester;
 
         IsLoading = true;
         SetError(null);
 
         try
         {
-            var date = SelectedDate?.Date ?? DateTime.Today;
-            var schedule = await _api.GetMyTeacherScheduleAsync(date, SelectedSemester);
+            var schedule = await _api.GetMyTeacherScheduleAsync(date, semester);
+
+            if (version != Volatile.Read(ref _scheduleLoadVersion))
+                return; // более свежий запрос уже выполняется — этот ответ устарел
 
             if (schedule is null)
             {
@@ -136,19 +226,181 @@ public partial class TeacherViewModel : ObservableObject
             UserInitials = BuildInitials(TeacherFullName);
 
             _weekStart = ParseWeekStart(schedule.WeekStart) ?? StartOfWeek(date);
-            RebuildWeek(IsoDayOfWeek(date));
+
+            // Если за время запроса пользователь успел выбрать другой день той
+            // же недели, показываем именно его, а не «старую» дату запроса.
+            var effectiveDate = SelectedDate?.Date ?? date;
+            if (StartOfWeek(effectiveDate) != _weekStart)
+                effectiveDate = date;
+            RebuildWeek(IsoDayOfWeek(effectiveDate));
+
+            _ = LoadHeatmapAsync();
         }
         catch
         {
-            _schedule = null;
-            ResetSchedule();
+            if (version != Volatile.Read(ref _scheduleLoadVersion))
+                return;
+
+            // Уже загруженное расписание не стираем из-за разовой сетевой
+            // ошибки — показываем его и сообщение об ошибке.
+            if (_schedule is null)
+                ResetSchedule();
             SetError("Не удалось загрузить расписание. Проверьте подключение к API.");
         }
         finally
         {
-            IsLoading = false;
+            if (version == Volatile.Read(ref _scheduleLoadVersion))
+                IsLoading = false;
         }
     }
+
+    /// <summary>Повторная загрузка расписания по кнопке «Повторить».</summary>
+    [RelayCommand]
+    private Task ReloadScheduleAsync() => InitializeAsync();
+
+    /// <summary>
+    /// Правка 9: выбирает дисциплину и загружает по ней прочитанные часы и
+    /// список дат уроков.
+    /// </summary>
+    [RelayCommand]
+    private async Task SelectDisciplineAsync(TeacherDisciplineItemDto? item)
+    {
+        if (item is null)
+            return;
+
+        SelectedDisciplineItem = item;
+        OnPropertyChanged(nameof(SelectedDisciplineName));
+        OnPropertyChanged(nameof(HasSelectedDiscipline));
+
+        await LoadDisciplineStatsAsync(item);
+    }
+
+    private async Task LoadDisciplineStatsAsync(TeacherDisciplineItemDto item)
+    {
+        var version = Interlocked.Increment(ref _disciplineStatsVersion);
+        var teacherId = TeacherId;
+        if (teacherId <= 0)
+        {
+            DisciplineStatsError = "Не удалось определить преподавателя. Обновите расписание.";
+            RaiseDisciplineStatsChanged();
+            return;
+        }
+
+        IsDisciplineStatsLoading = true;
+        DisciplineStatsError = null;
+        SelectedDisciplineStats = null;
+        DisciplineStatsLessons = new ObservableCollection<TeacherLessonDateDto>();
+        RaiseDisciplineStatsChanged();
+
+        try
+        {
+            var stats = await _api.GetTeacherDisciplineStatsAsync(teacherId, item.DisciplineId);
+            if (version != Volatile.Read(ref _disciplineStatsVersion))
+                return;
+
+            if (stats is null)
+            {
+                DisciplineStatsError = "Не удалось загрузить статистику дисциплины.";
+                return;
+            }
+
+            SelectedDisciplineStats = stats;
+            DisciplineStatsLessons = new ObservableCollection<TeacherLessonDateDto>(
+                stats.Lessons ?? new List<TeacherLessonDateDto>());
+        }
+        catch
+        {
+            if (version != Volatile.Read(ref _disciplineStatsVersion))
+                return;
+
+            SelectedDisciplineStats = null;
+            DisciplineStatsLessons = new ObservableCollection<TeacherLessonDateDto>();
+            DisciplineStatsError = "Не удалось загрузить статистику дисциплины. Проверьте подключение к API.";
+        }
+        finally
+        {
+            if (version == Volatile.Read(ref _disciplineStatsVersion))
+            {
+                IsDisciplineStatsLoading = false;
+                RaiseDisciplineStatsChanged();
+            }
+        }
+    }
+
+    private void RaiseDisciplineStatsChanged()
+    {
+        OnPropertyChanged(nameof(HasDisciplineStatsError));
+        OnPropertyChanged(nameof(HasDisciplineStats));
+        OnPropertyChanged(nameof(IsDisciplineStatsEmpty));
+        OnPropertyChanged(nameof(DisciplineStatsCompletedText));
+        OnPropertyChanged(nameof(DisciplineStatsCompletedSummary));
+        OnPropertyChanged(nameof(DisciplineStatsTotalSummary));
+        OnPropertyChanged(nameof(DisciplineStatsGroupsLine));
+    }
+
+    /// <summary>
+    /// Правка 11: загружает годовую статистику преподавателя и строит
+    /// тепловую карту (один запрос на год/преподавателя).
+    /// </summary>
+    private async Task LoadHeatmapAsync()
+    {
+        var teacherId = TeacherId;
+        if (teacherId <= 0)
+            return;
+
+        var year = DateTime.Today.Year;
+        if (_heatmapLoadedYear == year &&
+            _heatmapLoadedTeacherId == teacherId &&
+            HeatmapWeeks.Count > 0)
+            return;
+
+        var version = Interlocked.Increment(ref _heatmapVersion);
+        IsHeatmapLoading = true;
+        HeatmapError = null;
+        OnPropertyChanged(nameof(HasHeatmapError));
+        OnPropertyChanged(nameof(IsHeatmapEmpty));
+
+        try
+        {
+            var stats = await _api.GetTeacherYearStatsAsync(teacherId, year);
+            if (version != Volatile.Read(ref _heatmapVersion))
+                return;
+
+            var layout = TeacherHeatmapBuilder.Build(
+                year,
+                stats?.Days ?? new List<TeacherDayLessonCountDto>(),
+                DateTime.Today);
+
+            HeatmapWeeks = new ObservableCollection<TeacherHeatmapWeek>(layout.Weeks);
+            HeatmapYearLabel = year.ToString();
+            var total = stats?.TotalLessons ?? layout.TotalLessons;
+            HeatmapSummary = $"{total} {Plural(total, "пара", "пары", "пар")} за год";
+            _heatmapLoadedYear = year;
+            _heatmapLoadedTeacherId = teacherId;
+        }
+        catch
+        {
+            if (version != Volatile.Read(ref _heatmapVersion))
+                return;
+
+            HeatmapWeeks = new ObservableCollection<TeacherHeatmapWeek>();
+            HeatmapSummary = string.Empty;
+            HeatmapError = "Не удалось загрузить годовую статистику.";
+        }
+        finally
+        {
+            if (version == Volatile.Read(ref _heatmapVersion))
+            {
+                IsHeatmapLoading = false;
+                OnPropertyChanged(nameof(HasHeatmap));
+                OnPropertyChanged(nameof(HasHeatmapError));
+                OnPropertyChanged(nameof(IsHeatmapEmpty));
+            }
+        }
+    }
+
+    [RelayCommand]
+    private Task ReloadHeatmapAsync() => LoadHeatmapAsync();
 
     private void ResetSchedule()
     {
@@ -196,7 +448,11 @@ public partial class TeacherViewModel : ObservableObject
 
         _suppressReload = true;
         Days = new ObservableCollection<TeacherDayTabViewModel>(tabs);
-        SelectedDay = Days.FirstOrDefault(d => d.DayOfWeek == targetDay) ?? Days.FirstOrDefault();
+        // Воскресенье (ISO 7) в учебной неделе отсутствует: не подменяем его
+        // понедельником, а показываем пустой день (правка 3).
+        SelectedDay = targetDay is >= FirstStudyDay and <= LastStudyDay
+            ? Days.FirstOrDefault(d => d.DayOfWeek == targetDay) ?? Days.FirstOrDefault()
+            : null;
         _suppressReload = false;
 
         WeekLabel = FormatWeekLabel(_weekStart);
@@ -212,11 +468,24 @@ public partial class TeacherViewModel : ObservableObject
 
     private void RebuildLessons()
     {
-        if (_schedule is null || SelectedDay is null)
+        if (_schedule is null)
         {
             Lessons = new ObservableCollection<TeacherLessonCardViewModel>();
             SelectedDayTitle = string.Empty;
             SelectedDaySummary = string.Empty;
+            IsScheduleEmpty = true;
+            RebuildDayLoads(null);
+            return;
+        }
+
+        if (SelectedDay is null)
+        {
+            // Воскресенье или день вне учебной недели — занятий нет.
+            var date = SelectedDate?.Date ?? DateTime.Today;
+            Lessons = new ObservableCollection<TeacherLessonCardViewModel>();
+            SelectedDayTitle = Capitalize(
+                $"{FullDayName(IsoDayOfWeek(date))}, {date.ToString("d MMMM", RuCulture)}");
+            SelectedDaySummary = $"0 пар · 0 часов";
             IsScheduleEmpty = true;
             RebuildDayLoads(null);
             return;
@@ -341,6 +610,11 @@ public partial class TeacherViewModel : ObservableObject
         CurrentPage = null;
         CurrentSection = "Мои дисциплины";
 
+        // Дисциплины привязаны к TeacherId из расписания; если расписание
+        // ещё не загрузилось, догружаем его, чтобы не показывать ошибку.
+        if (TeacherId <= 0 && _schedule is null)
+            await InitializeAsync();
+
         await LoadDisciplinesAsync();
     }
 
@@ -366,16 +640,20 @@ public partial class TeacherViewModel : ObservableObject
             var result = await _api.GetTeacherDisciplinesAsync(TeacherId);
             DisciplineItems = new ObservableCollection<TeacherDisciplineItemDto>(
                 result?.Disciplines ?? new List<TeacherDisciplineItemDto>());
+            Replacements = new ObservableCollection<TeacherReplacementDto>(
+                result?.Replacements ?? new List<TeacherReplacementDto>());
         }
         catch
         {
             DisciplineItems = new ObservableCollection<TeacherDisciplineItemDto>();
+            Replacements = new ObservableCollection<TeacherReplacementDto>();
             DisciplinesError = "Не удалось загрузить дисциплины. Проверьте подключение к API.";
         }
         finally
         {
             IsDisciplinesLoading = false;
             OnPropertyChanged(nameof(HasDisciplineItems));
+            OnPropertyChanged(nameof(HasReplacements));
             OnPropertyChanged(nameof(HasDisciplinesError));
             OnPropertyChanged(nameof(IsDisciplinesEmpty));
         }
@@ -404,7 +682,61 @@ public partial class TeacherViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void CloseMessages() => IsMessagesOpen = false;
+    private void CloseMessages()
+    {
+        IsMessagesOpen = false;
+        _pendingCancelLessonDate = null;
+        _pendingCancelLessonNumber = null;
+        _pendingCancelLessonGroup = null;
+        OnPropertyChanged(nameof(HasPendingCancelLesson));
+    }
+
+    [RelayCommand]
+    private async Task ShowSentInboxAsync()
+    {
+        IsSentArchiveTab = false;
+        await LoadMessagesAsync();
+    }
+
+    [RelayCommand]
+    private async Task ShowSentArchiveAsync()
+    {
+        IsSentArchiveTab = true;
+        await LoadMessagesAsync();
+    }
+
+    /// <summary>
+    /// Правка 10: отменить занятие может только методист — преподаватель
+    /// открывает окно уведомления с предзаполненным текстом и контекстом пары
+    /// (дата, номер, группа) и отправляет его выбранному методисту.
+    /// </summary>
+    [RelayCommand]
+    private void NotifyCancelLesson(TeacherLessonCardViewModel? card)
+    {
+        if (card is null)
+            return;
+
+        _pendingCancelLessonDate = SelectedDay?.Date is { } date
+            ? DateOnly.FromDateTime(date)
+            : DateOnly.FromDateTime(DateTime.Today);
+        _pendingCancelLessonNumber = card.Entry.LessonNumber > 0
+            ? card.Entry.LessonNumber.ToString(CultureInfo.InvariantCulture)
+            : null;
+        _pendingCancelLessonGroup = string.IsNullOrWhiteSpace(card.Entry.GroupNumber)
+            ? null
+            : card.Entry.GroupNumber;
+
+        var groupPart = _pendingCancelLessonGroup is null
+            ? string.Empty
+            : $", группа {_pendingCancelLessonGroup}";
+        var pairPart = string.IsNullOrWhiteSpace(card.PairLabel)
+            ? string.Empty
+            : $", {card.PairLabel}";
+        NoteText = $"Прошу отменить занятие: {card.Discipline}{groupPart}{pairPart}, {SelectedDayTitle}. Причина: ";
+        OnPropertyChanged(nameof(HasPendingCancelLesson));
+        IsMessagesOpen = true;
+        _ = LoadMessagesAsync();
+    }
 
     private async Task LoadMessagesAsync()
     {
@@ -423,8 +755,18 @@ public partial class TeacherViewModel : ObservableObject
                 SelectedNoteRecipient = NoteRecipients.FirstOrDefault();
             }
 
-            var sent = await _api.GetSentNotesAsync() ?? new List<NoteDto>();
-            SentNotes = new ObservableCollection<NoteDto>(sent);
+            if (IsSentArchiveTab)
+            {
+                // В архиве API не отдаёт статус (ShowStatus = false) —
+                // преподаватель видит только текст, получателя и дату.
+                var archived = await _api.GetArchivedSentNotesAsync() ?? new List<NoteDto>();
+                SentArchiveNotes = new ObservableCollection<NoteDto>(archived);
+            }
+            else
+            {
+                var sent = await _api.GetSentNotesAsync() ?? new List<NoteDto>();
+                SentNotes = new ObservableCollection<NoteDto>(sent);
+            }
         }
         catch
         {
@@ -435,6 +777,7 @@ public partial class TeacherViewModel : ObservableObject
             IsNotesLoading = false;
             OnPropertyChanged(nameof(HasNotesError));
             OnPropertyChanged(nameof(HasSentNotes));
+            OnPropertyChanged(nameof(HasSentArchiveNotes));
             OnPropertyChanged(nameof(CanSendNote));
         }
     }
@@ -462,7 +805,21 @@ public partial class TeacherViewModel : ObservableObject
 
         try
         {
-            var result = await _api.SendNoteAsync(SelectedNoteRecipient.Id, NoteText.Trim());
+            ApiResult result;
+            if (_pendingCancelLessonDate.HasValue)
+            {
+                result = await _api.SendCancelLessonNoteAsync(
+                    SelectedNoteRecipient.Id,
+                    NoteText.Trim(),
+                    _pendingCancelLessonDate.Value,
+                    _pendingCancelLessonNumber,
+                    _pendingCancelLessonGroup);
+            }
+            else
+            {
+                result = await _api.SendNoteAsync(SelectedNoteRecipient.Id, NoteText.Trim());
+            }
+
             if (!result.Success)
             {
                 NotesError = result.Error ?? "Не удалось отправить сообщение.";
@@ -470,9 +827,20 @@ public partial class TeacherViewModel : ObservableObject
             }
 
             NoteText = string.Empty;
-            NotesStatus = "Сообщение отправлено методисту.";
+            _pendingCancelLessonDate = null;
+            _pendingCancelLessonNumber = null;
+            _pendingCancelLessonGroup = null;
+            OnPropertyChanged(nameof(HasPendingCancelLesson));
+            NotesStatus = _pendingCancelLessonDate.HasValue
+                ? "Уведомление об отмене занятия отправлено методисту."
+                : "Сообщение отправлено методисту.";
+
+            // После отправки показываем актуальные отправленные уведомления
+            // со статусами (Не прочитано / Прочитано / Выполнено).
+            IsSentArchiveTab = false;
             var sent = await _api.GetSentNotesAsync() ?? new List<NoteDto>();
             SentNotes = new ObservableCollection<NoteDto>(sent);
+            OnPropertyChanged(nameof(IsSentInboxTab));
         }
         catch
         {
@@ -489,6 +857,8 @@ public partial class TeacherViewModel : ObservableObject
     }
 
     partial void OnNoteTextChanged(string value) => OnPropertyChanged(nameof(CanSendNote));
+
+    partial void OnIsSentArchiveTabChanged(bool value) => OnPropertyChanged(nameof(IsSentInboxTab));
 
     partial void OnSelectedNoteRecipientChanged(NoteRecipientDto? value) =>
         OnPropertyChanged(nameof(CanSendNote));
@@ -512,7 +882,9 @@ public partial class TeacherViewModel : ObservableObject
             return;
 
         var date = value?.Date ?? DateTime.Today;
-        if (StartOfWeek(date) != _weekStart)
+        // Если расписание ещё не загружено (ошибка/первый вход), любое
+        // изменение даты повторяет загрузку, а не остаётся пустым экраном.
+        if (_schedule is null || StartOfWeek(date) != _weekStart)
             _ = InitializeAsync();
         else
             RebuildWeek(IsoDayOfWeek(date));
@@ -565,11 +937,8 @@ public partial class TeacherViewModel : ObservableObject
         return iso is >= FirstStudyDay and <= LastStudyDay ? iso : FirstStudyDay;
     }
 
-    private static int IsoDayOfWeek(DateTime date)
-    {
-        var iso = ((int)date.DayOfWeek + 6) % 7 + 1;
-        return iso is >= FirstStudyDay and <= LastStudyDay ? iso : FirstStudyDay;
-    }
+    private static int IsoDayOfWeek(DateTime date) =>
+        ((int)date.DayOfWeek + 6) % 7 + 1; // 1 — понедельник, 7 — воскресенье
 
     private void UpdateDateHeader()
     {
@@ -701,13 +1070,36 @@ public sealed class TeacherLessonCardViewModel
     public string TimeRange => string.IsNullOrWhiteSpace(Entry.TimeEnd)
         ? Entry.TimeStart
         : $"{Entry.TimeStart}–{Entry.TimeEnd}";
-    public bool HasStatus => IsCurrent;
-    public string StatusText => IsCurrent ? "Идёт сейчас" : string.Empty;
-    public string Background => IsCurrent ? "#E7F4F0" : "#FFFFFF";
-    public string BorderBrush => IsCurrent ? "#0F7A6C" : "#E2ECE9";
-    public string AccentBrush => IsCurrent ? "#0F7A6C" : "#C7D9D4";
-    public string StatusBackground => "#BFE5DA";
-    public string StatusForeground => "#0B5F54";
+    public bool HasStatus => IsCurrent || IsReplacement;
+    public bool IsReplacement => Entry.IsReplacement;
+    public string StatusText => IsReplacement
+        ? $"Замена: {Entry.ReplacementTeacher}"
+        : IsCurrent ? "Идёт сейчас" : string.Empty;
+    public string AssistantLine => Entry.AssistantLine;
+    public bool HasAssistants => Entry.Assistants.Count > 0;
+    public bool HasSpecialStaff => Entry.IsSpecial &&
+                                   (!string.IsNullOrWhiteSpace(Entry.Teacher) ||
+                                    Entry.Assistants.Count > 0);
+    public string SpecialStaffLine
+    {
+        get
+        {
+            if (!Entry.IsSpecial)
+                return string.Empty;
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(Entry.Teacher))
+                parts.Add($"Преподаватель: {Entry.Teacher}");
+            if (Entry.Assistants.Count > 0)
+                parts.Add(Entry.AssistantLine);
+            return string.Join(" · ", parts);
+        }
+    }
+    // M18: урок-замена выделяется цветом «Изменено» (#D98032).
+    public string Background => IsReplacement ? "#FFF3E6" : IsCurrent ? "#E7F4F0" : "#FFFFFF";
+    public string BorderBrush => IsReplacement ? "#D98032" : IsCurrent ? "#0F7A6C" : "#E2ECE9";
+    public string AccentBrush => IsReplacement ? "#D98032" : IsCurrent ? "#0F7A6C" : "#C7D9D4";
+    public string StatusBackground => IsReplacement ? "#FBE3CC" : "#BFE5DA";
+    public string StatusForeground => IsReplacement ? "#9A5518" : "#0B5F54";
 }
 
 /// <summary>Столбик загруженности дня в блоке статистики.</summary>

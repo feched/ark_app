@@ -30,7 +30,7 @@ public class ScheduleGeneratorApiTests
         var body = await response.Content.ReadFromJsonAsync<GenerateDraftResponse>();
         Assert.NotNull(body);
         Assert.True(body!.HasPlan);
-        Assert.Equal(2, body.GeneratedLessons.Count);
+        Assert.Equal(4, body.GeneratedLessons.Count);
         Assert.Empty(body.FailedLessons);
         Assert.All(body.GeneratedLessons, lesson =>
         {
@@ -71,7 +71,7 @@ public class ScheduleGeneratorApiTests
         Assert.NotNull(result);
         Assert.Empty(result!.GeneratedLessons);
         var failure = Assert.Single(result.FailedLessons);
-        Assert.Equal(2, failure.RequiredLessons);
+        Assert.Equal(4, failure.RequiredLessons);
         Assert.Equal(0, failure.PlacedLessons);
         Assert.Contains("аудитори", failure.Reason);
     }
@@ -100,13 +100,13 @@ public class ScheduleGeneratorApiTests
         });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Equal(2, await CountEntriesAsync(factory));
+        Assert.Equal(4, await CountEntriesAsync(factory));
 
         var schedule = await client.GetFromJsonAsync<GroupScheduleDto>(
             $"api/schedule/group/{seed.Group1Id}?semester=1");
         Assert.NotNull(schedule);
         Assert.Equal(
-            2,
+            4,
             schedule!.Days.SelectMany(d => d.Entries).Count());
     }
 
@@ -141,6 +141,17 @@ public class ScheduleGeneratorApiTests
                     Date = ScheduleTestData.WeekDate(4),
                     DayOfWeek = 4,
                     LessonId = seed.Lesson2Id,
+                    GroupId = seed.Group1Id,
+                    TeacherId = seed.Teacher1Id,
+                    CabinetId = seed.Cabinet1Id,
+                    DisciplineId = seed.Discipline1Id,
+                    SemesterNumber = 1
+                },
+                new()
+                {
+                    Date = ScheduleTestData.WeekDate(5),
+                    DayOfWeek = 5,
+                    LessonId = seed.Lesson1Id,
                     GroupId = seed.Group1Id,
                     TeacherId = seed.Teacher1Id,
                     CabinetId = seed.Cabinet1Id,
@@ -240,6 +251,46 @@ public class ScheduleGeneratorApiTests
         Assert.NotNull(body);
         Assert.Contains(body!.Conflicts, c => c.Type == "teacher");
         Assert.Equal(1, await CountEntriesAsync(factory));
+    }
+
+    [Fact]
+    public async Task GenerateDraft_WhenTeachersAreExamStaff_DoesNotScheduleOnExamDay()
+    {
+        using var factory = await ApiTestHelpers.CreateSeededFactoryAsync();
+        var seed = await ScheduleTestData.AddAsync(factory);
+        await ScheduleTestData.EnsureEightLessonsAsync(factory, seed.CorpusId);
+        await ScheduleTestData.AddSpecialCurriculumAsync(
+            factory, seed, semester: 1, includePractices: false, examHours: 6);
+
+        using var client = await MethodistClientAsync(factory);
+        var exam = await client.PostAsJsonAsync("api/schedule/special", new ScheduleSpecialRequest
+        {
+            Date = ScheduleTestData.WeekDate(3),
+            GroupId = seed.Group2Id,
+            Kind = "Exam",
+            CabinetId = seed.Cabinet1Id,
+            DisciplineId = seed.Discipline1Id,
+            TeacherId = seed.Teacher1Id,
+            AssistantIds = new List<int> { seed.Teacher2Id },
+            SemesterNumber = 1
+        });
+        Assert.Equal(HttpStatusCode.Created, exam.StatusCode);
+
+        var response = await client.PostAsJsonAsync("api/schedule/generate-draft", new
+        {
+            groupId = seed.Group1Id,
+            semesterNumber = 1,
+            date = ScheduleTestData.WeekDate(3)
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<GenerateDraftResponse>();
+        Assert.NotNull(body);
+        Assert.Equal(6, body!.GeneratedLessons.Count);
+        Assert.Empty(body.FailedLessons);
+        Assert.DoesNotContain(body.GeneratedLessons, lesson =>
+            lesson.Date == ScheduleTestData.WeekDate(3) &&
+            (lesson.TeacherId == seed.Teacher1Id || lesson.TeacherId == seed.Teacher2Id));
     }
 
     [Fact]

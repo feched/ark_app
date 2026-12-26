@@ -15,10 +15,17 @@ namespace API_ARK;
 /// </summary>
 public static class ArkApiHost
 {
+    private const string ConnectionStringEnvironmentVariable = "ConnectionStrings__DefaultConnection";
+    private const string JwtKeyEnvironmentVariable = "Jwt__Key";
+
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configureBuilder = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         configureBuilder?.Invoke(builder);
+
+        // Секреты не хранятся в appsettings.Development.json: строка подключения
+        // и ключ JWT задаются переменными окружения или менеджером секретов.
+        ValidateSecrets(builder.Configuration, builder.Environment);
 
         // 1. Подключение к БД
         builder.Services.AddDbContext<AppDbContext>(options =>
@@ -87,5 +94,39 @@ public static class ArkApiHost
         app.MapControllers();
 
         return app;
+    }
+
+    /// <summary>
+    /// Проверяет обязательные секреты и выдаёт понятное сообщение вместо
+    /// невнятного падения Npgsql/JWT, если переменные окружения не заданы.
+    /// </summary>
+    private static void ValidateSecrets(IConfiguration configuration, IHostEnvironment environment)
+    {
+        // Интеграционные тесты (ApiFactory) используют собственную конфигурацию
+        // и EF InMemory, поэтому проверка секретов для среды Testing отключена.
+        if (environment.IsEnvironment("Testing"))
+            return;
+
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString) ||
+            connectionString.Contains("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Не задана строка подключения к PostgreSQL. " +
+                $"Укажите её в переменной окружения {ConnectionStringEnvironmentVariable} " +
+                "(например, Host=localhost;Port=5432;Database=ark_db;Username=postgres;Password=ваш_пароль). " +
+                "Подробности — в docs/DEVELOPMENT.md.");
+        }
+
+        var jwtKey = configuration["Jwt:Key"];
+        if (string.IsNullOrWhiteSpace(jwtKey) ||
+            jwtKey.Contains("CHANGE_ME", StringComparison.OrdinalIgnoreCase) ||
+            Encoding.UTF8.GetByteCount(jwtKey) < 32)
+        {
+            throw new InvalidOperationException(
+                "Не задан ключ подписи JWT (Jwt:Key). " +
+                $"Задайте случайный секрет длиной не менее 32 байт в переменной окружения {JwtKeyEnvironmentVariable}. " +
+                "Подробности — в docs/DEVELOPMENT.md.");
+        }
     }
 }

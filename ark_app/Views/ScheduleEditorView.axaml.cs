@@ -53,33 +53,146 @@ public partial class ScheduleEditorView : UserControl
             }
         }
 
-        if (e.Key == Key.Escape && vm.IsDeleteConfirmOpen)
+        if (e.Key == Key.Escape)
         {
-            vm.CancelDeleteLessonCommand.Execute(null);
-            e.Handled = true;
-            return;
+            // Модалки закрываются в порядке, обратном их наложению.
+            if (vm.IsDeleteConfirmOpen)
+            {
+                vm.CancelDeleteLessonCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (vm.IsPracticeDialogOpen)
+            {
+                vm.CancelPracticeDialogCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (vm.IsExamDialogOpen)
+            {
+                vm.CancelExamDialogCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (vm.IsPasteConfirmOpen)
+            {
+                vm.CancelPasteCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (vm.IsGeneratorOpen)
+            {
+                vm.CancelGeneratorCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (vm.IsReplacementDialogOpen)
+            {
+                vm.CancelReplacementDialogCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (vm.IsEditorOpen)
+            {
+                vm.CancelCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
         }
 
-        if (e.Key == Key.Escape && vm.IsPasteConfirmOpen)
+        if (e.Key == Key.Enter)
         {
-            vm.CancelPasteCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
+            // Enter в выпадающем списке выбирает пункт, а не подтверждает форму.
+            if (e.Source is ComboBox or ComboBoxItem)
+                return;
 
-        if (e.Key == Key.Escape && vm.IsEditorOpen)
-        {
-            vm.CancelCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
+            if (vm.IsDeleteConfirmOpen)
+            {
+                if (!vm.IsSaving)
+                {
+                    vm.ConfirmDeleteLessonCommand.Execute(null);
+                    e.Handled = true;
+                }
 
-        // Enter сохраняет открытую форму урока, если фокус не в выпадающем списке.
-        if (e.Key == Key.Enter && vm.IsEditorOpen && !vm.IsSaving &&
-            !vm.IsDeleteConfirmOpen && !vm.IsPasteConfirmOpen)
-        {
-            vm.SaveCommand.Execute(null);
-            e.Handled = true;
+                return;
+            }
+
+            if (vm.IsPracticeDialogOpen)
+            {
+                if (!vm.IsSaving)
+                {
+                    vm.ConfirmPracticeCommand.Execute(null);
+                    e.Handled = true;
+                }
+
+                return;
+            }
+
+            if (vm.IsExamDialogOpen)
+            {
+                if (!vm.IsSaving)
+                {
+                    vm.ConfirmExamCommand.Execute(null);
+                    e.Handled = true;
+                }
+
+                return;
+            }
+
+            if (vm.IsPasteConfirmOpen)
+            {
+                if (!vm.IsSaving)
+                {
+                    vm.ConfirmPasteCommand.Execute(null);
+                    e.Handled = true;
+                }
+
+                return;
+            }
+
+            if (vm.IsGeneratorOpen)
+            {
+                if (vm.HasDraftPreview)
+                {
+                    if (!vm.IsSavingDraft)
+                    {
+                        vm.SaveDraftCommand.Execute(null);
+                        e.Handled = true;
+                    }
+                }
+                else if (!vm.IsGenerating)
+                {
+                    vm.GenerateDraftCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                }
+
+                return;
+            }
+
+            if (vm.IsReplacementDialogOpen)
+            {
+                if (!vm.IsSaving)
+                {
+                    vm.ConfirmReplacementCommand.Execute(null);
+                    e.Handled = true;
+                }
+
+                return;
+            }
+
+            // Enter сохраняет открытую форму урока.
+            if (vm.IsEditorOpen && !vm.IsSaving)
+            {
+                vm.SaveCommand.Execute(null);
+                e.Handled = true;
+            }
         }
     }
 }

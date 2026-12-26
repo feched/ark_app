@@ -2,7 +2,7 @@ using ark_app.Models;
 
 namespace ark_app.Services;
 
-public interface IApiClient
+public partial interface IApiClient
 {
     string? CurrentUserRole { get; }
     bool IsAuthenticated { get; }
@@ -34,7 +34,14 @@ public interface IApiClient
     Task<ScheduleSaveResult> UpdateScheduleEntryAsync(int id, ScheduleEntryRequest request);
     Task<ApiResult> DeleteScheduleEntryAsync(int id);
     Task<ScheduleSpecialResult> PlaceScheduleSpecialAsync(ScheduleSpecialRequest request);
-    Task<ApiResult> RemoveScheduleSpecialAsync(DateOnly date, int groupId, string kind);
+    Task<ApiResult> RemoveScheduleSpecialAsync(
+        DateOnly date,
+        int groupId,
+        string kind,
+        string? practiceType = null,
+        int? entryId = null);
+    Task<ApiResult> SetScheduleReplacementAsync(int entryId, int teacherId);
+    Task<ApiResult> RemoveScheduleReplacementAsync(int entryId);
     Task<ScheduleDraftResult> GenerateScheduleDraftAsync(int groupId, int semester, DateTime? date = null);
     Task<ScheduleSaveResult> SaveScheduleDraftAsync(List<ScheduleEntryRequest> lessons);
     Task<bool> CreateGroupAsync(string numberGroup, int corpusId, int specId, int courseId);
