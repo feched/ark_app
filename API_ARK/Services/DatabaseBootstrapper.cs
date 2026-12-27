@@ -62,7 +62,10 @@ public static class DatabaseBootstrapper
         }
         else
         {
-            log?.Invoke("Схема БД уже существует.");
+            // Для уже существующей базы догоняем новые миграции (например, roles.alias),
+            // чтобы схема соответствовала коду без ручного `dotnet ef database update`.
+            await db.Database.MigrateAsync(cancellationToken);
+            log?.Invoke("Схема БД уже существует; новые миграции применены.");
         }
 
         await SeedAsync(db, log, cancellationToken);
