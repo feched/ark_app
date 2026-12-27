@@ -61,6 +61,7 @@ namespace ARK_Infrastructure.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Id).HasColumnName("id_role");
                 entity.Property(e => e.NameRole).HasColumnName("name_role");
+                entity.Property(e => e.Alias).HasColumnName("alias").HasMaxLength(100);
                 entity.Property(e => e.Description).HasColumnName("description");
             });
 

@@ -46,6 +46,7 @@ public class UsersController : ControllerBase
             {
                 Id = r.Id,
                 NameRole = r.NameRole,
+                Alias = r.Alias,
                 Description = r.Description
             })
             .ToListAsync());
@@ -226,6 +227,9 @@ public class UsersController : ControllerBase
         Email = user.Email,
         RoleId = user.RoleId,
         Role = user.Role?.NameRole ?? string.Empty,
+        RoleAlias = string.IsNullOrWhiteSpace(user.Role?.Alias)
+            ? user.Role?.NameRole ?? string.Empty
+            : user.Role!.Alias!,
         CreatedAt = user.CreatedAt
     };
 }

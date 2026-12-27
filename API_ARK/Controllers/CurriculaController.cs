@@ -309,7 +309,7 @@ public class CurriculaController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CurriculumRequest request)
     {
-        var error = await ValidateAsync(request);
+        var error = await ValidateAsync(request, excludedId: null);
         if (error is not null)
             return BadRequest(new { message = error });
 
@@ -335,7 +335,7 @@ public class CurriculaController : ControllerBase
         if (curriculum is null)
             return NotFound(new { message = "Учебный план не найден" });
 
-        var error = await ValidateAsync(request);
+        var error = await ValidateAsync(request, excludedId: id);
         if (error is not null)
             return BadRequest(new { message = error });
 
@@ -460,12 +460,22 @@ public class CurriculaController : ControllerBase
         return NoContent();
     }
 
-    private async Task<string?> ValidateAsync(CurriculumRequest request)
+    private async Task<string?> ValidateAsync(CurriculumRequest request, int? excludedId)
     {
         if (!await _db.Specializations.AnyAsync(s => s.Id == request.SpecializationId))
             return "Специальность не найдена";
         if (request.Year is < 2000 or > 2100)
             return "Год набора должен быть в диапазоне 2000–2100";
+
+        // Один учебный план на специальность и год набора: не даём двойному
+        // сохранению формы создать два одинаковых плана.
+        var duplicate = await _db.Curricula.AnyAsync(c =>
+            c.SpecializationId == request.SpecializationId &&
+            c.Year == request.Year &&
+            (!excludedId.HasValue || c.Id != excludedId.Value));
+        if (duplicate)
+            return "Учебный план для этой специальности и года набора уже существует";
+
         return null;
     }
 

@@ -29,69 +29,8 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="14" Background="#F7FAF9">
-        <!-- Заголовок -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="4">
-                <TextBlock Text="ЛИЧНОЕ ПРОСТРАНСТВО / ПРЕПОДАВАТЕЛЬ"
-                           FontSize="9" FontWeight="SemiBold" Foreground="#7C8D89" />
-                <TextBlock Text="Моё расписание" FontSize="27" FontWeight="Bold"
-                           Foreground="{StaticResource EduInkBrush}" />
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock Text="{Binding TeacherFullName}" FontSize="12"
-                               Foreground="{StaticResource EduMutedBrush}" />
-                    <TextBlock Text="·" FontSize="12"
-                               Foreground="{StaticResource EduMutedBrush}"
-                               IsVisible="{Binding HasDisciplines}" />
-                    <TextBlock Text="{Binding TeacherDisciplineLine}" FontSize="12"
-                               Foreground="{StaticResource EduMutedBrush}"
-                               IsVisible="{Binding HasDisciplines}" />
-                </StackPanel>
-            </StackPanel>
-
-            <Button Grid.Column="1" Classes="secondary" IsEnabled="False"
-                    VerticalAlignment="Top" Height="38" Padding="14,0" FontSize="11">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                    <mi:MaterialIcon Kind="FilePdfBox" Width="15" Height="15" />
-                    <TextBlock Text="Скачать PDF" />
-                </StackPanel>
-            </Button>
-        </Grid>
-
-        <!-- День и семестр -->
-        <Border Grid.Row="1" Classes="card" Padding="12,9">
-            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
-                <TextBlock Text="{Binding DateHeader}" FontSize="13" FontWeight="SemiBold"
-                           Foreground="{StaticResource EduInkBrush}" VerticalAlignment="Center"
-                           Margin="4,0,8,0" />
-                <Button Grid.Column="1" Classes="dayArrow"
-                        Command="{Binding PreviousDayCommand}" ToolTip.Tip="Предыдущий день">
-                    <mi:MaterialIcon Kind="ChevronLeft" Width="18" Height="18" />
-                </Button>
-                <Button Grid.Column="2" Classes="dayArrow"
-                        Command="{Binding NextDayCommand}" ToolTip.Tip="Следующий день">
-                    <mi:MaterialIcon Kind="ChevronRight" Width="18" Height="18" />
-                </Button>
-                <Button Grid.Column="3" Classes="today" Content="Сегодня"
-                        Command="{Binding TodayCommand}" />
-
-                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8"
-                            VerticalAlignment="Center">
-                    <TextBlock Text="Семестр" FontSize="10"
-                               Foreground="{StaticResource EduMutedBrush}"
-                               VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding SemesterOptions}"
-                              SelectedItem="{Binding SelectedSemester}"
-                              Width="66" Height="30" FontSize="11" />
-                    <TextBlock Text="{Binding WeekModeLabel}" FontSize="10"
-                               Foreground="{StaticResource EduMutedBrush}"
-                               VerticalAlignment="Center" />
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <!-- Уроки дня и статистика -->
-        <Grid Grid.Row="2" ColumnDefinitions="*,286" ColumnSpacing="16">
+    <Grid ColumnDefinitions="*,286" ColumnSpacing="16" Background="#F7FAF9">
+            <!-- Уроки дня и статистика. Заголовок и закреплённая панель дня — в TeacherView. -->
             <Grid RowDefinitions="Auto,*" RowSpacing="10">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="{Binding SelectedDayTitle}" FontSize="17"
@@ -219,7 +158,8 @@
                 </ScrollViewer>
             </Grid>
 
-            <StackPanel Grid.Column="1" Spacing="14">
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="14">
                 <Border Classes="card" Padding="16">
                     <StackPanel Spacing="13">
                         <TextBlock Text="На этой неделе" FontSize="12" FontWeight="SemiBold"
@@ -231,7 +171,7 @@
                                 <TextBlock Text="{Binding LessonsThisWeek}" FontSize="30"
                                            FontWeight="Bold"
                                            Foreground="{StaticResource EduInkBrush}" />
-                                <TextBlock Text="пар" FontSize="11"
+                                <TextBlock Text="{Binding LessonsThisWeekUnit}" FontSize="11"
                                            Foreground="{StaticResource EduMutedBrush}"
                                            VerticalAlignment="Bottom" Margin="0,0,0,5" />
                             </StackPanel>
@@ -345,10 +285,15 @@
                                                     </ItemsControl.ItemsPanel>
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate x:DataType="models:TeacherHeatmapDay">
-                                                            <Border Width="14" Height="12"
+                                                            <Button Width="14" Height="12"
+                                                                    Padding="0"
+                                                                    BorderThickness="0"
                                                                     CornerRadius="2"
                                                                     Background="{Binding Color}"
-                                                                    ToolTip.Tip="{Binding Tooltip}" />
+                                                                    Cursor="Hand"
+                                                                    ToolTip.Tip="{Binding Tooltip}"
+                                                                    Command="{Binding $parent[UserControl].((vm:TeacherViewModel)DataContext).OpenHeatmapDayCommand}"
+                                                                    CommandParameter="{Binding}" />
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
@@ -394,6 +339,6 @@
                     </StackPanel>
                 </Border>
             </StackPanel>
-        </Grid>
+            </ScrollViewer>
     </Grid>
 </UserControl>

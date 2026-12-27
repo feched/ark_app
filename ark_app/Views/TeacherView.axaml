@@ -7,6 +7,29 @@
              x:Class="ark_app.Views.TeacherView"
              x:DataType="vm:TeacherViewModel">
 
+    <UserControl.Styles>
+        <Style Selector="Button.dayArrow">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="#E2ECE9" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
+        </Style>
+        <Style Selector="Button.today">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#E2ECE9" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="13,0" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{StaticResource EduInkBrush}" />
+        </Style>
+    </UserControl.Styles>
+
     <Grid ColumnDefinitions="250,*">
         <Grid Grid.Column="0" Background="#173F3A" RowDefinitions="Auto,*,Auto">
             <StackPanel Margin="18,22,18,0" Spacing="3">
@@ -83,7 +106,7 @@
             </StackPanel>
         </Grid>
 
-        <Grid Grid.Column="1" RowDefinitions="Auto,*" Background="#F7FAF9">
+        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*" Background="#F7FAF9">
             <Border Background="White" BorderBrush="{StaticResource EduLineBrush}"
                     BorderThickness="0,0,0,1" Padding="24,14">
                 <Grid ColumnDefinitions="*,Auto">
@@ -105,7 +128,52 @@
                 </Grid>
             </Border>
 
-            <Grid Grid.Row="1" Margin="24">
+            <!-- Заголовок расписания (закреплён) -->
+            <StackPanel Grid.Row="1" Spacing="4" Margin="24,16,24,0"
+                        IsVisible="{Binding IsScheduleVisible}">
+                <TextBlock Text="ЛИЧНОЕ ПРОСТРАНСТВО / ПРЕПОДАВАТЕЛЬ"
+                           FontSize="9" FontWeight="SemiBold" Foreground="#7C8D89" />
+                <TextBlock Text="Моё расписание" FontSize="27" FontWeight="Bold"
+                           Foreground="{StaticResource EduInkBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{Binding TeacherFullName}" FontSize="12"
+                               Foreground="{StaticResource EduMutedBrush}" />
+                    <TextBlock Text="·" FontSize="12"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               IsVisible="{Binding HasDisciplines}" />
+                    <TextBlock Text="{Binding TeacherDisciplineLine}" FontSize="12"
+                               Foreground="{StaticResource EduMutedBrush}"
+                               IsVisible="{Binding HasDisciplines}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Закреплённая панель переключения дней и выбора конкретной даты -->
+            <Border Grid.Row="2" Classes="card" Padding="12,9" Margin="24,12,24,0"
+                    IsVisible="{Binding IsScheduleVisible}">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
+                    <TextBlock Text="{Binding DateHeader}" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{StaticResource EduInkBrush}" VerticalAlignment="Center"
+                               Margin="4,0,8,0" />
+                    <Button Grid.Column="1" Classes="dayArrow"
+                            Command="{Binding PreviousDayCommand}" ToolTip.Tip="Предыдущий день">
+                        <mi:MaterialIcon Kind="ChevronLeft" Width="18" Height="18" />
+                    </Button>
+                    <Button Grid.Column="2" Classes="dayArrow"
+                            Command="{Binding NextDayCommand}" ToolTip.Tip="Следующий день">
+                        <mi:MaterialIcon Kind="ChevronRight" Width="18" Height="18" />
+                    </Button>
+                    <Button Grid.Column="3" Classes="today" Content="Сегодня"
+                            Command="{Binding TodayCommand}" />
+                    <CalendarDatePicker Grid.Column="4"
+                                        SelectedDate="{Binding SelectedCalendarDate, Mode=TwoWay}"
+                                        PlaceholderText="Выбрать день"
+                                        Width="150" Height="32" FontSize="11"
+                                        HorizontalAlignment="Left" Margin="8,0,0,0"
+                                        ToolTip.Tip="Выбрать конкретный день" />
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="3" Margin="24,12,24,24">
                 <views:TeacherScheduleView DataContext="{Binding}"
                                           IsVisible="{Binding IsScheduleVisible}" />
 

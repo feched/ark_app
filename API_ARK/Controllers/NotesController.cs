@@ -377,7 +377,7 @@ public class NotesController : ControllerBase
         if (date.HasValue)
             parts.Add(date.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture));
         if (lessonNumber is not null)
-            parts.Add($"{lessonNumber} пара");
+            parts.Add($"{lessonNumber} урок");
         if (groupName is not null)
             parts.Add($"группа {groupName}");
 

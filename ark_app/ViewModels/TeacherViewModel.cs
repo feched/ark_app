@@ -141,7 +141,7 @@ public partial class TeacherViewModel : ObservableObject
             if (SelectedDisciplineStats is null)
                 return string.Empty;
             var lessons = SelectedDisciplineStats.CompletedLessons;
-            return $"{lessons} {Plural(lessons, "пара", "пары", "пар")} · " +
+            return $"{lessons} {Plural(lessons, "урок", "урока", "уроков")} · " +
                    $"{FormatHours(SelectedDisciplineStats.CompletedHours)} " +
                    $"{Plural(SelectedDisciplineStats.CompletedHours, "час", "часа", "часов")}";
         }
@@ -153,7 +153,7 @@ public partial class TeacherViewModel : ObservableObject
             if (SelectedDisciplineStats is null)
                 return string.Empty;
             var lessons = SelectedDisciplineStats.TotalLessons;
-            return $"{lessons} {Plural(lessons, "пара", "пары", "пар")} · " +
+            return $"{lessons} {Plural(lessons, "урок", "урока", "уроков")} · " +
                    $"{FormatHours(SelectedDisciplineStats.TotalHours)} " +
                    $"{Plural(SelectedDisciplineStats.TotalHours, "час", "часа", "часов")}";
         }
@@ -175,8 +175,12 @@ public partial class TeacherViewModel : ObservableObject
     public string WeekModeLabel => "Учебная неделя";
     public string HoursThisWeekText => FormatHours(HoursThisWeek);
     public string WeekSummary =>
-        $"{LessonsThisWeek} {Plural(LessonsThisWeek, "пара", "пары", "пар")} · " +
+        $"{LessonsThisWeek} {Plural(LessonsThisWeek, "урок", "урока", "уроков")} · " +
         $"{HoursThisWeekText} {Plural((int)Math.Round(HoursThisWeek), "час", "часа", "часов")}";
+
+    /// <summary>Подпись единицы измерения под числом уроков за неделю.</summary>
+    public string LessonsThisWeekUnit =>
+        Plural(LessonsThisWeek, "урок", "урока", "уроков");
 
     public TeacherViewModel(IApiClient api, Func<Task> logout, bool autoLoad = true)
     {
@@ -197,14 +201,16 @@ public partial class TeacherViewModel : ObservableObject
     {
         var version = Interlocked.Increment(ref _scheduleLoadVersion);
         var date = SelectedDate?.Date ?? DateTime.Today;
-        var semester = SelectedSemester;
 
         IsLoading = true;
         SetError(null);
 
         try
         {
-            var schedule = await _api.GetMyTeacherScheduleAsync(date, semester);
+            // Семестр не фильтруем: за неделю у преподавателя могут быть группы
+            // разных курсов (семестры 1, 3, 5, 7 и т.д.), «Разговоры о важном»
+            // и другие предметы из расписания — показываем всё за эту неделю.
+            var schedule = await _api.GetMyTeacherScheduleAsync(date);
 
             if (version != Volatile.Read(ref _scheduleLoadVersion))
                 return; // более свежий запрос уже выполняется — этот ответ устарел
@@ -374,7 +380,7 @@ public partial class TeacherViewModel : ObservableObject
             HeatmapWeeks = new ObservableCollection<TeacherHeatmapWeek>(layout.Weeks);
             HeatmapYearLabel = year.ToString();
             var total = stats?.TotalLessons ?? layout.TotalLessons;
-            HeatmapSummary = $"{total} {Plural(total, "пара", "пары", "пар")} за год";
+            HeatmapSummary = $"{total} {Plural(total, "урок", "урока", "уроков")} за год";
             _heatmapLoadedYear = year;
             _heatmapLoadedTeacherId = teacherId;
         }
@@ -485,7 +491,7 @@ public partial class TeacherViewModel : ObservableObject
             Lessons = new ObservableCollection<TeacherLessonCardViewModel>();
             SelectedDayTitle = Capitalize(
                 $"{FullDayName(IsoDayOfWeek(date))}, {date.ToString("d MMMM", RuCulture)}");
-            SelectedDaySummary = $"0 пар · 0 часов";
+            SelectedDaySummary = $"0 уроков · 0 часов";
             IsScheduleEmpty = true;
             RebuildDayLoads(null);
             return;
@@ -508,7 +514,7 @@ public partial class TeacherViewModel : ObservableObject
         SelectedDayTitle = Capitalize(
             $"{FullDayName(SelectedDay.DayOfWeek)}, {SelectedDay.Date.ToString("d MMMM", RuCulture)}");
         SelectedDaySummary =
-            $"{entries.Count} {Plural(entries.Count, "пара", "пары", "пар")} · " +
+            $"{entries.Count} {Plural(entries.Count, "урок", "урока", "уроков")} · " +
             $"{FormatHours(dayHours)} {Plural((int)Math.Round(dayHours), "час", "часа", "часов")}";
         IsScheduleEmpty = entries.Count == 0;
 
@@ -874,8 +880,27 @@ public partial class TeacherViewModel : ObservableObject
         RebuildLessons();
     }
 
+    /// <summary>
+    /// Дата для CalendarDatePicker: контрол хранит DateTime?, а расписание — DateTimeOffset?.
+    /// Свойство синхронизирует оба значения, чтобы выбор дня в календаре корректно открывал нужный день.
+    /// </summary>
+    public DateTime? SelectedCalendarDate
+    {
+        get => SelectedDate?.DateTime;
+        set
+        {
+            if (!value.HasValue)
+                return;
+
+            var target = value.Value.Date;
+            if ((SelectedDate?.Date ?? DateTime.Today) != target)
+                SelectedDate = new DateTimeOffset(target);
+        }
+    }
+
     partial void OnSelectedDateChanged(DateTimeOffset? value)
     {
+        OnPropertyChanged(nameof(SelectedCalendarDate));
         UpdateDateHeader();
 
         if (_suppressReload)
@@ -898,14 +923,59 @@ public partial class TeacherViewModel : ObservableObject
         _ = InitializeAsync();
     }
 
+    /// <summary>
+    /// Правка 4: клик по квадратику годовой тепловой карты открывает
+    /// соответствующий день в личном расписании преподавателя.
+    /// </summary>
+    [RelayCommand]
+    private void OpenHeatmapDay(TeacherHeatmapDay? day)
+    {
+        if (day is null || day.IsOutsideYear)
+            return;
+
+        var target = day.Date.ToDateTime(TimeOnly.MinValue);
+
+        IsScheduleVisible = true;
+        IsDisciplinesVisible = false;
+        IsProfileVisible = false;
+        CurrentPage = null;
+        CurrentSection = "Моё расписание";
+
+        var sameDate = (SelectedDate?.Date ?? DateTime.Today) == target.Date;
+        if (!sameDate)
+        {
+            // Смена даты сама перезагрузит неделю или перестроит день.
+            SelectedDate = new DateTimeOffset(target);
+            return;
+        }
+
+        if (_schedule is null)
+        {
+            _ = InitializeAsync();
+            return;
+        }
+
+        if (StartOfWeek(target) != _weekStart)
+        {
+            _ = InitializeAsync();
+            return;
+        }
+
+        UpdateDateHeader();
+        RebuildWeek(IsoDayOfWeek(target));
+    }
+
     partial void OnErrorMessageChanged(string? value) =>
         OnPropertyChanged(nameof(HasError));
 
     partial void OnTeacherDisciplineLineChanged(string value) =>
         OnPropertyChanged(nameof(HasDisciplines));
 
-    partial void OnLessonsThisWeekChanged(int value) =>
+    partial void OnLessonsThisWeekChanged(int value)
+    {
         OnPropertyChanged(nameof(WeekSummary));
+        OnPropertyChanged(nameof(LessonsThisWeekUnit));
+    }
 
     partial void OnHoursThisWeekChanged(double value)
     {
@@ -1031,11 +1101,11 @@ public sealed class TeacherDayTabViewModel
     public bool IsToday { get; init; }
 
     public string CountLabel => LessonCount == 1
-        ? "1 пара"
+        ? "1 урок"
         : $"{LessonCount} " +
           ((LessonCount % 10 is 2 or 3 or 4) && LessonCount % 100 is not (>= 12 and <= 14)
-              ? "пары"
-              : "пар");
+              ? "урока"
+              : "уроков");
 }
 
 /// <summary>Урок в дневном списке преподавателя.</summary>
@@ -1065,7 +1135,7 @@ public sealed class TeacherLessonCardViewModel
         }
     }
 
-    public string PairLabel => Entry.LessonNumber > 0 ? $"{Entry.LessonNumber} пара" : string.Empty;
+    public string PairLabel => Entry.LessonNumber > 0 ? $"{Entry.LessonNumber} урок" : string.Empty;
     public string NumberText => Entry.LessonNumber > 0 ? Entry.LessonNumber.ToString() : string.Empty;
     public string TimeRange => string.IsNullOrWhiteSpace(Entry.TimeEnd)
         ? Entry.TimeStart

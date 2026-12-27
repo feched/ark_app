@@ -59,7 +59,7 @@
                             </Border>
 
                             <Grid Grid.Row="1" ColumnDefinitions="44,74,*,54" Margin="18,12,18,4">
-                                <TextBlock Text="ПАРА" FontSize="9" Foreground="#8A9A97" />
+                                <TextBlock Text="УРОК" FontSize="9" Foreground="#8A9A97" />
                                 <TextBlock Grid.Column="1" Text="ГРУППА 207" FontSize="9"
                                            Foreground="#8A9A97" />
                                 <TextBlock Grid.Column="3" Text="АУД." FontSize="9"

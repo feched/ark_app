@@ -11,6 +11,8 @@ namespace API_ARK.DTOs
     {
         public int Id { get; set; }
         public string NameRole { get; set; } = string.Empty;
+        /// <summary>Русский псевдоним роли из таблицы roles (столбец alias).</summary>
+        public string? Alias { get; set; }
         public string? Description { get; set; }
     }
 
@@ -24,6 +26,8 @@ namespace API_ARK.DTOs
         public string? Email { get; set; }
         public int RoleId { get; set; }
         public string Role { get; set; } = string.Empty;
+        /// <summary>Русский псевдоним роли для отображения в интерфейсе.</summary>
+        public string RoleAlias { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }
 
         public string FullName => string.Join(" ",

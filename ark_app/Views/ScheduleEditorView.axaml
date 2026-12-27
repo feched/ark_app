@@ -394,7 +394,7 @@
                                            Foreground="{StaticResource EduMutedBrush}" />
                                 <TextBox x:Name="DisciplineSearchBox"
                                          Text="{Binding DisciplineText, Mode=TwoWay}"
-                                         PlaceholderText="Индекс или название: мдк 02 02"
+                                         PlaceholderText="{Binding DisciplinePlaceholder}"
                                          HorizontalAlignment="Stretch" Height="34" FontSize="12" />
                                 <Popup IsOpen="{Binding IsDisciplineSuggestionsOpen, Mode=TwoWay}"
                                        PlacementTarget="{Binding #DisciplineSearchBox}"

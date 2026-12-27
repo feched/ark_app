@@ -261,7 +261,8 @@
                         <Button Classes="secondary" Content="Отмена"
                                 Command="{Binding CancelPlanCommand}" />
                         <Button Classes="primary" Content="Сохранить"
-                                Command="{Binding SavePlanCommand}" />
+                                Command="{Binding SavePlanCommand}"
+                                IsEnabled="{Binding !IsSavingPlan}" />
                     </StackPanel>
                 </StackPanel>
             </Border>

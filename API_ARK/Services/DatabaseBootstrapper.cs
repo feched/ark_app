@@ -153,20 +153,26 @@ public static class DatabaseBootstrapper
     {
         var existing = await db.Roles.ToListAsync(cancellationToken);
 
-        var required = new (string Name, string Description)[]
+        var required = new (string Name, string Description, string Alias)[]
         {
-            ("Methodologist", "Методист учебной части"),
-            ("Teacher", "Преподаватель"),
-            ("Student", "Студент"),
-            ("Admin", "Администратор системы")
+            ("Methodologist", "Методист учебной части", "Методист"),
+            ("Teacher", "Преподаватель", "Преподаватель"),
+            ("Student", "Студент", "Студент"),
+            ("Admin", "Администратор системы", "Администратор")
         };
 
-        foreach (var (name, description) in required)
+        foreach (var (name, description, alias) in required)
         {
-            if (existing.Any(r => string.Equals(r.NameRole, name, StringComparison.OrdinalIgnoreCase)))
+            var found = existing.FirstOrDefault(r => string.Equals(r.NameRole, name, StringComparison.OrdinalIgnoreCase));
+            if (found is not null)
+            {
+                // Заполняем псевдоним у ролей, созданных до появления столбца alias.
+                if (string.IsNullOrWhiteSpace(found.Alias))
+                    found.Alias = alias;
                 continue;
+            }
 
-            var role = new Role { NameRole = name, Description = description };
+            var role = new Role { NameRole = name, Description = description, Alias = alias };
             db.Roles.Add(role);
             existing.Add(role);
         }

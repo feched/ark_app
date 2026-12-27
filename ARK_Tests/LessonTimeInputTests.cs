@@ -21,11 +21,11 @@ public class LessonTimeInputTests
     [InlineData("09:00", "09:00")]
     [InlineData("9:00", "09:00")]
     [InlineData("0", "0")]
-    [InlineData("09", "09")]
+    [InlineData("09", "09:")]
     [InlineData("090", "09:0")]
     [InlineData("0945", "09:45")]
     [InlineData("2359", "23:59")]
-    [InlineData("9", "09")]
+    [InlineData("9", "09:")]
     [InlineData("930", "09:30")]
     [InlineData("", "")]
     [InlineData(null, "")]
@@ -56,9 +56,9 @@ public class LessonTimeInputTests
     [InlineData("2400", "2")]      // часы 24 невозможны: вторая цифра не вводится
     [InlineData("25", "2")]        // 25 не набирается
     [InlineData("2", "2")]
-    [InlineData("23", "23")]
-    [InlineData("2060", "20")]     // «6» в десятках минут не вводится
-    [InlineData("09:6", "09")]     // «6» в десятках минут отбрасывается
+    [InlineData("23", "23:")]
+    [InlineData("2060", "20:")]    // «6» в десятках минут не вводится
+    [InlineData("09:6", "09:")]    // «6» в десятках минут отбрасывается
     public void Format_RejectsImpossibleDigits(string input, string expected)
     {
         Assert.Equal(expected, TimeInputFormatter.Format(input));
@@ -88,9 +88,9 @@ public class LessonTimeInputTests
     [Fact]
     public void Format_BackspaceDeletesLastDigitAndKeepsMask()
     {
-        // «09:00» -> Backspace -> «09:0» -> Backspace -> «09» -> «0» -> «»
+        // «09:00» -> Backspace -> «09:0» -> Backspace -> «09:» -> «0» -> «»
         Assert.Equal("09:0", TimeInputFormatter.Format("09:0"));
-        Assert.Equal("09", TimeInputFormatter.Format("09:"));
+        Assert.Equal("09:", TimeInputFormatter.Format("09:"));
         Assert.Equal("0", TimeInputFormatter.Format("0"));
         Assert.Equal("", TimeInputFormatter.Format(""));
     }
