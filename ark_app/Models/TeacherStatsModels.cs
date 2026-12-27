@@ -57,7 +57,7 @@ public class TeacherLessonDateDto
         }
     }
 
-    public string PairLabel => LessonNumber > 0 ? $"{LessonNumber} пара" : string.Empty;
+    public string PairLabel => LessonNumber > 0 ? $"{LessonNumber} урок" : string.Empty;
 
     public string TimeRange => string.IsNullOrWhiteSpace(TimeEnd)
         ? TimeStart

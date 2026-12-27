@@ -70,15 +70,15 @@ public class TeacherDisciplineStatsTests
         Assert.True(vm.HasDisciplineStats);
         Assert.False(vm.HasDisciplineStatsError);
         Assert.Equal("4 ч.", vm.DisciplineStatsCompletedText);
-        Assert.Contains("4 пары", vm.DisciplineStatsCompletedSummary);
+        Assert.Contains("4 урока", vm.DisciplineStatsCompletedSummary);
         Assert.Contains("4 часа", vm.DisciplineStatsCompletedSummary);
-        Assert.Contains("6 пар", vm.DisciplineStatsTotalSummary);
+        Assert.Contains("6 уроков", vm.DisciplineStatsTotalSummary);
         Assert.Contains("Группы: 207, 208", vm.DisciplineStatsGroupsLine);
         Assert.Equal(2, vm.DisciplineStatsLessons.Count);
 
         var first = vm.DisciplineStatsLessons[0];
         Assert.Equal("Понедельник, 07.12.2026", first.DateText);
-        Assert.Equal("1 пара", first.PairLabel);
+        Assert.Equal("1 урок", first.PairLabel);
         Assert.Equal("09:00–10:30", first.TimeRange);
         Assert.Equal("Группа 207 · подгруппа 1", first.GroupLabel);
         Assert.Equal("Ауд. 214 · Корпус 1", first.CabinetLabel);

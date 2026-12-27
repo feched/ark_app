@@ -23,17 +23,17 @@ public partial class LoginView : UserControl
     /// </summary>
     private void OnLoginFieldGotFocus(object? sender, FocusChangedEventArgs e)
     {
-        if (DataContext is not LoginViewModel vm || !vm.HasSavedCredentials)
+        if (DataContext is not LoginViewModel vm || !vm.CanAutoOpenSavedCredentials)
             return;
 
         Dispatcher.UIThread.Post(() =>
         {
-            if (DataContext is LoginViewModel current && current.HasSavedCredentials)
+            if (DataContext is LoginViewModel current && current.CanAutoOpenSavedCredentials)
                 current.OpenSavedCredentialsCommand.Execute(null);
         });
     }
 
-    /// <summary>Выбор сохранённой записи: подставляет логин и пароль.</summary>
+    /// <summary>Выбор сохранённой записи: подставляет логин и пароль и закрывает список.</summary>
     private void OnSavedCredentialClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not LoginViewModel vm)
@@ -41,6 +41,8 @@ public partial class LoginView : UserControl
 
         if (sender is Button { DataContext: SavedCredential credential })
             vm.SelectSavedCredentialCommand.Execute(credential);
+
+        e.Handled = true;
     }
 
     /// <summary>Удаление сохранённой записи из списка.</summary>

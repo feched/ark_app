@@ -41,7 +41,7 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="ФИО" Binding="{Binding FullName}" Width="2*" />
                         <DataGridTextColumn Header="Логин" Binding="{Binding Login}" Width="*" />
-                        <DataGridTextColumn Header="Роль" Binding="{Binding Role}" Width="*" />
+                        <DataGridTextColumn Header="Роль" Binding="{Binding RoleDisplay}" Width="*" />
                         <DataGridTextColumn Header="Email" Binding="{Binding Email}" Width="1.5*" />
                         <DataGridTextColumn Header="Создан"
                                             Binding="{Binding CreatedAt, StringFormat={}{0:dd.MM.yyyy}}"
@@ -94,7 +94,7 @@
                     <StackPanel Spacing="6">
                         <TextBlock Text="Роль" Classes="muted" FontSize="11" />
                         <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}"
-                                  DisplayMemberBinding="{Binding NameRole}"
+                                  DisplayMemberBinding="{Binding DisplayName}"
                                   HorizontalAlignment="Stretch" Height="40" />
                     </StackPanel>
 

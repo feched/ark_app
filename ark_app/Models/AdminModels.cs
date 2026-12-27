@@ -21,7 +21,12 @@ public class RoleDto
 {
     public int Id { get; set; }
     public string NameRole { get; set; } = string.Empty;
+    /// <summary>Русский псевдоним роли из БД (roles.alias).</summary>
+    public string? Alias { get; set; }
     public string? Description { get; set; }
+
+    /// <summary>Что показывать пользователю: псевдоним, а при его отсутствии — системное имя.</summary>
+    public string DisplayName => string.IsNullOrWhiteSpace(Alias) ? NameRole : Alias!;
 }
 
 public class UserDto
@@ -34,7 +39,10 @@ public class UserDto
     public string? Email { get; set; }
     public int RoleId { get; set; }
     public string Role { get; set; } = string.Empty;
+    /// <summary>Русский псевдоним роли из БД для отображения в списке.</summary>
+    public string RoleAlias { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
+    public string RoleDisplay => string.IsNullOrWhiteSpace(RoleAlias) ? Role : RoleAlias;
     public string FullName => string.Join(" ",
         new[] { LastName, FirstName, Patronymic }
             .Where(part => !string.IsNullOrWhiteSpace(part)));

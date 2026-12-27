@@ -37,9 +37,13 @@ public static class TimeInputFormatter
             return normalized;
 
         var digits = ExtractValidDigits(text);
-        if (digits.Length <= 2)
+        if (digits.Length == 0)
+            return string.Empty;
+        if (digits.Length == 1)
             return digits;
 
+        // Двоеточие ставится сразу после двух цифр часов и не удаляется,
+        // пока в поле остаются цифры: «09» → «09:», «09:» → «09:».
         return digits[..2] + ":" + digits[2..];
     }
 

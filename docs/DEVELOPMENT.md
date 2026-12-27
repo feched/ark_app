@@ -52,11 +52,7 @@ export Jwt__Key="YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS"
 
 #### Альтернатива: менеджер секретов `dotnet user-secrets`
 
-Требуется добавить `<UserSecretsId>` в `API_ARK/API_ARK.csproj`:
-
-```bash
-dotnet user-secrets init --project API_ARK
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=ark_db;Username=postgres;Password=YOUR_PASSWORD" --project API_ARK
+`<UserSecretsId>` уже добавлен в `API_ARK/API_ARK.csproj`, поэтому достаточно сохранить секреты (в репозиторий они не попадают):
 dotnet user-secrets set "Jwt:Key" "YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS" --project API_ARK
 ```
 
@@ -124,7 +120,7 @@ psql -U postgres -d ark_db -f scripts/seed_schedule_demo.sql
 
 ### 4.1. API
 
-Убедитесь, что в текущей сессии терминала заданы `ConnectionStrings__DefaultConnection` и `Jwt__Key` (см. п. 3.2). Затем:
+Убедитесь, что заданы `ConnectionStrings__DefaultConnection` и `Jwt__Key` (переменные окружения или user-secrets, см. п. 3.2). Затем:
 
 ```bash
 dotnet run --project API_ARK --launch-profile https

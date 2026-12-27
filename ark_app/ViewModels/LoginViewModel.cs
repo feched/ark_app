@@ -31,7 +31,25 @@ public partial class LoginViewModel : ObservableObject
     /// <summary>Видимость выпадающего списка сохранённых учётных данных.</summary>
     [ObservableProperty] private bool _isSavedCredentialsOpen;
 
+    private DateTime _savedCredentialsClosedAt = DateTime.MinValue;
+
     public bool HasSavedCredentials => SavedCredentials.Count > 0;
+
+    /// <summary>
+    /// Можно ли раскрывать список автоматически при фокусе на поле логина.
+    /// Сразу после выбора/закрытия список не открывается повторно: при
+    /// закрытии Popup фокус возвращается в поле логина и снова вызывает
+    /// GotFocus, из-за чего окно выглядело «залипшим».
+    /// </summary>
+    public bool CanAutoOpenSavedCredentials =>
+        HasSavedCredentials &&
+        DateTime.UtcNow - _savedCredentialsClosedAt > TimeSpan.FromMilliseconds(500);
+
+    partial void OnIsSavedCredentialsOpenChanged(bool value)
+    {
+        if (!value)
+            _savedCredentialsClosedAt = DateTime.UtcNow;
+    }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(LoginCommand))]
@@ -169,6 +187,7 @@ public partial class LoginViewModel : ObservableObject
         ErrorMessage = null;
         IsPasswordVisible = false;
         IsSavedCredentialsOpen = false;
+        OnPropertyChanged(nameof(CanAutoOpenSavedCredentials));
     }
 
     /// <summary>Удаляет запись из локального хранилища, не меняя введённые поля.</summary>

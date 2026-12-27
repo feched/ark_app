@@ -403,7 +403,7 @@
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Border Width="9" Height="9" CornerRadius="2"
                                         Background="{StaticResource EduTealBrush}" />
-                                <TextBlock Text="Текущая пара" FontSize="9"
+                                <TextBlock Text="Текущий урок" FontSize="9"
                                            Foreground="{StaticResource EduMutedBrush}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6">

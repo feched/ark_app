@@ -80,6 +80,26 @@ public partial class ScheduleEditorViewModel : ObservableObject
     [ObservableProperty] private string _disciplineText = string.Empty;
     private bool _syncingDisciplineText;
 
+    /// <summary>
+    /// Серые подсказки в пустом поле дисциплины — примеры дисциплин из
+    /// справочника. Пользователь начинает вводить текст, и под полем
+    /// появляется отфильтрованный список подходящих дисциплин.
+    /// </summary>
+    public string DisciplinePlaceholder
+    {
+        get
+        {
+            var names = _allDisciplines
+                .Where(d => !string.IsNullOrWhiteSpace(d.NameDiscipline))
+                .Select(d => d.NameDiscipline)
+                .Take(4)
+                .ToList();
+            return names.Count == 0
+                ? "Начните вводить название или индекс дисциплины"
+                : "Например: " + string.Join(", ", names);
+        }
+    }
+
     [ObservableProperty] private bool _hasRemainingInfo;
     [ObservableProperty] private bool _isRemainingLoading;
     [ObservableProperty] private bool _isRemainingNormal;
@@ -236,6 +256,7 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
             _allDisciplines = await _api.GetDisciplinesAsync() ?? new List<DisciplineDto>();
             Disciplines = new ObservableCollection<DisciplineDto>(_allDisciplines);
+            OnPropertyChanged(nameof(DisciplinePlaceholder));
 
             var teachers = await _api.GetTeachersAsync() ?? new List<TeacherDto>();
             _allTeachers = teachers.ToList();
@@ -1056,12 +1077,15 @@ public partial class ScheduleEditorViewModel : ObservableObject
             }
             else
             {
+                // Дисциплину заранее не подставляем (никаких «заглушек»):
+                // поле пустое, серым показаны примеры дисциплин, пользователь
+                // сам начинает вводить текст и выбирает из подсказок.
                 SelectedDiscipline = null;
+                DisciplineText = string.Empty;
                 SelectedTeacher ??= Teachers.FirstOrDefault();
                 SelectedCabinet ??= Cabinets.FirstOrDefault();
                 IsLessonBySubgroups = false;
                 _ = LoadSubgroupsAsync(cell.GroupId);
-                _ = SelectDefaultDisciplineAsync(cell.GroupId, ResolveSemesterForGroup(cell.GroupId));
             }
         }
         _suppressTeacherReload = false;
@@ -2324,7 +2348,12 @@ public partial class ScheduleEditorViewModel : ObservableObject
 
         var text = value?.Trim();
         if (string.IsNullOrEmpty(text))
+        {
+            // Поле очищено — снимаем прежний выбор дисциплины.
+            if (SelectedDiscipline is not null)
+                SelectedDiscipline = null;
             return;
+        }
 
         // Точное совпадение названия закрепляет выбор, даже если пользователь
         // не кликнул подсказку.

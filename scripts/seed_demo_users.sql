@@ -14,21 +14,26 @@
 -- ============================================================
 
 -- Базовый набор ролей (идемпотентно).
-INSERT INTO roles (name_role, description)
-SELECT 'Methodologist', 'Методист учебной части'
+INSERT INTO roles (name_role, description, alias)
+SELECT 'Methodologist', 'Методист учебной части', 'Методист'
 WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name_role = 'Methodologist');
 
-INSERT INTO roles (name_role, description)
-SELECT 'Teacher', 'Преподаватель'
+INSERT INTO roles (name_role, description, alias)
+SELECT 'Teacher', 'Преподаватель', 'Преподаватель'
 WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name_role = 'Teacher');
 
-INSERT INTO roles (name_role, description)
-SELECT 'Student', 'Студент'
+INSERT INTO roles (name_role, description, alias)
+SELECT 'Student', 'Студент', 'Студент'
 WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name_role = 'Student');
 
-INSERT INTO roles (name_role, description)
-SELECT 'Admin', 'Администратор системы'
+INSERT INTO roles (name_role, description, alias)
+SELECT 'Admin', 'Администратор системы', 'Администратор'
 WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name_role = 'Admin');
+
+UPDATE roles SET alias = 'Методист' WHERE name_role = 'Methodologist' AND alias IS NULL;
+UPDATE roles SET alias = 'Преподаватель' WHERE name_role = 'Teacher' AND alias IS NULL;
+UPDATE roles SET alias = 'Студент' WHERE name_role = 'Student' AND alias IS NULL;
+UPDATE roles SET alias = 'Администратор' WHERE name_role = 'Admin' AND alias IS NULL;
 
 -- BCrypt-хэш для пароля Passw0rd!
 -- Сгенерирован BCrypt.Net-Next (cost 11).

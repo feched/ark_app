@@ -63,6 +63,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
 
     // Редактор плана
     [ObservableProperty] private bool _isPlanEditorOpen;
+    [ObservableProperty] private bool _isSavingPlan;
     [ObservableProperty] private int? _editingPlanId;
     [ObservableProperty] private string _planYear = DateTime.UtcNow.Year.ToString(CultureInfo.InvariantCulture);
     [ObservableProperty] private string _planName = string.Empty;
@@ -510,6 +511,13 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [RelayCommand]
     private void AddPlan()
     {
+        // Повторное нажатие «Добавить» не должно заново перезаполнять уже открытую форму:
+        // иначе введённые значения сбрасываются и кажется, что окно заполняется дважды.
+        if (IsPlanEditorOpen && !EditingPlanId.HasValue && !IsSavingPlan)
+            return;
+        if (IsSavingPlan)
+            return;
+
         ErrorMessage = null;
         EditingPlanId = null;
         PlanName = string.Empty;
@@ -521,7 +529,7 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [RelayCommand]
     private void EditPlan()
     {
-        if (SelectedCurriculum is null)
+        if (SelectedCurriculum is null || IsSavingPlan)
             return;
 
         ErrorMessage = null;
@@ -538,6 +546,10 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
     [RelayCommand]
     private async Task SavePlanAsync()
     {
+        // Защита от повторного нажатия «Сохранить» (двойной клик, Enter): запрос уходит один раз.
+        if (IsSavingPlan)
+            return;
+
         if (PlanSpecialization is null)
         {
             ErrorMessage = "Выберите специальность";
@@ -557,30 +569,38 @@ public partial class CurriculaViewModel : AdminPageViewModelBase
         };
 
         var editingId = EditingPlanId;
-        var result = editingId.HasValue
-            ? await _api.UpdateCurriculumAsync(editingId.Value, request)
-            : await _api.CreateCurriculumAsync(request);
-
-        if (!result.Success)
+        IsSavingPlan = true;
+        try
         {
-            ErrorMessage = result.Error;
-            return;
+            var result = editingId.HasValue
+                ? await _api.UpdateCurriculumAsync(editingId.Value, request)
+                : await _api.CreateCurriculumAsync(request);
+
+            if (!result.Success)
+            {
+                ErrorMessage = result.Error;
+                return;
+            }
+
+            IsPlanEditorOpen = false;
+
+            if (editingId.HasValue)
+            {
+                await ReloadWithSelectionAsync(editingId);
+                return;
+            }
+
+            await LoadAsync();
+            SelectedCurriculum = Curricula
+                .Where(c => c.SpecializationId == request.SpecializationId &&
+                            c.Year == request.Year)
+                .OrderByDescending(c => c.Id)
+                .FirstOrDefault();
         }
-
-        IsPlanEditorOpen = false;
-
-        if (editingId.HasValue)
+        finally
         {
-            await ReloadWithSelectionAsync(editingId);
-            return;
+            IsSavingPlan = false;
         }
-
-        await LoadAsync();
-        SelectedCurriculum = Curricula
-            .Where(c => c.SpecializationId == request.SpecializationId &&
-                        c.Year == request.Year)
-            .OrderByDescending(c => c.Id)
-            .FirstOrDefault();
     }
 
     [RelayCommand]

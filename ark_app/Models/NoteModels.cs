@@ -68,7 +68,7 @@ public class NoteDto
             if (LessonDate.HasValue)
                 parts.Add(LessonDate.Value.ToString("dd.MM.yyyy"));
             if (!string.IsNullOrWhiteSpace(LessonNumber))
-                parts.Add($"{LessonNumber} пара");
+                parts.Add($"{LessonNumber} урок");
             if (!string.IsNullOrWhiteSpace(GroupName))
                 parts.Add($"группа {GroupName}");
             return string.Join(" · ", parts);

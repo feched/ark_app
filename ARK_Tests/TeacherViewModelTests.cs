@@ -27,7 +27,8 @@ public class TeacherViewModelTests
         Assert.Equal("3", vm.HoursThisWeekText);
         Assert.Contains("7 декабря", vm.WeekLabel);
         Assert.DoesNotContain("NaN", vm.WeekSummary);
-        await api.Received(1).GetMyTeacherScheduleAsync(Arg.Any<DateTime?>(), 1);
+        await api.Received(1).GetMyTeacherScheduleAsync(
+            Arg.Any<DateTime?>(), Arg.Is<int?>(semester => semester == null));
     }
 
     [Fact]
@@ -46,12 +47,12 @@ public class TeacherViewModelTests
         Assert.Equal("Группа 207", tuesday.GroupLabel);
         Assert.Equal("Ауд. 214 · Корпус 1", tuesday.LocationText);
         Assert.Contains("Вторник", vm.SelectedDayTitle);
-        Assert.Contains("1 пара", vm.SelectedDaySummary);
+        Assert.Contains("1 урок", vm.SelectedDaySummary);
 
         vm.SelectedDay = vm.Days.Single(d => d.DayOfWeek == 3);
         Assert.Empty(vm.Lessons);
         Assert.True(vm.IsScheduleEmpty);
-        Assert.Contains("0 пар", vm.SelectedDaySummary);
+        Assert.Contains("0 уроков", vm.SelectedDaySummary);
 
         vm.SelectedDay = vm.Days.Single(d => d.DayOfWeek == 4);
         var thursday = Assert.Single(vm.Lessons);
@@ -423,7 +424,7 @@ public class TeacherViewModelTests
         Assert.True(vm.HasHeatmap);
         Assert.Null(vm.HeatmapError);
         Assert.Equal(year.ToString(), vm.HeatmapYearLabel);
-        Assert.Contains("3 пары", vm.HeatmapSummary);
+        Assert.Contains("3 урока", vm.HeatmapSummary);
         Assert.Equal(53, vm.HeatmapWeeks.Count);
         Assert.All(vm.HeatmapWeeks, w => Assert.Equal(7, w.Days.Count));
         Assert.Equal(9, vm.HeatmapLegend.Count);
